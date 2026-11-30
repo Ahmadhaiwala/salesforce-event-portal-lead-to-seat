@@ -2,7 +2,9 @@
 
 A public event-booking portal built on Salesforce. A visitor finds an event, picks their **exact seats**, and gets a ticket. If the event is full, the system either routes a special request to an approver or keeps the person as a **lead** so the organizer can reach out later. The whole pipeline, from first interest to a named seat, runs on Salesforce with no manual work.
 
-![Home page design](docs/images/home-page-design.png)
+![The event page, shown in a browser window](docs/images/desktop-home.png)
+
+![The same site on a phone: event list, seat picker, interest list sheet and ticket](docs/images/phones-showcase.png)
 
 ## The goal
 
@@ -28,7 +30,39 @@ Running an event with a fixed number of seats by hand causes the same problems e
 4. **Venues.** An organizer builds a venue from blocks of rows and seats. Saving a block creates every seat. An event's capacity comes from its venue.
 5. **Back office.** Three profiles (attendee, approver, organizer), four reports and a dashboard.
 
-Design previews (not screenshots): [home page](docs/images/home-page-design.png), [phone layout](docs/images/phone-design.png).
+## See it in action
+
+These are screenshots of the live site, taken in a desktop browser and in a phone-sized window.
+
+### Pick an event, filter by date and status
+
+The home page has a date strip (one circle per event date), status chips with live counts, search, and an event card for every event. A coloured dot and text on each card say whether it has seats, is almost full, needs approval, or is full.
+
+![Filtering the events](docs/images/desktop-filters.png)
+
+### Choose exact seats
+
+An open event opens a seat map. Grey dashed seats are taken, black seats are yours, and a ticket holds up to 5. The black card on the right keeps the summary and the Book button in view.
+
+![Choosing seats](docs/images/desktop-seats.png)
+
+### A full event with no special requests: join the interest list
+
+A popup (a bottom sheet on a phone) takes the person's details. They are saved as a Lead so the organizer can reach out if a seat opens up.
+
+![Interest list popup](docs/images/desktop-interest-popup.png)
+
+### The ticket
+
+After booking, the guest sees a ticket with the reference and the seats they hold.
+
+![Ticket](docs/images/desktop-ticket.png)
+
+### On a phone
+
+The phone layout drops the intro band, keeps search, dates and chips in swipeable rows, and turns each event into a tall tap target. The seat page pins its summary and Book button to the bottom of the screen.
+
+![Phone flow from event list to ticket](docs/images/phones-full-flow.png)
 
 ## How it is built
 
