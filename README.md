@@ -6,6 +6,25 @@ A public event-booking portal built on Salesforce. A visitor finds an event, pic
 
 ![The same site on a phone: event list, seat picker, interest list sheet and ticket](docs/images/phones-showcase.png)
 
+## Try it live
+
+**Open the live site: https://orgfarm-c2b5685374-dev-ed.develop.my.site.com/**
+
+It works on a phone or a computer, and you don't need to log in. On a phone, scan this code with the camera:
+
+<p align="center"><img src="docs/images/qr-live-demo.png" alt="QR code for the live demo" width="200"></p>
+
+Things to try:
+- Filter the events by date and by status, then open an **open** event and pick exact seats (up to 5).
+- Open a **full** event with no special requests to see the interest-list popup.
+- Use the browser's phone view, or your own phone, to see the phone layout.
+
+This is a demo on a free Salesforce Developer org, so please keep in mind:
+- The events and people are demo data. Use a made-up name and email, such as `you@example.com`, when you book.
+- Bookings you make stay in the demo until the data is reset.
+- Free orgs have a daily email limit, so confirmation emails may not be sent.
+- A free org can be paused or expire, so the site may not always be available.
+
 ## The goal
 
 Running an event with a fixed number of seats by hand causes the same problems every time:
