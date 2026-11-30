@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <actionCalls>
+        <description>Sends Email A (registration confirmed) to the address on the Registration.</description>
+        <name>Send_Email_A</name>
+        <label>Send Email A</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>emailSimple</actionName>
+        <actionType>emailSimple</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>emailAddresses</name>
+            <value>
+                <elementReference>$Record.Email__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailSubject</name>
+            <value>
+                <elementReference>ttSubjectA</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailBody</name>
+            <value>
+                <elementReference>ttEmailA</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>senderType</name>
+            <value>
+                <stringValue>CurrentUser</stringValue>
+            </value>
+        </inputParameters>
+    </actionCalls>
+    <apiVersion>62.0</apiVersion>
+    <decisions>
+        <description>Only touch the Opportunity if this Registration is linked to one.</description>
+        <name>Has_Opportunity</name>
+        <label>Has Opportunity?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Send_Email_A</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No Opp</defaultConnectorLabel>
+        <rules>
+            <name>Has_Opp</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Opportunity__c</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Opportunity_Closed_Won</targetReference>
+            </connector>
+            <label>Has Opp</label>
+        </rules>
+    </decisions>
+    <description>On Registration create with Status = Confirmed: seat -1 on the Event, Opportunity = Closed Won, then send Email A.</description>
+    <environments>Default</environments>
+    <formulas>
+        <description>Remaining seats on the Event minus the seat this registration takes.</description>
+        <name>fNewSeats</name>
+        <dataType>Number</dataType>
+        <expression>{!$Record.Event__r.Remaining_Seats__c} - 1</expression>
+        <scale>0</scale>
+    </formulas>
+    <interviewLabel>Seat Engine {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Seat Engine</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordUpdates>
+        <description>Takes one seat off the Event.</description>
+        <name>Decrease_Seats</name>
+        <label>Decrease Seats</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Has_Opportunity</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.Event__c</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>Remaining_Seats__c</field>
+            <value>
+                <elementReference>fNewSeats</elementReference>
+            </value>
+        </inputAssignments>
+        <object>Event__c</object>
+    </recordUpdates>
+    <recordUpdates>
+        <description>Marks the linked deal as won.</description>
+        <name>Opportunity_Closed_Won</name>
+        <label>Opportunity Closed Won</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Send_Email_A</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.Opportunity__c</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>StageName</field>
+            <value>
+                <stringValue>Closed Won</stringValue>
+            </value>
+        </inputAssignments>
+        <object>Opportunity</object>
+    </recordUpdates>
+    <start>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Decrease_Seats</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Status__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Confirmed</stringValue>
+            </value>
+        </filters>
+        <object>Registration__c</object>
+        <recordTriggerType>Create</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+    <status>Active</status>
+    <textTemplates>
+        <description>Body of Email A (plain text).</description>
+        <name>ttEmailA</name>
+        <isViewedAsPlainText>true</isViewedAsPlainText>
+        <text>Hi {!$Record.First_Name__c},
+
+Great news - your seat for {!$Record.Event__r.Name} is officially confirmed!
+
+Date: {!$Record.Event__r.Start_DateTime__c}
+Booking ref: {!$Record.Name}
+
+Show this email at the entrance for a smooth check-in. See you there!
+
+Warm regards,
+The Events Team - EvoqTech</text>
+    </textTemplates>
+    <textTemplates>
+        <description>Subject of Email A.</description>
+        <name>ttSubjectA</name>
+        <isViewedAsPlainText>true</isViewedAsPlainText>
+        <text>You are confirmed for {!$Record.Event__r.Name}</text>
+    </textTemplates>
+</Flow>

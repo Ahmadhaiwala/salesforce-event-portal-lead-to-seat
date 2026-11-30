@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Description__c</fullName>
+    <label>Description</label>
+    <description>What the event is about. Shown when a visitor opens the event details.</description>
+    <length>2000</length>
+    <trackTrending>false</trackTrending>
+    <visibleLines>6</visibleLines>
+    <type>LongTextArea</type>
+</CustomField>

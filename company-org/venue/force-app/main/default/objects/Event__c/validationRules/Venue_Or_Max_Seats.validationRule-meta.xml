@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Venue_Or_Max_Seats</fullName>
+    <active>true</active>
+    <errorConditionFormula>AND(ISBLANK(Venue__c), ISBLANK(Max_Seats__c))</errorConditionFormula>
+    <errorMessage>Choose a venue. The maximum seats come from the venue.</errorMessage>
+</ValidationRule>

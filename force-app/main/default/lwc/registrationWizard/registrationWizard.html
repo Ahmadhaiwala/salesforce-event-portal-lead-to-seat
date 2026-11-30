@@ -1,0 +1,79 @@
+<template>
+    <lightning-card title="Event Registration" icon-name="standard:event">
+        <div class="slds-p-horizontal_medium slds-p-bottom_medium">
+
+            <!-- Finished screen -->
+            <template lwc:if={done}>
+                <div class="slds-text-align_center slds-p-vertical_large">
+                    <lightning-icon icon-name={resultIcon} size="large"></lightning-icon>
+                    <h2 class="slds-text-heading_medium slds-m-top_small">{resultMessage}</h2>
+                    <lightning-button class="slds-m-top_medium" label="Register another person"
+                                      onclick={handleRestart}></lightning-button>
+                </div>
+            </template>
+
+            <template lwc:else>
+                <!-- Progress indicator: Personal > Professional > Pick Event -->
+                <lightning-progress-indicator current-step={currentStep} type="base" class="slds-m-bottom_medium">
+                    <lightning-progress-step label="Personal" value="1"></lightning-progress-step>
+                    <lightning-progress-step label="Professional" value="2"></lightning-progress-step>
+                    <lightning-progress-step label="Pick Event" value="3"></lightning-progress-step>
+                </lightning-progress-indicator>
+
+                <!-- Screen 1 -->
+                <template lwc:if={isStep1}>
+                    <lightning-input label="First Name" name="firstName" value={form.firstName}
+                                     required onchange={handleChange}></lightning-input>
+                    <lightning-input label="Last Name" name="lastName" value={form.lastName}
+                                     required onchange={handleChange}></lightning-input>
+                    <lightning-input label="Email" name="email" type="email" value={form.email}
+                                     required onchange={handleChange}></lightning-input>
+                    <lightning-input label="Phone" name="phone" type="tel" value={form.phone}
+                                     onchange={handleChange}></lightning-input>
+                </template>
+
+                <!-- Screen 2 -->
+                <template lwc:if={isStep2}>
+                    <lightning-input label="Job Title" name="jobTitle" value={form.jobTitle}
+                                     onchange={handleChange}></lightning-input>
+                    <lightning-input label="Qualification" name="qualification" value={form.qualification}
+                                     onchange={handleChange}></lightning-input>
+                    <lightning-input label="Company / College" name="company" value={form.company}
+                                     onchange={handleChange}></lightning-input>
+                    <lightning-input label="Years of Experience" name="yearsExperience" type="number" min="0"
+                                     value={form.yearsExperience} onchange={handleChange}></lightning-input>
+                </template>
+
+                <!-- Screen 3 -->
+                <template lwc:if={isStep3}>
+                    <template lwc:if={hasEvents}>
+                        <template for:each={eventCards} for:item="ev">
+                            <button key={ev.id} type="button" class={ev.cardClass} data-id={ev.id}
+                                    disabled={ev.disabled} onclick={handleSelectEvent}>
+                                <span class="slds-text-heading_small">{ev.name}</span>
+                                <span class="slds-text-body_small">{ev.dateLabel}</span>
+                                <span class={ev.badgeClass}>{ev.badge}</span>
+                            </button>
+                        </template>
+                    </template>
+                    <template lwc:else>
+                        <p class="slds-text-color_weak">No open events in the next 4 months.</p>
+                    </template>
+                </template>
+
+                <!-- Buttons -->
+                <div class="slds-m-top_medium slds-grid slds-grid_align-spread">
+                    <div>
+                        <lightning-button lwc:if={showBack} label="Back" onclick={handleBack}></lightning-button>
+                    </div>
+                    <div>
+                        <lightning-button lwc:if={showNext} variant="brand" label="Next"
+                                          onclick={handleNext}></lightning-button>
+                        <lightning-button lwc:if={isStep3} variant="brand" label="Submit"
+                                          disabled={isSaving} onclick={handleSubmit}></lightning-button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </lightning-card>
+</template>

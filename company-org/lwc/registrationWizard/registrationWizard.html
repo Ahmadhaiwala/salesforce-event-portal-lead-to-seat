@@ -1,0 +1,374 @@
+<template>
+    <div class={rootClass}>
+        <header class="top">
+            <div class="wm">events</div>
+            <template lwc:if={showProgress}>
+                <ol class="steps">
+                    <template for:each={stepItems} for:item="s">
+                        <li key={s.n} class={s.cssClass}>
+                            <span class="dot">{s.mark}</span><span class="step-label">{s.label}</span>
+                        </li>
+                    </template>
+                </ol>
+            </template>
+            <template lwc:if={isStep3}>
+                <nav class="nav">
+                    <span class="nvp on">Events</span>
+                    <template lwc:if={hasProfile}>
+                        <span class="who"><span class="ava">{whoInitial}</span><span class="wn">{whoName}</span></span>
+                    </template>
+                </nav>
+            </template>
+        </header>
+
+        <template lwc:if={isSubmitting}><div class="busy">Submitting...</div></template>
+        <template lwc:if={errorText}><div class="alert alert-error" role="alert">{errorText}</div></template>
+
+        <!-- ================= HOME: events ================= -->
+        <template lwc:if={isStep3}>
+            <section class="home">
+                <p class="msub">Pick a date, choose seats, get your ticket.</p>
+                <div class="intro">
+                    <div class="intro-text">
+                        <span class="tagp">&#9679; WHAT IS EVENTS</span>
+                        <h1>Book a seat at the workshops and summits you care about</h1>
+                        <p>Events is one place to find upcoming events, see live seat counts and pick your exact seat. No account needed. Your ticket arrives by email.</p>
+                    </div>
+                    <div class="how">
+                        <div class="hc c-mint"><span class="hn">1</span><b>Pick a date</b></div>
+                        <div class="hc c-lav"><span class="hn">2</span><b>Choose your seats</b></div>
+                        <div class="hc c-pink"><span class="hn">3</span><b>Get your ticket</b></div>
+                    </div>
+                </div>
+
+                <div class="strip">
+                    <div class="mon"><b>Dates</b><span>{eventCountText}</span></div>
+                    <div class="dates">
+                        <button type="button" class={allDateClass} data-key="all" onclick={handleDate}>ALL<b>&infin;</b></button>
+                        <template for:each={dateChips} for:item="d">
+                            <button key={d.key} type="button" class={d.cls} data-key={d.key} onclick={handleDate}>{d.mon}<b>{d.day}</b><i></i></button>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="chips">
+                    <div class="chiplist">
+                    <template for:each={statusChips} for:item="c">
+                        <button key={c.key} type="button" class={c.cls} data-key={c.key} onclick={handleStatus}>{c.label} <em>{c.count}</em></button>
+                    </template>
+                    </div>
+                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/></div>
+                </div>
+
+                <template lwc:if={warning}><div class="alert alert-warn" role="alert">{warning}</div></template>
+                <template lwc:if={hasProfile}>
+                    <p class="whoami">Booking as <b>{whoName}</b> &middot;
+                        <button type="button" class="link inline" onclick={handleEditDetails}>Edit details</button> &middot;
+                        <button type="button" class="link inline" onclick={handleReset}>Not you?</button></p>
+                </template>
+
+                <div class="cards">
+                    <template lwc:if={loadingEvents}>
+                        <template for:each={skeletons} for:item="s"><div key={s.n} class="b2 skel"></div></template>
+                    </template>
+                    <template lwc:if={noEvents}><p class="empty">No events are open for registration right now.</p></template>
+                    <template lwc:if={noMatches}><p class="empty">No events match these filters. Try another date or choose All.</p></template>
+                    <template for:each={cards} for:item="ev">
+                        <div key={ev.id} class={ev.cssClass} data-id={ev.id} onclick={handleSelect} role="button" tabindex="0" onkeydown={handleKey}>
+                            <template lwc:if={ev.hasPhoto}><div class="im" style={ev.photoStyle}></div></template>
+                            <div class="dblock"><b>{ev.day}</b><i>{ev.mon}</i></div>
+                            <div class="bd">
+                                <div class="prow"><span class="pill">&#9719; {ev.pillText}</span><span class="st">{ev.stateLabel}</span></div>
+                                <h3>{ev.name}</h3>
+                                <p>{ev.tagline}</p>
+                                <div class="seatline"><u style={ev.dotStyle}></u>{ev.seatText}<button type="button" class="dl" data-id={ev.id} onclick={openDetails}>Details</button></div>
+                            </div>
+                            <span class="go">&rarr;</span>
+                        </div>
+                    </template>
+                </div>
+
+                <template lwc:if={hasDetails}>
+                    <div class="overlay" onclick={closeDetails}>
+                        <div class="modal" onclick={stopClick}>
+                            <template lwc:if={detailsEvent.hasPhoto}><div class="mphoto" style={detailsEvent.photoStyle}></div></template>
+                            <div class="mbody">
+                                <h2>{detailsEvent.name}</h2>
+                                <template lwc:if={detailsEvent.tagline}><p class="mtag">{detailsEvent.tagline}</p></template>
+                                <p class="mwhen">{detailsEvent.when}</p>
+                                <p class="mseats">{detailsEvent.seats}</p>
+                                <p class="mdesc">{detailsEvent.description}</p>
+                                <button type="button" class="btn blk" onclick={closeDetails}>Close</button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <template lwc:if={showInterest}>
+                    <div class="overlay" onclick={closeInterest}>
+                        <div class="modal imodal" onclick={stopClick}>
+                            <div class="ihead c-lav">
+                                <span class="ibell">&#128276;</span>
+                                <h2>{modalTitle}</h2>
+                                <p>{interestEvent.name} &middot; {interestEvent.when}</p>
+                            </div>
+                            <div class="ibody">
+                                <template lwc:if={modalIsBusy}><p class="sub center">One moment...</p></template>
+
+                                <template lwc:if={modalIsDone}>
+                                    <p class="imsg">{modalMessage}</p>
+                                    <button type="button" class="btn blk" onclick={closeInterest}>Done</button>
+                                </template>
+
+                                <template lwc:if={modalIsForm}>
+                                    <p class="sub">This event is full and takes no special requests. Tell us who you are and we will let you know if a seat opens up.</p>
+                                    <template lwc:if={modalError}><div class="alert alert-error" role="alert">{modalError}</div></template>
+                                    <div class="form">
+                                        <label class="field"><span class="lbl">First name <i>*</i></span>
+                                            <input class={cls.firstName} type="text" name="firstName" value={form.firstName} onchange={handleChange} autocomplete="given-name"/>
+                                            <span class="err">{errors.firstName}</span></label>
+                                        <label class="field"><span class="lbl">Last name <i>*</i></span>
+                                            <input class={cls.lastName} type="text" name="lastName" value={form.lastName} onchange={handleChange} autocomplete="family-name"/>
+                                            <span class="err">{errors.lastName}</span></label>
+                                        <label class="field"><span class="lbl">Email <i>*</i></span>
+                                            <input class={cls.email} type="email" name="email" value={form.email} onchange={handleChange} autocomplete="email"/>
+                                            <span class="err">{errors.email}</span></label>
+                                        <label class="field"><span class="lbl">Phone</span>
+                                            <input class="input" type="tel" name="phone" value={form.phone} onchange={handleChange} autocomplete="tel"/></label>
+                                        <label class="field"><span class="lbl">Job title <i>*</i></span>
+                                            <select class={cls.jobTitle} name="jobTitle" onchange={handleChange}>
+                                                <option value="">Select your role</option>
+                                                <template for:each={jobTitleOptions} for:item="o">
+                                                    <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                                </template>
+                                            </select>
+                                            <span class="err">{errors.jobTitle}</span></label>
+                                        <label class="field"><span class="lbl">Qualification <i>*</i></span>
+                                            <select class={cls.qualification} name="qualification" onchange={handleChange}>
+                                                <option value="">Select your qualification</option>
+                                                <template for:each={qualificationOptions} for:item="o">
+                                                    <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                                </template>
+                                            </select>
+                                            <span class="err">{errors.qualification}</span></label>
+                                        <label class="field"><span class="lbl">Company <i>*</i></span>
+                                            <input class={cls.company} type="text" name="company" value={form.company} onchange={handleChange}/>
+                                            <span class="err">{errors.company}</span></label>
+                                        <label class="field"><span class="lbl">Years of experience <i>*</i></span>
+                                            <input class={cls.yearsOfExperience} type="number" name="yearsOfExperience" min="0" max="60" step="1" value={form.yearsOfExperience} onchange={handleChange}/>
+                                            <span class="err">{errors.yearsOfExperience}</span></label>
+                                    </div>
+                                    <div class="mbtns">
+                                        <button type="button" class="btn ghost" onclick={closeInterest}>Cancel</button>
+                                        <button type="button" class="btn blk" onclick={handleInterestSubmit}>Join the list</button>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </section>
+        </template>
+
+        <!-- ================= FORM STEPS ================= -->
+        <template lwc:if={showSides}>
+            <section class="flow">
+                <div class="formcard">
+                    <template lwc:if={showEventBar}>
+                        <div class="eventbar">
+                            <template lwc:if={eventBar.hasPhoto}><div class="ebphoto" style={eventBar.photoStyle}></div></template>
+                            <div class="ebtext"><b>{eventBar.name}</b><span>{eventBar.when}</span></div>
+                            <button type="button" class="link inline" onclick={handleChangeEvent}>Change</button>
+                        </div>
+                    </template>
+
+                    <template lwc:if={isStep1}>
+                        <h1>Your details</h1>
+                        <p class="sub">Tell us who you are. It takes about a minute.</p>
+                        <template lwc:if={restored}>
+                            <p class="saved">Welcome back. We filled in your saved details. <button type="button" class="link inline" onclick={handleReset}>Not you? Clear them</button></p>
+                        </template>
+                        <div class="form">
+                            <label class="field"><span class="lbl">First name <i>*</i></span>
+                                <input class={cls.firstName} type="text" name="firstName" value={form.firstName} onchange={handleChange} autocomplete="given-name"/>
+                                <span class="err">{errors.firstName}</span></label>
+                            <label class="field"><span class="lbl">Last name <i>*</i></span>
+                                <input class={cls.lastName} type="text" name="lastName" value={form.lastName} onchange={handleChange} autocomplete="family-name"/>
+                                <span class="err">{errors.lastName}</span></label>
+                            <label class="field"><span class="lbl">Email <i>*</i></span>
+                                <input class={cls.email} type="email" name="email" value={form.email} onchange={handleChange} autocomplete="email"/>
+                                <span class="err">{errors.email}</span></label>
+                            <label class="field"><span class="lbl">Phone</span>
+                                <input class="input" type="tel" name="phone" value={form.phone} onchange={handleChange} autocomplete="tel"/></label>
+                        </div>
+                    </template>
+
+                    <template lwc:if={isStep2}>
+                        <h1>Your work</h1>
+                        <p class="sub">A few details so we know who is coming.</p>
+                        <div class="form">
+                            <label class="field"><span class="lbl">Job title <i>*</i></span>
+                                <select class={cls.jobTitle} name="jobTitle" onchange={handleChange}>
+                                    <option value="">Select your role</option>
+                                    <template for:each={jobTitleOptions} for:item="o">
+                                        <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                    </template>
+                                </select>
+                                <span class="err">{errors.jobTitle}</span></label>
+                            <label class="field"><span class="lbl">Qualification <i>*</i></span>
+                                <select class={cls.qualification} name="qualification" onchange={handleChange}>
+                                    <option value="">Select your qualification</option>
+                                    <template for:each={qualificationOptions} for:item="o">
+                                        <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                    </template>
+                                </select>
+                                <span class="err">{errors.qualification}</span></label>
+                            <label class="field"><span class="lbl">Company <i>*</i></span>
+                                <input class={cls.company} type="text" name="company" value={form.company} onchange={handleChange}/>
+                                <span class="err">{errors.company}</span></label>
+                            <label class="field"><span class="lbl">Years of experience <i>*</i></span>
+                                <input class={cls.yearsOfExperience} type="number" name="yearsOfExperience" min="0" max="60" step="1" value={form.yearsOfExperience} onchange={handleChange}/>
+                                <span class="err">{errors.yearsOfExperience}</span></label>
+                        </div>
+                    </template>
+
+                    <div class="fbtns">
+                        <button type="button" class="btn ghost" onclick={handleBack}>Back</button>
+                        <button type="button" class="btn blk" onclick={handleNext}>Next <span class="ar">&rarr;</span></button>
+                    </div>
+                </div>
+
+                <template lwc:if={eventBar}>
+                    <aside class="evside">
+                        <div class={eventBar.bgClass}>
+                            <template lwc:if={eventBar.hasPhoto}><div class="eim" style={eventBar.photoStyle}></div></template>
+                            <span class="pill">&#9719; {eventBar.when}</span>
+                            <h3>{eventBar.name}</h3>
+                            <p>{eventBar.tagline}</p>
+                            <div class="seatline"><u style={eventBar.dotStyle}></u>{eventBar.seats}</div>
+                            <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
+                        </div>
+                    </aside>
+                </template>
+            </section>
+        </template>
+
+        <!-- ================= SEATS ================= -->
+        <template lwc:if={isStep4}>
+            <section class="seatpage">
+                <div class="spanel">
+                    <div class="sphead">
+                        <div><h1>{seatStepTitle}</h1><p class="sub">{seatStepSub}</p></div>
+                        <template lwc:if={showEventBar}>
+                            <div class="eventbar mini">
+                                <template lwc:if={eventBar.hasPhoto}><div class="ebphoto" style={eventBar.photoStyle}></div></template>
+                                <div class="ebtext"><b>{eventBar.name}</b><span>{eventBar.when}</span></div>
+                            </div>
+                        </template>
+                    </div>
+                    <template lwc:if={seatNotice}><div class="alert alert-warn" role="alert">{seatNotice}</div></template>
+
+                    <template lwc:if={isQtyMode}>
+                        <div class="qtywrap">
+                            <div class="qtyrow">
+                                <template for:each={qtyOptions} for:item="q">
+                                    <button key={q.n} type="button" class={q.cls} data-n={q.n} onclick={handleQty}>{q.n}</button>
+                                </template>
+                            </div>
+                            <p class="sub">A person will decide on your request. Seats are given out when it is approved.</p>
+                        </div>
+                    </template>
+
+                    <template lwc:if={isConfirmMode}>
+                        <div class="confirm">
+                            <p><b>{whoName}</b></p>
+                            <p>{form.email}</p>
+                            <p>{form.jobTitle} &middot; {form.company}</p>
+                        </div>
+                    </template>
+
+                    <template lwc:if={isSeatMapMode}>
+                        <template lwc:if={seatMapLoading}><p class="sub">Loading seats...</p></template>
+                        <div class="seatwrap">
+                            <div class="stage">STAGE</div>
+                            <template lwc:if={seatMap}>
+                                <div class="secgrid">
+                                    <template for:each={seatMap.sections} for:item="sec">
+                                        <div key={sec.name} class="section">
+                                            <template for:each={sec.rows} for:item="r">
+                                                <div key={r.row} class="seat-row">
+                                                    <span class="row-letter">{r.row}</span>
+                                                    <template for:each={r.seats} for:item="st">
+                                                        <button key={st.id} type="button" class={st.cls} data-id={st.id} title={st.label} onclick={handleSeatClick}>{st.num}</button>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="legend"><span class="seat sample"></span> Free <span class="seat sample picked"></span> Yours <span class="seat sample taken"></span> Taken</div>
+                    </template>
+                </div>
+
+                <aside class="sumcol">
+                    <template lwc:if={eventBar}>
+                        <div class={eventBar.bgClass}>
+                            <span class="pill">&#9719; {eventBar.when}</span>
+                            <h3>{eventBar.name}</h3>
+                            <div class="seatline"><u style={eventBar.dotStyle}></u>{eventBar.seats}</div>
+                            <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
+                        </div>
+                    </template>
+                    <div class="summary">
+                        <small>YOUR SEATS</small>
+                        <h3>{summaryTitle}</h3>
+                        <div class="s2">{summarySub}</div>
+                        <div class="chosen">
+                            <template for:each={pickedList} for:item="p">
+                                <div key={p} class="cr"><span>{p}</span><span>Seat</span></div>
+                            </template>
+                        </div>
+                        <div class="tot">Booking as {whoName}</div>
+                        <div class="sbtns">
+                            <button type="button" class="back" onclick={handleBack}>Back</button>
+                            <button type="button" class="book" onclick={handleSubmit} disabled={submitDisabled}>{seatSubmitLabel}<i>&rarr;</i></button>
+                        </div>
+                    </div>
+                </aside>
+            </section>
+        </template>
+
+        <!-- ================= RESULT: ticket ================= -->
+        <template lwc:if={isStep5}>
+            <section class="ticketwrap">
+                <div class={ticketClass}>
+                    <div class="tl">
+                        <span class="pill">{resultIcon} {resultTitle}</span>
+                        <h2>{ticketName}</h2>
+                        <p class="tsub">{resultSub}</p>
+                        <div class="tgrid">
+                            <template for:each={ticketRows} for:item="r">
+                                <div key={r.k}><label>{r.k}</label><b>{r.v}</b></div>
+                            </template>
+                        </div>
+                        <template lwc:if={ticketSeats.length}>
+                            <div class="tseats">
+                                <template for:each={ticketSeats} for:item="s"><span key={s} class="sp">{s}</span></template>
+                            </div>
+                        </template>
+                        <div class="tbtns">
+                            <button type="button" class="btn blk" onclick={handleRegisterAnother}>Register for another event</button>
+                        </div>
+                    </div>
+                    <div class="tr">
+                        <label>REFERENCE</label>
+                        <b class="refn">{ticketRef}</b>
+                        <span class="tnote">{ticketNote}</span>
+                    </div>
+                </div>
+                <button type="button" class="link" onclick={handleReset}>Not you? Start over</button>
+            </section>
+        </template>
+    </div>
+</template>

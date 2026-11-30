@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Seat__c</fullName>
+    <label>Seat</label>
+    <deleteConstraint>Restrict</deleteConstraint>
+    <referenceTo>Seat__c</referenceTo>
+    <relationshipLabel>Registration Seats</relationshipLabel>
+    <relationshipName>Registration_Seats</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

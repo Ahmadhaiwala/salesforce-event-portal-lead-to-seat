@@ -1,0 +1,44 @@
+.event-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 100%;
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    background: #ffffff;
+    border: 1px solid #c9c9c9;
+    border-radius: 0.5rem;
+    cursor: pointer;
+}
+
+.event-card:hover:not(.disabled) {
+    border-color: #0176d3;
+}
+
+.event-card.selected {
+    border: 2px solid #0176d3;
+    background: #eef4ff;
+}
+
+.event-card.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.badge-ok {
+    color: #2e844a;
+}
+
+.badge-full {
+    color: #ba0517;
+}
+
+.badge-special {
+    color: #b25e00;
+}
