@@ -1,6 +1,6 @@
 /**
- * Tests for RegistrationHandler / RegistrationTrigger (VIP approval) and for the
- * Seat_Engine and Event_Init_Seats flows (they run automatically during these tests).
+ * Tests for the seat flows (sit_engine, Event_Init_Seats), the VIP_Outcome approval flow
+ * and the Block_When_Full validation rule. The flows run automatically during these tests.
  */
 @isTest
 private class RegistrationHandlerTest {
@@ -8,7 +8,7 @@ private class RegistrationHandlerTest {
     private static Event__c makeEvent(Integer maxSeats, Boolean allowSpecial) {
         Event__c ev = new Event__c(
             Name                      = 'Handler Test Event',
-            Start_DateTime__c         = System.now().addDays(10),
+            Start_Date__c             = System.now().addDays(10),
             Max_Seats__c              = maxSeats,
             Allow_Special_Requests__c = allowSpecial,
             Status__c                 = 'Open'
@@ -44,7 +44,7 @@ private class RegistrationHandlerTest {
         Assert.areEqual(50, seatsLeft(ev.Id));
     }
 
-    // Flow: Seat_Engine  (Confirmed registration on create -> seat -1, Opp Closed Won)
+    // Flow: sit_engine  (Confirmed registration on create -> seat -1, Opp Closed Won)
     @isTest
     static void confirmedRegistrationRunsSeatEngineFlow() {
         Event__c ev = makeEvent(5, false);
@@ -58,7 +58,7 @@ private class RegistrationHandlerTest {
         Assert.areEqual('Closed Won', [SELECT StageName FROM Opportunity WHERE Id = :opp.Id].StageName);
     }
 
-    // Flow: Seat_Engine must ignore anything that is not Confirmed
+    // Flow: sit_engine must ignore anything that is not Confirmed
     @isTest
     static void pendingRegistrationDoesNotTakeSeat() {
         Event__c ev = makeEvent(5, true);
