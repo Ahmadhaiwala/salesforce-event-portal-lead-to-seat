@@ -3,5 +3,5 @@
     <fullName>Venue_Or_Max_Seats</fullName>
     <active>true</active>
     <errorConditionFormula>AND(ISBLANK(Venue__c), ISBLANK(Max_Seats__c))</errorConditionFormula>
-    <errorMessage>Choose a venue. The maximum seats come from the venue.</errorMessage>
+    <errorMessage>Choose a venue (its Max Seats is used) or enter Max Seats.</errorMessage>
 </ValidationRule>

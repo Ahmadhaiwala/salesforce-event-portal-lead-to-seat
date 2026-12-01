@@ -12,7 +12,7 @@ List<List<Object>> plan = new List<List<Object>>{
  new List<Object>{'Cloud Security Workshop','Innovation Lab',Datetime.newInstanceGmt(2026,12,18,11,0,0),false,'Lock down your org, step by step','Permissions, sharing and monitoring, with exercises on a practice org.',new List<Integer>{5,5,5,5,5,5},none,none,none,null},
  new List<Object>{'Salesforce Admin Day','Grand Hall',Datetime.newInstanceGmt(2026,12,20,10,0,0),true,'A full day of clicks, not code','Flows, reports, security and release tips for admins at every level.',new List<Integer>{4,5,3,4,5,2,5,4},new List<Integer>{3},none,none,null},
  new List<Object>{'Hackathon Night','Workshop Loft',Datetime.newInstanceGmt(2026,12,27,18,0,0),false,'24 hours, one big idea','Teams of up to five build and demo a working prototype overnight.',new List<Integer>{5,5,5,5,5,5,5,5,5,5},none,none,none,null},
- new List<Object>{'Intro to Flows (online)',null,Datetime.newInstanceGmt(2027,1,6,15,0,0),false,'Automate your first process','A live online session. One seat per person, no seat map.',new List<Integer>{1,1,1,1,1,1,1,1,1,1,1,1},none,none,none,100},
+ new List<Object>{'Intro to Flows (online)',null,Datetime.newInstanceGmt(2027,1,6,15,0,0),false,'Automate your first process','A live online session. One seat per person.',new List<Integer>{1,1,1,1,1,1,1,1,1,1,1,1},none,none,none,100},
  new List<Object>{'Apex Bootcamp','Innovation Lab',Datetime.newInstanceGmt(2027,1,9,10,0,0),false,'Learn Apex from scratch','Variables to triggers in one day, with a small project to take home.',none,none,none,none,null},
  new List<Object>{'Experience Cloud Meetup','Studio Room',Datetime.newInstanceGmt(2027,1,14,17,30,0),true,'Build sites people love','Lightning talks and a Q&A panel on building public sites.',new List<Integer>{5,5,5,3},new List<Integer>{2,2},none,new List<Integer>{3},null},
  new List<Object>{'Data Cloud Deep Dive','Grand Hall',Datetime.newInstanceGmt(2027,1,21,11,0,0),false,'Unify your customer data','Identity resolution, segments and activation, with a live walkthrough.',new List<Integer>{5,5,5,5,5},none,none,none,null},
@@ -41,10 +41,8 @@ for (Integer idx = FROM_I; idx <= TO_I && idx < plan.size(); idx++) {
     insert ev;
     ev = [SELECT Id, Max_Seats__c, Venue__c, Start_Date__c FROM Event__c WHERE Id = :ev.Id];
 
-    List<Seat__c> seats = ev.Venue__c == null ? new List<Seat__c>() : [SELECT Id, Name FROM Seat__c WHERE Venue__c = :ev.Venue__c ORDER BY Row__c, Number__c];
     Integer confSeats = 0;
     for (Integer c : conf) { confSeats += c; }
-    Integer gapsLeft = ev.Venue__c == null ? 0 : seats.size() - confSeats;
 
     // who books what
     Integer base = Math.mod(idx * 13, N);
@@ -71,21 +69,6 @@ for (Integer idx = FROM_I; idx <= TO_I && idx < plan.size(); idx++) {
     }
     insert ocrs;
 
-    // seat blocks for confirmed bookings (consecutive seats; a few gaps on events that are not full)
-    Integer cursor = 0;
-    List<List<Seat__c>> blocks = new List<List<Seat__c>>();
-    for (Integer i = 0; i < conf.size(); i++) {
-        List<Seat__c> block = new List<Seat__c>();
-        if (!seats.isEmpty()) {
-            Integer gap = Math.min(Math.mod(i, 3), gapsLeft);
-            gapsLeft -= gap;
-            cursor += gap;
-            for (Integer k = 0; k < cnt.get(i); k++) { block.add(seats.get(cursor + k)); }
-            cursor += cnt.get(i);
-        }
-        blocks.add(block);
-    }
-
     List<Registration__c> regs = new List<Registration__c>();
     for (Integer i = 0; i < who.size(); i++) {
         String s = stat.get(i);
@@ -93,11 +76,6 @@ for (Integer idx = FROM_I; idx <= TO_I && idx < plan.size(); idx++) {
         // Status defaults to Confirmed, which would start the seat-engine flow (email + seat count). Insert as Approved or Rejected
         // instead (those flows only run on UPDATE), then move Confirmed and Pending bookings to their real status afterwards.
         r.Status__c = (s == 'R') ? 'Rejected' : 'Approved';
-        if (s == 'C' && i < blocks.size() && !blocks.get(i).isEmpty()) {
-            List<String> labels = new List<String>();
-            for (Seat__c st : blocks.get(i)) { labels.add(st.Name); }
-            r.Seat_Labels__c = String.join(labels, ', ');
-        }
         regs.add(r);
     }
     insert regs;   // confirmed and pending are inserted without a status on purpose (see below)
@@ -109,14 +87,6 @@ for (Integer idx = FROM_I; idx <= TO_I && idx < plan.size(); idx++) {
         if (s == 'P') { setStatus.add(new Registration__c(Id = regs.get(i).Id, Status__c = 'Pending Approval')); }
     }
     update setStatus;   // update, not create: the seat-engine flow and the approval start-up flow only run on create
-
-    List<Registration_Seat__c> held = new List<Registration_Seat__c>();
-    for (Integer i = 0; i < conf.size(); i++) {
-        for (Seat__c st : blocks.get(i)) {
-            held.add(new Registration_Seat__c(Registration__c = regs.get(i).Id, Event__c = ev.Id, Seat__c = st.Id, Seat_Key__c = String.valueOf(ev.Id) + '-' + String.valueOf(st.Id)));
-        }
-    }
-    insert held;
 
     // open leads for people waiting on, or turned down for, a special request
     Map<Id, String> regNames = new Map<Id, String>();
@@ -136,7 +106,7 @@ for (Integer idx = FROM_I; idx <= TO_I && idx < plan.size(); idx++) {
 
     // seats left (Approved requests on a full event add no seat)
     Decimal max = ev.Max_Seats__c;
-    Decimal used = ev.Venue__c == null ? conf.size() : confSeats;
+    Decimal used = confSeats;
     update new Event__c(Id = ev.Id, Remaining_Seats__c = Math.max(0, max - used));
     System.debug('D2 ' + evName + ' max=' + max + ' booked=' + used + ' regs=' + regs.size() + ' leads=' + leads.size());
 }

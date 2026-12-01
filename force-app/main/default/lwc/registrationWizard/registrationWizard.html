@@ -27,16 +27,16 @@
         <!-- ================= HOME: events ================= -->
         <template lwc:if={isStep3}>
             <section class="home">
-                <p class="msub">Pick a date, choose seats, get your ticket.</p>
+                <p class="msub">Pick a date, choose how many seats, get your ticket.</p>
                 <div class="intro">
                     <div class="intro-text">
                         <span class="tagp">&#9679; WHAT IS EVENTS</span>
                         <h1>Book a seat at the workshops and summits you care about</h1>
-                        <p>Events is one place to find upcoming events, see live seat counts and pick your exact seat. No account needed. Your ticket arrives by email.</p>
+                        <p>Events is one place to find upcoming events, see live seat counts and book the number of seats you need. No account needed. Your ticket arrives by email.</p>
                     </div>
                     <div class="how">
                         <div class="hc c-mint"><span class="hn">1</span><b>Pick a date</b></div>
-                        <div class="hc c-lav"><span class="hn">2</span><b>Choose your seats</b></div>
+                        <div class="hc c-lav"><span class="hn">2</span><b>Choose how many seats</b></div>
                         <div class="hc c-pink"><span class="hn">3</span><b>Get your ticket</b></div>
                     </div>
                 </div>
@@ -252,7 +252,7 @@
             </section>
         </template>
 
-        <!-- ================= SEATS ================= -->
+        <!-- ================= HOW MANY SEATS ================= -->
         <template lwc:if={isStep4}>
             <section class="seatpage">
                 <div class="spanel">
@@ -265,50 +265,14 @@
                             </div>
                         </template>
                     </div>
-                    <template lwc:if={seatNotice}><div class="alert alert-warn" role="alert">{seatNotice}</div></template>
-
-                    <template lwc:if={isQtyMode}>
-                        <div class="qtywrap">
-                            <div class="qtyrow">
-                                <template for:each={qtyOptions} for:item="q">
-                                    <button key={q.n} type="button" class={q.cls} data-n={q.n} onclick={handleQty}>{q.n}</button>
-                                </template>
-                            </div>
-                            <p class="sub">A person will decide on your request. Seats are given out when it is approved.</p>
-                        </div>
-                    </template>
-
-                    <template lwc:if={isConfirmMode}>
-                        <div class="confirm">
-                            <p><b>{whoName}</b></p>
-                            <p>{form.email}</p>
-                            <p>{form.jobTitle} &middot; {form.company}</p>
-                        </div>
-                    </template>
-
-                    <template lwc:if={isSeatMapMode}>
-                        <template lwc:if={seatMapLoading}><p class="sub">Loading seats...</p></template>
-                        <div class="seatwrap">
-                            <div class="stage">STAGE</div>
-                            <template lwc:if={seatMap}>
-                                <div class="secgrid">
-                                    <template for:each={seatMap.sections} for:item="sec">
-                                        <div key={sec.name} class="section">
-                                            <template for:each={sec.rows} for:item="r">
-                                                <div key={r.row} class="seat-row">
-                                                    <span class="row-letter">{r.row}</span>
-                                                    <template for:each={r.seats} for:item="st">
-                                                        <button key={st.id} type="button" class={st.cls} data-id={st.id} title={st.label} onclick={handleSeatClick}>{st.num}</button>
-                                                    </template>
-                                                </div>
-                                            </template>
-                                        </div>
-                                    </template>
-                                </div>
+                    <div class="qtywrap">
+                        <div class="qtyrow">
+                            <template for:each={qtyOptions} for:item="q">
+                                <button key={q.n} type="button" class={q.cls} data-n={q.n} onclick={handleQty}>{q.n}</button>
                             </template>
                         </div>
-                        <div class="legend"><span class="seat sample"></span> Free <span class="seat sample picked"></span> Yours <span class="seat sample taken"></span> Taken</div>
-                    </template>
+                        <p class="sub">{qtyHint}</p>
+                    </div>
                 </div>
 
                 <aside class="sumcol">
@@ -352,11 +316,6 @@
                                 <div key={r.k}><label>{r.k}</label><b>{r.v}</b></div>
                             </template>
                         </div>
-                        <template lwc:if={ticketSeats.length}>
-                            <div class="tseats">
-                                <template for:each={ticketSeats} for:item="s"><span key={s} class="sp">{s}</span></template>
-                            </div>
-                        </template>
                         <div class="tbtns">
                             <button type="button" class="btn blk" onclick={handleRegisterAnother}>Register for another event</button>
                         </div>

@@ -1,24 +1,14 @@
-// ---- venues (sections only matter to organizers; visitors see one hall of rows A, B, C...) ----
+// ---- venues (a venue only has a Max Seats number; an event at the venue starts with that many seats) ----
 List<Venue__c> venues = new List<Venue__c>{
-    new Venue__c(Name = 'Grand Hall', City__c = 'Bengaluru', Address__c = 'MG Road'),
-    new Venue__c(Name = 'Summit Arena', City__c = 'Mumbai', Address__c = 'BKC'),
-    new Venue__c(Name = 'Innovation Lab', City__c = 'Pune', Address__c = 'Hinjewadi'),
-    new Venue__c(Name = 'Studio Room', City__c = 'Bengaluru', Address__c = 'Indiranagar'),
-    new Venue__c(Name = 'Workshop Loft', City__c = 'Hyderabad', Address__c = 'HITEC City')
+    new Venue__c(Name = 'Grand Hall', Max_Seats__c = 74, City__c = 'Bengaluru', Address__c = 'MG Road'),
+    new Venue__c(Name = 'Summit Arena', Max_Seats__c = 196, City__c = 'Mumbai', Address__c = 'BKC'),
+    new Venue__c(Name = 'Innovation Lab', Max_Seats__c = 32, City__c = 'Pune', Address__c = 'Hinjewadi'),
+    new Venue__c(Name = 'Studio Room', Max_Seats__c = 18, City__c = 'Bengaluru', Address__c = 'Indiranagar'),
+    new Venue__c(Name = 'Workshop Loft', Max_Seats__c = 50, City__c = 'Hyderabad', Address__c = 'HITEC City')
 };
 insert venues;
 Map<String, Id> v = new Map<String, Id>();
 for (Venue__c x : venues) { v.put(x.Name, x.Id); }
-insert new List<Venue_Section__c>{
-    new Venue_Section__c(Name = 'Front', Venue__c = v.get('Grand Hall'), Rows__c = 3, Seats_Per_Row__c = 8, Sort_Order__c = 1),
-    new Venue_Section__c(Name = 'Back', Venue__c = v.get('Grand Hall'), Rows__c = 5, Seats_Per_Row__c = 10, Sort_Order__c = 2),
-    new Venue_Section__c(Name = 'Main floor', Venue__c = v.get('Summit Arena'), Rows__c = 10, Seats_Per_Row__c = 14, Sort_Order__c = 1),
-    new Venue_Section__c(Name = 'Balcony', Venue__c = v.get('Summit Arena'), Rows__c = 4, Seats_Per_Row__c = 14, Sort_Order__c = 2),
-    new Venue_Section__c(Name = 'Lab', Venue__c = v.get('Innovation Lab'), Rows__c = 4, Seats_Per_Row__c = 8, Sort_Order__c = 1),
-    new Venue_Section__c(Name = 'Studio', Venue__c = v.get('Studio Room'), Rows__c = 3, Seats_Per_Row__c = 6, Sort_Order__c = 1),
-    new Venue_Section__c(Name = 'Loft', Venue__c = v.get('Workshop Loft'), Rows__c = 5, Seats_Per_Row__c = 10, Sort_Order__c = 1)
-};
-
 // ---- companies and people (all @demo.example.com, so they are easy to find and remove) ----
 List<String> companies = new List<String>{ 'BlueOrbit Systems', 'Greenfield University', 'Apex Learning Hub', 'Lakeside College of Commerce',
     'Nimbus Cloud Partners', 'Quantum Retail', 'Orbit Health', 'Vertex Finance', 'Kite Analytics', 'Maple Logistics' };
@@ -46,4 +36,4 @@ for (Integer i = 0; i < 80; i++) {
     ));
 }
 insert people;
-System.debug('D1 venues=' + [SELECT COUNT() FROM Venue__c] + ' seats=' + [SELECT COUNT() FROM Seat__c] + ' accounts=' + [SELECT COUNT() FROM Account] + ' contacts=' + [SELECT COUNT() FROM Contact]);
+System.debug('D1 venues=' + [SELECT COUNT() FROM Venue__c] + ' seats=' + 370 + ' accounts=' + [SELECT COUNT() FROM Account] + ' contacts=' + [SELECT COUNT() FROM Contact]);
