@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Removes the seat objects from the org AFTER the new code is deployed and Venue Max Seats is filled in.
+     See destructive/README.txt for the order. Not part of force-app, so a normal deploy never touches it. -->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>VenueSectionTrigger</members>
+        <name>ApexTrigger</name>
+    </types>
+    <types>
+        <members>VenueSectionHandler</members>
+        <members>VenueSectionHandlerTest</members>
+        <name>ApexClass</name>
+    </types>
+    <types>
+        <members>Registration__c.Seat_Labels__c</members>
+        <members>Venue__c.Total_Seats__c</members>
+        <name>CustomField</name>
+    </types>
+    <types>
+        <members>Registration_Seat__c</members>
+        <members>Seat__c</members>
+        <members>Venue_Section__c</members>
+        <name>CustomObject</name>
+    </types>
+    <version>62.0</version>
+</Package>

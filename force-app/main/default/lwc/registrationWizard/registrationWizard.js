@@ -2,7 +2,6 @@ import { LightningElement, wire } from 'lwc';
 import { refreshApex } from '@salesforce/apex';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getOpenEvents from '@salesforce/apex/EventController.getOpenEvents';
-import getSeatMap from '@salesforce/apex/EventController.getSeatMap';
 import DM_SANS from '@salesforce/resourceUrl/DMSans';
 import registerCandidate from '@salesforce/apex/RegistrationHandler.registerCandidate';
 
@@ -19,12 +18,13 @@ const EMPTY_FORM = {
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const LOW_SEATS = 5;
+const MAX_SEATS_PER_TICKET = 5;   // same limit as RegistrationHandler
 const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, kept between visits
 const EVENTS_KEY = 'eventWizardEvents';  // sessionStorage: last event list, shown instantly while fresh data loads
 const EVENTS_MAX_AGE_MS = 10 * 60 * 1000;
 const PROGRESS_KEY = 'eventWizardStep';  // sessionStorage: where they are in this visit
 
-// Screens: 3 = event page (landing), 1 = your details, 2 = your work, 4 = seats / confirm, 5 = result
+// Screens: 3 = event page (landing), 1 = your details, 2 = your work, 4 = how many seats, 5 = result
 export default class RegistrationWizard extends LightningElement {
     step = 3;
     cameFromForm = true;
@@ -40,12 +40,8 @@ export default class RegistrationWizard extends LightningElement {
     warning = '';
     errorText = '';
     restored = false;
-    // seat step (4)
-    seatMap = null;
-    seatMapLoading = false;
-    selectedSeatIds = [];
+    // seat step (4): just a number of seats, no seat is picked
     seatQty = 1;
-    seatNotice = '';
     detailsId = null;
     // interest-list popup
     interestEventId = null;
@@ -286,8 +282,6 @@ export default class RegistrationWizard extends LightningElement {
     handleChangeEvent() {
         this.errors = {};
         this.errorText = '';
-        this.selectedSeatIds = [];
-        this.seatNotice = '';
         this.step = 3;
         this.saveProgress();
     }
@@ -333,61 +327,37 @@ export default class RegistrationWizard extends LightningElement {
     get canGoBack() { return this.step === 1 || this.step === 2 || this.step === 4; }
     get canGoNext() { return this.step === 1 || this.step === 2; }
     get selectedEvent() { return this.events.find((e) => e.id === this.selectedEventId); }
-    // Open event with a venue: the visitor picks exact seats on a map (step 4).
-    get isSeatMapMode() { const e = this.selectedEvent; return !!e && e.state === 'OPEN' && !!e.hasVenue; }
-    // Full event that takes special requests: the visitor says how many seats to ask for (step 4).
-    get isQtyMode() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
-    // Interest-list event, or an older event without a venue: nothing to pick, just confirm.
-    get isConfirmMode() { return !!this.selectedEvent && !this.isSeatMapMode && !this.isQtyMode; }
-    get submitDisabled() {
-        if (this.isSubmitting || !this.selectedEventId) return true;
-        return this.isSeatMapMode && this.selectedSeatIds.length < 1;
-    }
-    get maxSeats() { return (this.seatMap && this.seatMap.maxPerTicket) || 5; }
-    get pickedText() { return this.selectedSeatIds.length + ' of ' + this.maxSeats + ' selected'; }
-    get pickedLabels() {
-        const out = [];
-        if (this.seatMap) {
-            this.seatMap.sections.forEach((s) => s.rows.forEach((r) => r.seats.forEach((st) => {
-                if (this.selectedSeatIds.includes(st.id)) out.push(st.label);
-            })));
-        }
-        return out.join(', ');
-    }
+    // Step 4: the visitor chooses how many seats (1 to 5, and never more than are left).
+    get submitDisabled() { return this.isSubmitting || !this.selectedEventId; }
+    get isRequest() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
     get qtyOptions() {
-        return [1, 2, 3, 4, 5].map((n) => ({ n, cls: 'qty' + (n === this.seatQty ? ' on' : '') }));
+        const e = this.selectedEvent;
+        const top = e && e.state === 'OPEN' ? Math.min(MAX_SEATS_PER_TICKET, e.seatsLeft || 1) : MAX_SEATS_PER_TICKET;
+        const out = [];
+        for (let n = 1; n <= top; n++) {
+            out.push({ n, cls: 'qty' + (n === this.seatQty ? ' on' : '') });
+        }
+        return out;
     }
-    get seatStepTitle() { return this.isQtyMode ? 'How many seats?' : this.isConfirmMode ? 'Confirm' : 'Choose your seats'; }
+    get seatStepTitle() { return 'How many seats?'; }
     get seatStepSub() {
         const e = this.selectedEvent;
         const name = e ? e.name : '';
-        if (this.isConfirmMode) {
-            return this.selectedIsFull
-                ? name + ' is full and takes no special requests. Join the interest list and we will tell you if a seat opens up.'
-                : 'Check your details and book your seat for ' + name + '.';
-        }
-        return this.isQtyMode
-            ? name + ' is full. Tell us how many seats you would like to ask for (up to 5).'
-            : name + ' \u00B7 pick up to 5 seats. Grey seats are taken.';
+        return this.isRequest
+            ? name + ' is full. Tell us how many seats you would like to ask for (up to ' + MAX_SEATS_PER_TICKET + ').'
+            : name + ' · choose how many seats to book (up to ' + MAX_SEATS_PER_TICKET + ').';
     }
-    get summaryTitle() {
-        if (this.isSeatMapMode) return this.selectedSeatIds.length + ' of ' + this.maxSeats + ' selected';
-        return this.isQtyMode ? 'Request seats' : 'Confirm';
+    get qtyHint() {
+        return this.isRequest
+            ? 'A person will decide on your request. Seats are given out when it is approved.'
+            : 'Your seats are held as soon as you book.';
     }
-    get summarySub() {
-        if (this.isSeatMapMode) return 'Up to ' + this.maxSeats + ' seats on one ticket';
-        return this.isQtyMode ? 'A person will decide on your request' : this.selectedIsFull ? 'You will join the interest list' : 'One seat will be booked';
-    }
-    get pickedList() {
-        if (this.isSeatMapMode) return this.pickedLabels ? this.pickedLabels.split(', ') : [];
-        if (this.isQtyMode) return [this.seatQty + (this.seatQty === 1 ? ' seat requested' : ' seats requested')];
-        return [this.selectedIsFull ? 'Interest list' : '1 seat'];
-    }
+    get seatsText() { return this.seatQty + (this.seatQty === 1 ? ' seat' : ' seats'); }
+    get summaryTitle() { return this.seatsText; }
+    get summarySub() { return this.isRequest ? 'A person will decide on your request' : 'Booked straight away'; }
+    get pickedList() { return [this.seatsText + (this.isRequest ? ' requested' : '')]; }
     get seatSubmitLabel() {
-        if (this.isConfirmMode) return this.selectedIsFull ? 'Join interest list' : 'Book my seat';
-        if (this.isQtyMode) return 'Send request for ' + this.seatQty + (this.seatQty === 1 ? ' seat' : ' seats');
-        const n = this.selectedSeatIds.length;
-        return n ? 'Book ' + n + (n === 1 ? ' seat' : ' seats') : 'Choose a seat';
+        return (this.isRequest ? 'Send request for ' : 'Book ') + this.seatsText;
     }
     get noEvents() { return this.eventsLoaded && this.events.length === 0; }
     get loadingEvents() { return !this.eventsLoaded && this.events.length === 0; }
@@ -603,7 +573,7 @@ export default class RegistrationWizard extends LightningElement {
         const kind = this.resultKind;
         if (kind === 'booked' && this.result.registrationName) {
             rows.push({ k: 'Reference', v: this.result.registrationName });
-            if (this.result.seatLabels) rows.push({ k: 'Seats', v: this.result.seatLabels });
+            if (this.result.seatCount) rows.push({ k: 'Seats', v: String(this.result.seatCount) });
         } else if (kind === 'pending') {
             if (this.result.seatCount) rows.push({ k: 'Seats asked', v: String(this.result.seatCount) });
             rows.push({ k: 'Status', v: 'Waiting for a decision' });
@@ -618,8 +588,7 @@ export default class RegistrationWizard extends LightningElement {
         return 'ticket ' + { booked: 't-mint', pending: 't-but', interest: 't-lav', info: 't-pink' }[this.resultKind];
     }
     get ticketName() { return this.resultEvent ? this.resultEvent.name : ''; }
-    get ticketRows() { return this.resultRows.filter((r) => !['Event', 'Reference', 'Seats'].includes(r.k)); }
-    get ticketSeats() { return this.result.seatLabels ? this.result.seatLabels.split(', ') : []; }
+    get ticketRows() { return this.resultRows.filter((r) => !['Event', 'Reference'].includes(r.k)); }
     get ticketRef() { return this.result.registrationName || (this.resultKind === 'interest' ? 'On the list' : '\u2014'); }
     get ticketNote() {
         return {
@@ -669,10 +638,9 @@ export default class RegistrationWizard extends LightningElement {
             return;
         }
         this.selectedEventId = id;
-        this.selectedSeatIds = [];
         if (this.isProfileComplete()) {
             this.cameFromForm = false;
-            await this.handleToSeats();
+            this.handleToSeats();
         } else {
             this.cameFromForm = true;
             this.step = 1;
@@ -804,7 +772,7 @@ export default class RegistrationWizard extends LightningElement {
                 if (this.selectedIsFull) {
                     await this.handleSubmit();   // interest list: no confirm screen
                 } else {
-                    await this.handleToSeats();
+                    this.handleToSeats();
                 }
             } else {
                 this.step = 3;   // no event picked yet (they came here from "Edit details")
@@ -816,8 +784,6 @@ export default class RegistrationWizard extends LightningElement {
     handleBack() {
         this.errors = {};
         if (this.step === 4) {
-            this.selectedSeatIds = [];
-            this.seatNotice = '';
             this.errorText = '';
             this.step = this.cameFromForm ? 2 : 3;
         } else if (this.step === 2) {
@@ -828,98 +794,13 @@ export default class RegistrationWizard extends LightningElement {
         this.saveProgress();
     }
 
-    // To the seat page: the seat map (open event with a venue), the how-many-seats picker (full event that takes
-    // requests), or a plain confirm screen (interest list / older event).
-    async handleToSeats() {
+    // To the seat page: choose how many seats (an event that is open, or full but taking special requests).
+    handleToSeats() {
         if (!this.selectedEventId) return;
         this.errorText = '';
-        this.seatNotice = '';
-        this.selectedSeatIds = [];
         this.seatQty = 1;
         this.step = 4;
         this.saveProgress();
-        if (this.isSeatMapMode) {
-            await this.loadSeatMap();
-        }
-    }
-
-    async loadSeatMap() {
-        this.seatMapLoading = true;
-        try {
-            const raw = await getSeatMap({ eventId: this.selectedEventId });
-            this.seatMap = this.buildMap(raw);
-        } catch (error) {
-            this.showError('Could not load the seats', error);
-        } finally {
-            this.seatMapLoading = false;
-        }
-    }
-
-    // Group each section's seats into rows for display, marking the ones picked.
-    buildMap(raw) {
-        const picked = new Set(this.selectedSeatIds);
-        return {
-            maxPerTicket: raw.maxPerTicket || 5,
-            venueName: raw.venueName,
-            // One hall: all sections are merged into a single grid of rows A, B, C...
-            sections: [(() => {
-                const rows = [];
-                const byRow = {};
-                (raw.sections || []).forEach((sec) => (sec.seats || []).forEach((st) => {
-                    if (!byRow[st.row]) {
-                        byRow[st.row] = { row: st.row, seats: [] };
-                        rows.push(byRow[st.row]);
-                    }
-                    byRow[st.row].seats.push({
-                        id: st.id,
-                        label: st.label,
-                        num: st.num,
-                        taken: st.taken,
-                        cls: 'seat' + (st.taken ? ' taken' : '') + (picked.has(st.id) ? ' picked' : '')
-                    });
-                }));
-                return { name: 'Hall', rows };
-            })()]
-        };
-    }
-
-    refreshSeatClasses() {
-        if (this.seatMap) {
-            this.seatMap = this.buildMap({
-                maxPerTicket: this.seatMap.maxPerTicket,
-                venueName: this.seatMap.venueName,
-                sections: this.seatMap.sections.map((s) => ({
-                    name: s.name,
-                    seats: s.rows.reduce((acc, r) => acc.concat(r.seats.map((x) => ({ ...x, row: r.row }))), [])
-                }))
-            });
-        }
-    }
-
-    handleSeatClick(event) {
-        const id = event.currentTarget.dataset.id;
-        const seat = this.findSeat(id);
-        if (!seat || seat.taken) return;
-        this.seatNotice = '';
-        if (this.selectedSeatIds.includes(id)) {
-            this.selectedSeatIds = this.selectedSeatIds.filter((s) => s !== id);
-        } else if (this.selectedSeatIds.length >= this.maxSeats) {
-            this.seatNotice = 'You can choose up to ' + this.maxSeats + ' seats on one ticket.';
-            return;
-        } else {
-            this.selectedSeatIds = [...this.selectedSeatIds, id];
-        }
-        this.refreshSeatClasses();
-    }
-
-    findSeat(id) {
-        let found = null;
-        if (this.seatMap) {
-            this.seatMap.sections.forEach((s) => s.rows.forEach((r) => r.seats.forEach((st) => {
-                if (st.id === id) found = st;
-            })));
-        }
-        return found;
     }
 
     handleQty(event) {
@@ -933,9 +814,7 @@ export default class RegistrationWizard extends LightningElement {
         const chosen = this.events.find((e) => e.id === this.selectedEventId);
         try {
             const input = { ...this.form, eventId: this.selectedEventId };
-            if (this.step === 4 && this.isSeatMapMode) {
-                input.seatIds = this.selectedSeatIds;
-            } else if (this.step === 4 && this.isQtyMode) {
+            if (this.step === 4) {
                 input.seatCount = this.seatQty;
             }
             const res = await registerCandidate({ input });
@@ -950,16 +829,10 @@ export default class RegistrationWizard extends LightningElement {
                 this.resultEvent = chosen || null;
                 this.step = 5;
                 this.selectedEventId = null;
-                this.selectedSeatIds = [];
                 this.saveProgress();
             }
         } catch (error) {
             this.showError('Registration failed', error);
-            if (this.step === 4 && this.isSeatMapMode) {
-                // someone may have taken a seat a moment ago: show the fresh map and let them choose again
-                this.selectedSeatIds = [];
-                await this.loadSeatMap();
-            }
         } finally {
             this.isSubmitting = false;
         }
@@ -967,8 +840,6 @@ export default class RegistrationWizard extends LightningElement {
 
     // "Register for another event": keep the person's details and go straight back to choosing an event.
     handleRegisterAnother() {
-        this.selectedSeatIds = [];
-        this.seatNotice = '';
         this.selectedEventId = null;
         this.warning = '';
         this.errorText = '';
@@ -1011,8 +882,3 @@ export default class RegistrationWizard extends LightningElement {
         this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
     }
 }
-
-// build 4
-// build 6
-// build 7
-// build 8

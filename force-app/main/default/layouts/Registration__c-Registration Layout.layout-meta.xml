@@ -40,10 +40,6 @@
                 <behavior>Readonly</behavior>
                 <field>Seat_Count__c</field>
             </layoutItems>
-            <layoutItems>
-                <behavior>Readonly</behavior>
-                <field>Seat_Labels__c</field>
-            </layoutItems>
         </layoutColumns>
         <style>TwoColumnsTopToBottom</style>
     </layoutSections>
@@ -87,9 +83,4 @@
         <sizeY>0</sizeY>
         <summaryLayoutStyle>Default</summaryLayoutStyle>
     </summaryLayout>
-    <relatedLists>
-        <fields>NAME</fields>
-        <fields>Seat__c</fields>
-        <relatedList>Registration_Seat__c.Registration__c</relatedList>
-    </relatedLists>
 </Layout>

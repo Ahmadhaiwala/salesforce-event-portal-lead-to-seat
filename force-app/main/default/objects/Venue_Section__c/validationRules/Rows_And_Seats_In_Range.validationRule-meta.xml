@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
-    <fullName>Rows_And_Seats_In_Range</fullName>
-    <active>true</active>
-    <errorConditionFormula>OR(Rows__c &lt; 1, Rows__c &gt; 26, Seats_Per_Row__c &lt; 1, Seats_Per_Row__c &gt; 50)</errorConditionFormula>
-    <errorMessage>Rows must be 1 to 26 and seats per row 1 to 50.</errorMessage>
-</ValidationRule>

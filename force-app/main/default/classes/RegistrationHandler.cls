@@ -16,9 +16,7 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public String company { get; set; }
         @AuraEnabled public Integer yearsOfExperience { get; set; }
         @AuraEnabled public Id eventId { get; set; }
-        // Events with a venue: the exact seats the visitor picked (1 to 5).
-        @AuraEnabled public List<Id> seatIds { get; set; }
-        // Full event that takes special requests: how many seats are being asked for (1 to 5).
+        // How many seats the visitor wants (1 to 5). Blank means 1.
         @AuraEnabled public Integer seatCount { get; set; }
     }
 
@@ -30,7 +28,6 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public Id opportunityId;
         @AuraEnabled public Boolean interestRecorded;
         @AuraEnabled public Integer seatCount;
-        @AuraEnabled public String seatLabels;
     }
 
     public static final Integer MAX_SEATS_PER_TICKET = 5;
@@ -57,7 +54,7 @@ public without sharing class RegistrationHandler {
 
         // 3. lock + read event
         List<Event__c> events = [
-            SELECT Id, Name, Start_Date__c, Status__c, Remaining_Seats__c, Allow_Special_Requests__c, Venue__c
+            SELECT Id, Name, Start_Date__c, Status__c, Remaining_Seats__c, Allow_Special_Requests__c
             FROM Event__c WHERE Id = :input.eventId FOR UPDATE
         ];
         if (events.isEmpty()) {
@@ -78,21 +75,12 @@ public without sharing class RegistrationHandler {
             return recordInterest(input, email, ev);
         }
 
-        // 5c. How many seats, and which ones.
-        //     Event with a venue and seats free: the visitor must pick 1 to 5 exact seats, all free for this event.
-        //     Full event that takes special requests: no seats yet, only a count (1 to 5) for the approver.
-        //     Event without a venue (older events): one seat, nothing to pick.
-        Boolean seated = ev.Venue__c != null;
-        Integer wanted = 1;
-        List<Seat__c> chosenSeats = new List<Seat__c>();
-        if (seatFree && seated) {
-            chosenSeats = validateSeats(input, ev);
-            wanted = chosenSeats.size();
-        } else if (!seatFree) {
-            wanted = input.seatCount == null ? 1 : input.seatCount;
-            if (wanted < 1 || wanted > MAX_SEATS_PER_TICKET) {
-                throw fail('You can ask for 1 to ' + MAX_SEATS_PER_TICKET + ' seats.');
-            }
+        // 5c. How many seats: 1 to 5 (blank means 1). There is no seat to pick, only a number.
+        //     Seats free: the number must fit in what is left (the event row is locked, so the count is current).
+        //     Full event that takes special requests: the number is what the approver is asked for.
+        Integer wanted = input.seatCount == null ? 1 : input.seatCount;
+        if (wanted < 1 || wanted > MAX_SEATS_PER_TICKET) {
+            throw fail('Choose between 1 and ' + MAX_SEATS_PER_TICKET + ' seats.');
         }
         if (seatFree && wanted > ev.Remaining_Seats__c) {
             throw fail('Only ' + Integer.valueOf(ev.Remaining_Seats__c) + ' seats are left. Please choose fewer seats.');
@@ -203,24 +191,13 @@ public without sharing class RegistrationHandler {
             Status__c = seatFree ? 'Confirmed' : 'Pending Approval',
             Seat_Count__c = wanted
         );
-        List<String> labels = new List<String>();
-        for (Seat__c st : chosenSeats) {
-            labels.add(st.Name);
-        }
-        if (!labels.isEmpty()) {
-            reg.Seat_Labels__c = String.join(labels, ', ').left(255);
-        }
         insert reg;   // Confirmed: the sit_engine flow takes Seat_Count__c seats off the event
         res.registrationName = [SELECT Name FROM Registration__c WHERE Id = :reg.Id].Name;
         res.seatCount = wanted;
-        res.seatLabels = labels.isEmpty() ? null : String.join(labels, ', ');
-        if (!chosenSeats.isEmpty()) {
-            saveSeats(reg.Id, ev.Id, chosenSeats);
-        }
         if (seatFree) {
             res.outcome = 'BOOKED';
             res.message = 'You are booked! Registration ' + res.registrationName
-                + (labels.isEmpty() ? '' : ' | Seats: ' + String.join(labels, ', '));
+                + ' | Seats: ' + wanted;
             closeOpenLeads(email);   // they got a seat: no longer a lead to chase
         } else {
             res.outcome = 'PENDING';
@@ -229,53 +206,6 @@ public without sharing class RegistrationHandler {
             ensureOpenLead(input, email, ev, 'Special request pending approval', res.registrationName);
         }
         return res;
-    }
-
-    // The seats the visitor picked: 1 to 5, no repeats, all in this event's venue, none already booked for it.
-    private static List<Seat__c> validateSeats(CandidateInput input, Event__c ev) {
-        Set<Id> ids = new Set<Id>();
-        if (input.seatIds != null) {
-            for (Id sid : input.seatIds) {
-                if (sid != null) {
-                    ids.add(sid);
-                }
-            }
-        }
-        if (ids.isEmpty() || ids.size() > MAX_SEATS_PER_TICKET) {
-            throw fail('Choose between 1 and ' + MAX_SEATS_PER_TICKET + ' seats.');
-        }
-        List<Seat__c> seats = [
-            SELECT Id, Name FROM Seat__c WHERE Id IN :ids AND Venue__c = :ev.Venue__c ORDER BY Name
-        ];
-        if (seats.size() != ids.size()) {
-            throw fail('One of those seats does not belong to this event. Please choose again.');
-        }
-        List<Registration_Seat__c> taken = [
-            SELECT Seat__r.Name FROM Registration_Seat__c WHERE Event__c = :ev.Id AND Seat__c IN :ids LIMIT 1
-        ];
-        if (!taken.isEmpty()) {
-            throw fail('Seat ' + taken[0].Seat__r.Name + ' was just taken. Please choose your seats again.');
-        }
-        return seats;
-    }
-
-    // One Registration Seat per seat. The unique key (event + seat) makes a double booking impossible
-    // even if two bookings ever got past the checks above.
-    private static void saveSeats(Id registrationId, Id eventId, List<Seat__c> seats) {
-        List<Registration_Seat__c> rows = new List<Registration_Seat__c>();
-        for (Seat__c st : seats) {
-            rows.add(new Registration_Seat__c(
-                Registration__c = registrationId,
-                Event__c = eventId,
-                Seat__c = st.Id,
-                Seat_Key__c = String.valueOf(eventId) + '-' + String.valueOf(st.Id)
-            ));
-        }
-        try {
-            insert rows;
-        } catch (DmlException e) {
-            throw fail('One of those seats was just taken. Please choose your seats again.');
-        }
     }
 
     // Full event, special requests OFF: the person cannot register, but can join the interest list.

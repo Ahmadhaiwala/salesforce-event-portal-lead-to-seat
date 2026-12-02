@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <description>Before-save: when an event Product2 (Start Date is set) is created, Max Seats comes from its Venue and Remaining Seats starts equal to Max Seats. Without a venue, the typed Max Seats is kept.</description>
+    <environments>Default</environments>
+    <formulas>
+        <name>fxMaxSeats</name>
+        <dataType>Number</dataType>
+        <expression>IF(ISBLANK({!$Record.Venue__c}), {!$Record.Max_Seats__c}, {!$Record.Venue__r.Total_Seats__c})</expression>
+        <scale>0</scale>
+    </formulas>
+    <interviewLabel>Product2 Init Seats {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Product2 Init Seats</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordUpdates>
+        <name>Set_Seats</name>
+        <label>Set Seats</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <inputAssignments>
+            <field>Max_Seats__c</field>
+            <value>
+                <elementReference>fxMaxSeats</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Remaining_Seats__c</field>
+            <value>
+                <elementReference>fxMaxSeats</elementReference>
+            </value>
+        </inputAssignments>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+    <start>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Set_Seats</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Start_Date__c</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </filters>
+        <object>Product2</object>
+        <recordTriggerType>Create</recordTriggerType>
+        <triggerType>RecordBeforeSave</triggerType>
+    </start>
+    <status>Active</status>
+</Flow>

@@ -1,6 +1,6 @@
 # Salesforce Event Portal: from lead to seat
 
-A public event-booking portal built on Salesforce. A visitor finds an event, picks their **exact seats**, and gets a ticket. If the event is full, the system either routes a special request to an approver or keeps the person as a **lead** so the organizer can reach out later. The whole pipeline, from first interest to a named seat, runs on Salesforce with no manual work.
+A public event-booking portal built on Salesforce. A visitor finds an event, chooses how many seats they need, and gets a ticket. If the event is full, the system either routes a special request to an approver or keeps the person as a **lead** so the organizer can reach out later. The whole pipeline, from first interest to a confirmed seat count, runs on Salesforce with no manual work.
 
 ![The event page, shown in a browser window](docs/images/desktop-home.png)
 
@@ -15,7 +15,7 @@ It works on a phone or a computer, and you don't need to log in. On a phone, sca
 <p align="center"><img src="docs/images/qr-live-demo.png" alt="QR code for the live demo" width="200"></p>
 
 Things to try:
-- Filter the events by date and by status, then open an **open** event and pick exact seats (up to 5).
+- Filter the events by date and by status, then open an **open** event and choose how many seats you want (up to 5).
 - Open a **full** event with no special requests to see the interest-list popup.
 - Use the browser's phone view, or your own phone, to see the phone layout.
 
@@ -32,7 +32,7 @@ Running an event with a fixed number of seats by hand causes the same problems e
 | Problem | How this project handles it |
 |---|---|
 | Duplicate registrations | Apex checks for an existing booking by the same person for the same event |
-| Two people promised the same seat | Exact seat selection, a row lock while a booking is checked, and a unique key per event and seat |
+| Two people promised the last seats | A row lock on the event while a booking is checked, and a check that the seats asked for are still left |
 | Special requests after the event is full | Pending approval, routed to the event owner or an approver |
 | People who missed out are forgotten | They are kept as Leads (and an interest list), so they can be invited next time |
 | Emails sent by hand | Flows send the confirmation, the approval result and a reminder the day before |
@@ -41,12 +41,12 @@ Running an event with a fixed number of seats by hand causes the same problems e
 ## What it does
 
 1. **Public site, no login.** An Experience Cloud (LWR) site shows upcoming events as cards, with a date strip, status filters and search.
-2. **Pick exact seats.** Opening an event shows a seat map. A ticket holds 1 to 5 seats. Taken seats are greyed out.
+2. **Choose how many seats.** Opening an event asks for 1 to 5 seats (never more than are left). There is no seat map: an event just has a maximum and a remaining number of seats.
 3. **Three outcomes**, depending on the event:
    - Seats free: the booking is **Confirmed** and the seat count drops by the seats booked.
    - Full, but special requests are allowed: the request becomes **Pending Approval** with a seat count, and goes through an approval process.
    - Full, no special requests: the visitor joins an **interest list** in a popup. They are kept as a Lead.
-4. **Venues.** An organizer builds a venue from blocks of rows and seats. Saving a block creates every seat. An event's capacity comes from its venue.
+4. **Venues.** A venue has a Max Seats number. An event at a venue starts with that many seats; an event with no venue gets a typed Max Seats.
 5. **Back office.** Three profiles (attendee, approver, organizer), four reports and a dashboard.
 
 ## See it in action
@@ -59,11 +59,11 @@ The home page has a date strip (one circle per event date), status chips with li
 
 ![Filtering the events](docs/images/desktop-filters.png)
 
-### Choose exact seats
+### Choose how many seats
 
-An open event opens a seat map. Grey dashed seats are taken, black seats are yours, and a ticket holds up to 5. The black card on the right keeps the summary and the Book button in view.
+An open event asks how many seats you want (up to 5). The black card on the right keeps the summary and the Book button in view.
 
-![Choosing seats](docs/images/desktop-seats.png)
+> The screenshots in this README were taken before the seat map was removed and will be retaken.
 
 ### A full event with no special requests: join the interest list
 
@@ -90,11 +90,8 @@ The phone layout drops the intro band, keeps search, dates and chips in swipeabl
 | Object | Purpose |
 |---|---|
 | `Event__c` | An event: start time, status, special-requests flag, tagline, description, image URL, venue lookup, max and remaining seats |
-| `Registration__c` | One booking. Master-Detail to Event. Holds status, seat count (1 to 5) and seat labels |
-| `Venue__c` | A place. Its total seats are a roll-up of its sections |
-| `Venue_Section__c` | A block of rows × seats per row. Saving it generates the seats |
-| `Seat__c` | One physical seat, named like `B-7` (row letters continue across a venue's sections, up to 26 rows) |
-| `Registration_Seat__c` | One row per seat on a booking. A unique key (`eventId-seatId`) makes a double booking impossible |
+| `Registration__c` | One booking. Master-Detail to Event. Holds status and seat count (1 to 5) |
+| `Venue__c` | A place, with name, address, city and a **Max Seats** number |
 | Standard objects | `Lead`, `Contact`, `Account`, `Opportunity` (a deal per booking), `OpportunityContactRole` |
 
 ### Automation (Flows)
@@ -115,9 +112,8 @@ Validation rules: `Block_When_Full` (on Registration), `Seat_Count_One_To_Five`,
 | Class | Role |
 |---|---|
 | `RegistrationHandler` | `registerCandidate()`: validates input, locks the event row (`FOR UPDATE`), decides the outcome, finds or creates the Contact (through a Lead conversion, reusing an Account with the same company), checks seats, creates the Opportunity and Registration, saves the held seats, and keeps or closes Leads |
-| `EventController` | `getOpenEvents()` (cacheable) feeds the event cards; `getSeatMap()` returns the live seat map |
-| `VenueSectionHandler` + `VenueSectionTrigger` | Generates seats from a section and enforces the 26-row limit |
-| Tests | One test class per area, including double-booking, 5-seat limit, interest list and lead handling |
+| `EventController` | `getOpenEvents()` (cacheable) feeds the event cards |
+| Tests | One test class per area, including the 1 to 5 seat limit, overbooking, interest list and lead handling |
 
 The classes are `without sharing` and pinned to **API version 62**, because on newer versions Salesforce blocked guest users from reading records even from `without sharing` code.
 
@@ -126,9 +122,9 @@ The classes are `without sharing` and pinned to **API version 62**, because on n
 `registrationWizard` is one Lightning Web Component that runs the whole public site:
 
 - Event page: intro, date strip, status chips with counts, search, event cards
-- Booking flow: details, work, seat map (or "how many seats" for a full event), result ticket
+- Booking flow: details, work, how many seats (1 to 5), result ticket
 - Interest-list popup (a bottom sheet on phones)
-- Remembers the visitor on their device (local storage for details, session storage for place in the visit), so a returning visitor goes straight to the seat map
+- Remembers the visitor on their device (local storage for details, session storage for place in the visit), so a returning visitor goes straight to the seat count step
 - Phone layout, DM Sans font (stored as a static resource, since the site blocks outside fonts)
 
 ### Security
@@ -145,7 +141,7 @@ The classes are `without sharing` and pinned to **API version 62**, because on n
 4. **Leads.** Apex that keeps people who did not get a seat as open Leads, closes them when they get one, and an interest list for full events with no special requests.
 5. **Public site.** Experience Cloud site, guest permissions, and the wizard LWC.
 6. **Reports, dashboard and profiles.** Four reports, one dashboard, and the three profiles with their tab and app limits.
-7. **Venues and seats.** Venue, section and seat objects, the seat generator, exact seat selection, the 5-seat limit and the double-booking protection.
+7. **Venues and seat counts.** A venue with a Max Seats number, the 1 to 5 seat limit and the overbooking check.
 8. **UI redesign.** A new theme, event cards, date and status filters, popups instead of screens, phone layout.
 9. **Demo data.** Scripts that load five venues, 80 people and 16 events with every case: open, almost full, full with requests, full with an interest list.
 
@@ -153,9 +149,8 @@ The classes are `without sharing` and pinned to **API version 62**, because on n
 
 ```
 force-app/main/default/   The whole Salesforce project, one deployable folder
-  objects/                Event, Registration, Venue, Venue Section, Seat, Registration Seat (fields, validation rules)
-  classes/                Apex: RegistrationHandler, EventController, VenueSectionHandler and their tests
-  triggers/               VenueSectionTrigger
+  objects/                Event, Registration, Venue (fields, validation rules)
+  classes/                Apex: RegistrationHandler, EventController and their tests
   flows/                  Event_Init_Seats, sit_engine, VIP_Outcome
   lwc/registrationWizard/ The public site component
   staticresources/        DM Sans font
@@ -199,7 +194,7 @@ Replace placeholders before deploying: the org-wide sender address in the flows 
 - **The Status default is "Confirmed".** Inserting a registration without a status still starts the seat flow. For bulk loads, insert as Approved and update afterwards.
 - **A free Developer org has a daily email limit.** A large data load can use it up.
 - **The Experience Builder keeps its own copy of components.** Publish from a fresh tab, or publish from the CLI.
-- **Seat counts belong to flows, the lock belongs to Apex.** The lock stays until the transaction ends, so the Apex check, the flow update and the unique key all agree.
+- **Seat counts belong to flows, the lock belongs to Apex.** The lock stays until the transaction ends, so the Apex check and the flow update agree.
 
 ## Documentation
 

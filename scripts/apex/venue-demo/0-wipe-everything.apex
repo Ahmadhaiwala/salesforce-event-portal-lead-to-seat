@@ -7,4 +7,4 @@ delete [SELECT Id FROM Contact];
 delete [SELECT Id FROM Account];
 delete [SELECT Id FROM Venue__c];
 Database.delete([SELECT Id FROM EmailMessage], false);
-System.debug('WIPE events=' + [SELECT COUNT() FROM Event__c] + ' regs=' + [SELECT COUNT() FROM Registration__c] + ' contacts=' + [SELECT COUNT() FROM Contact] + ' accounts=' + [SELECT COUNT() FROM Account] + ' leads=' + [SELECT COUNT() FROM Lead] + ' opps=' + [SELECT COUNT() FROM Opportunity] + ' venues=' + [SELECT COUNT() FROM Venue__c] + ' seats=' + [SELECT COUNT() FROM Seat__c]);
+System.debug('WIPE events=' + [SELECT COUNT() FROM Event__c] + ' regs=' + [SELECT COUNT() FROM Registration__c] + ' contacts=' + [SELECT COUNT() FROM Contact] + ' accounts=' + [SELECT COUNT() FROM Account] + ' leads=' + [SELECT COUNT() FROM Lead] + ' opps=' + [SELECT COUNT() FROM Opportunity] + ' venues=' + [SELECT COUNT() FROM Venue__c]);

@@ -30,5 +30,5 @@ Integer k = opps.size() - cs.size();
 for (Contact c : cs) { ocrs.add(new OpportunityContactRole(OpportunityId=opps.get(k).Id, ContactId=c.Id, Role='Attendee', IsPrimary=true)); k++; }
 insert ocrs;
 System.debug('D3 leads=' + [SELECT COUNT() FROM Lead] + ' openLeads=' + [SELECT COUNT() FROM Lead WHERE Status = 'Open - Not Contacted'] + ' interestOpps=' + opps.size());
-Integer a = [SELECT COUNT() FROM Event__c]; Integer b = [SELECT COUNT() FROM Registration__c]; Integer c = [SELECT COUNT() FROM Registration_Seat__c];
-System.debug('D3 events=' + a + ' regs=' + b + ' heldSeats=' + c + ' contacts=' + [SELECT COUNT() FROM Contact] + ' accounts=' + [SELECT COUNT() FROM Account] + ' opps=' + [SELECT COUNT() FROM Opportunity]);
+Integer a = [SELECT COUNT() FROM Event__c]; Integer b = [SELECT COUNT() FROM Registration__c]; Integer c = [SELECT COUNT() FROM Registration__c WHERE Status__c = 'Confirmed'];
+System.debug('D3 events=' + a + ' regs=' + b + ' confirmed=' + c + ' contacts=' + [SELECT COUNT() FROM Contact] + ' accounts=' + [SELECT COUNT() FROM Account] + ' opps=' + [SELECT COUNT() FROM Opportunity]);

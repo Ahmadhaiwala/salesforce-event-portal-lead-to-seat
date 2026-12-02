@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Total_Seats__c</fullName>
-    <label>Total Seats</label>
     <description>Total seats = the sum of all its sections.</description>
+    <label>Total Seats</label>
     <summarizedField>Venue_Section__c.Seat_Count__c</summarizedField>
     <summaryForeignKey>Venue_Section__c.Venue__c</summaryForeignKey>
     <summaryOperation>sum</summaryOperation>

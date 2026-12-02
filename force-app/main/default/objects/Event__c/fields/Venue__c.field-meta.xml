@@ -2,7 +2,7 @@
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Venue__c</fullName>
     <label>Venue</label>
-    <description>Where the event is held. Maximum seats come from the venue.</description>
+    <description>Where the event is held. A new event starts with the venue's Max Seats.</description>
     <deleteConstraint>Restrict</deleteConstraint>
     <referenceTo>Venue__c</referenceTo>
     <relationshipLabel>Events</relationshipLabel>
