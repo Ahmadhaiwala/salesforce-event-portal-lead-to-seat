@@ -78,12 +78,12 @@
                 <chartSummary>
                     <aggregate>Sum</aggregate>
                     <axisBinding>y</axisBinding>
-                    <column>Event__c.Max_Seats__c</column>
+                    <column>Product2.Max_Seats__c</column>
                 </chartSummary>
                 <chartSummary>
                     <aggregate>Sum</aggregate>
                     <axisBinding>y</axisBinding>
-                    <column>Event__c.Total_Registrations__c</column>
+                    <column>Product2.Remaining_Seats__c</column>
                 </chartSummary>
                 <componentType>Column</componentType>
                 <displayUnits>Auto</displayUnits>
@@ -91,8 +91,8 @@
                 <drillToDetailEnabled>false</drillToDetailEnabled>
                 <enableHover>false</enableHover>
                 <expandOthers>false</expandOthers>
-                <groupingColumn>CUST_NAME</groupingColumn>
-                <header>Capacity vs Bookings</header>
+                <groupingColumn>NAME</groupingColumn>
+                <header>Capacity vs Seats Left</header>
                 <legendPosition>Bottom</legendPosition>
                 <report>Event_Registration_Reports/Capacity_vs_Bookings</report>
                 <showPercentage>false</showPercentage>

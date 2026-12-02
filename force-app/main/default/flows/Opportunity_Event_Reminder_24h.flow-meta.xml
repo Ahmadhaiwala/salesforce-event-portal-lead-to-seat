@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
-        <name>Send_Email_A</name>
-        <label>Send Email A</label>
+        <name>Send_Email_B</name>
+        <label>Send Email B</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <actionName>emailSimple</actionName>
@@ -14,19 +14,19 @@
         <inputParameters>
             <name>emailAddresses</name>
             <value>
-                <elementReference>$Record.Contact__r.Email</elementReference>
+                <elementReference>$Record.Attendee__r.Email</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
             <name>emailSubject</name>
             <value>
-                <stringValue>You&apos;re booked!</stringValue>
+                <elementReference>fxSubject</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
             <name>emailBody</name>
             <value>
-                <elementReference>ttEmailBody</elementReference>
+                <elementReference>ttEmailB</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
@@ -50,13 +50,13 @@
         <inputParameters>
             <name>senderAddress</name>
             <value>
-                <stringValue>event-team@example.com</stringValue>
+                <stringValue>ahmadhaiwala3@gmail.com</stringValue>
             </value>
         </inputParameters>
         <nameSegment>emailSimple</nameSegment>
         <offset>0</offset>
     </actionCalls>
-    <apiVersion>68.0</apiVersion>
+    <apiVersion>62.0</apiVersion>
     <assignments>
         <name>Log_Email_Failure</name>
         <label>Log Email Failure</label>
@@ -71,39 +71,60 @@
         </assignmentItems>
     </assignments>
     <decisions>
-        <name>Has_Opportunity</name>
-        <label>Has Opportunity</label>
+        <name>Is_Event_Tomorrow</name>
+        <label>Is Event Tomorrow?</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <defaultConnector>
-            <targetReference>Send_Email_A</targetReference>
-        </defaultConnector>
-        <defaultConnectorLabel>No</defaultConnectorLabel>
+        <defaultConnectorLabel>Not tomorrow</defaultConnectorLabel>
         <rules>
-            <name>Yes</name>
+            <name>Tomorrow</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>$Record.Opportunity__c</leftValueReference>
+                <leftValueReference>fxEventDate</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <elementReference>fxTomorrow</elementReference>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$Record.Event__r.Status__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>Open</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$Record.Attendee__r.Email</leftValueReference>
                 <operator>IsNull</operator>
                 <rightValue>
                     <booleanValue>false</booleanValue>
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Win_Opportunity</targetReference>
+                <targetReference>Send_Email_B</targetReference>
             </connector>
-            <label>Yes</label>
+            <label>Tomorrow</label>
         </rules>
     </decisions>
+    <description>Runs every day at 8 AM IST. For each Confirmed or Approved event booking (Opportunity) whose event starts tomorrow and is still Open, sends Email B as a reminder.</description>
     <environments>Default</environments>
     <formulas>
-        <name>fxNewSeats</name>
-        <dataType>Number</dataType>
-        <expression>MAX({!$Record.Event__r.Remaining_Seats__c} - IF(ISBLANK({!$Record.Seat_Count__c}), 1, {!$Record.Seat_Count__c}), 0)</expression>
-        <scale>0</scale>
+        <name>fxEventDate</name>
+        <dataType>Date</dataType>
+        <expression>DATEVALUE({!$Record.Event__r.Start_Date__c})</expression>
     </formulas>
-    <interviewLabel>sit engine {!$Flow.CurrentDateTime}</interviewLabel>
-    <label>sit engine</label>
+    <formulas>
+        <name>fxSubject</name>
+        <dataType>String</dataType>
+        <expression>&apos;Reminder: &apos; &amp; {!$Record.Event__r.Name} &amp; &apos; is tomorrow&apos;</expression>
+    </formulas>
+    <formulas>
+        <name>fxTomorrow</name>
+        <dataType>Date</dataType>
+        <expression>{!$Flow.CurrentDate} + 1</expression>
+    </formulas>
+    <interviewLabel>Opportunity Event Reminder 24h {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Opportunity Event Reminder 24h</label>
     <processMetadataValues>
         <name>BuilderType</name>
         <value>
@@ -116,94 +137,57 @@
             <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
         </value>
     </processMetadataValues>
-    <processMetadataValues>
-        <name>OriginBuilderType</name>
-        <value>
-            <stringValue>LightningFlowBuilder</stringValue>
-        </value>
-    </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
-    <recordUpdates>
-        <name>Decrease_Seats</name>
-        <label>Decrease Seats</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>Has_Opportunity</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>$Record.Event__c</elementReference>
-            </value>
-        </filters>
-        <inputAssignments>
-            <field>Remaining_Seats__c</field>
-            <value>
-                <elementReference>fxNewSeats</elementReference>
-            </value>
-        </inputAssignments>
-        <object>Event__c</object>
-    </recordUpdates>
-    <recordUpdates>
-        <name>Win_Opportunity</name>
-        <label>Win Opportunity</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>Send_Email_A</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>$Record.Opportunity__r.Id</elementReference>
-            </value>
-        </filters>
-        <inputAssignments>
-            <field>StageName</field>
-            <value>
-                <stringValue>Closed Won</stringValue>
-            </value>
-        </inputAssignments>
-        <object>Opportunity</object>
-    </recordUpdates>
     <start>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Decrease_Seats</targetReference>
+            <targetReference>Is_Event_Tomorrow</targetReference>
         </connector>
-        <filterLogic>and</filterLogic>
+        <filterLogic>(1 OR 2) AND 3</filterLogic>
         <filters>
-            <field>Status__c</field>
+            <field>Registration_Status__c</field>
             <operator>EqualTo</operator>
             <value>
                 <stringValue>Confirmed</stringValue>
             </value>
         </filters>
-        <object>Registration__c</object>
-        <recordTriggerType>Create</recordTriggerType>
-        <triggerType>RecordAfterSave</triggerType>
+        <filters>
+            <field>Registration_Status__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Approved</stringValue>
+            </value>
+        </filters>
+        <filters>
+            <field>Event__c</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </filters>
+        <object>Opportunity</object>
+        <schedule>
+            <frequency>Daily</frequency>
+            <startDate>2026-12-03</startDate>
+            <startTime>02:30:00.000Z</startTime>
+        </schedule>
+        <triggerType>Scheduled</triggerType>
     </start>
     <status>Active</status>
     <textTemplates>
-        <name>ttEmailBody</name>
+        <name>ttEmailB</name>
         <isViewedAsPlainText>true</isViewedAsPlainText>
-        <text>Hi {!$Record.Contact__r.FirstName},
+        <text>Hi {!$Record.Attendee__r.FirstName},
 
-Great news! Your seat is confirmed.
+Just a reminder: {!$Record.Event__r.Name} is tomorrow!
 
-Event: {!$Record.Event__r.Name}
-Date: {!$Record.Event__r.Start_Date__c}
-Registration No: {!$Record.Name}
+Starts: {!$Record.Event__r.Start_Date__c}
+Registration No: {!$Record.Registration_Ref__c}
 
-Please keep this registration number for check-in.
+Please bring your registration number for check-in.
 
-See you there!
+See you tomorrow!
 Event Team</text>
     </textTemplates>
     <variables>

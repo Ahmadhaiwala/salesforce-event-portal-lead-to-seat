@@ -12,7 +12,7 @@
         <apexClass>RegistrationHandler</apexClass>
         <enabled>true</enabled>
     </classAccesses>
-    <description>Gives access to the Event and Registration objects (and the Product2 and Opportunity fields that are replacing them), their fields, tabs and the Apex used by the wizard. Required fields are NOT listed because Salesforce always makes them visible and refuses them in a permission set.</description>
+    <description>Access to the Event and Registration objects, the Product2 and Opportunity fields replacing them, their tabs and the Apex used by the wizard. Required fields are not listed (Salesforce always makes them visible).</description>
     <objectPermissions>
         <allowCreate>true</allowCreate>
         <allowDelete>true</allowDelete>
@@ -38,7 +38,7 @@
         <allowRead>true</allowRead>
         <modifyAllRecords>false</modifyAllRecords>
         <object>Product2</object>
-        <viewAllRecords>true</viewAllRecords>
+        <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
         <allowCreate>true</allowCreate>

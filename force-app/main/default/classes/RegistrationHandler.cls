@@ -2,6 +2,13 @@
 // Contacts/Leads by email and create records. Safe because this class only accepts
 // the wizard's fields, validates them itself, and returns only the outcome.
 // API version is pinned to 62.0 for the same guest-user reason as EventController.
+//
+// An event is a Product2 and a booking is an Opportunity (Event__c = the Product2,
+// Attendee__c = the Contact). This class only creates the Opportunity in the right shape;
+// the Opportunity flows do the rest:
+//   Confirmed        -> sit_engine_on_opportunity takes the seats off the event and emails the attendee
+//   Pending Approval -> Opportunity_VIP_Prep + Opportunity_VIP_Auto_Submit send it to the approval process
+//   Approved/Rejected-> Opportunity_VIP_Outcome (after the approval decides)
 public without sharing class RegistrationHandler {
 
     // Properties need { get; set; } so Salesforce can fill them from the LWC's
@@ -15,6 +22,7 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public String qualification { get; set; }
         @AuraEnabled public String company { get; set; }
         @AuraEnabled public Integer yearsOfExperience { get; set; }
+        // The event's Product2 Id.
         @AuraEnabled public Id eventId { get; set; }
         // How many seats the visitor wants (1 to 5). Blank means 1.
         @AuraEnabled public Integer seatCount { get; set; }
@@ -31,6 +39,12 @@ public without sharing class RegistrationHandler {
     }
 
     public static final Integer MAX_SEATS_PER_TICKET = 5;
+
+    // Registration Status values on the Opportunity.
+    private static final String CONFIRMED = 'Confirmed';
+    private static final String PENDING = 'Pending Approval';
+    private static final String APPROVED = 'Approved';
+    private static final String INTEREST = 'Interest List';
 
     @AuraEnabled
     public static RegistrationResult registerCandidate(CandidateInput input) {
@@ -52,17 +66,18 @@ public without sharing class RegistrationHandler {
         // 2. normalise
         String email = input.email.trim().toLowerCase();
 
-        // 3. lock + read event
-        List<Event__c> events = [
-            SELECT Id, Name, Start_Date__c, Status__c, Remaining_Seats__c, Allow_Special_Requests__c
-            FROM Event__c WHERE Id = :input.eventId FOR UPDATE
+        // 3. lock + read event (a Product2). The lock stays until the transaction ends, so two
+        //    people booking the last seats are handled one after the other.
+        List<Product2> events = [
+            SELECT Id, Name, Start_Date__c, Status__c, IsActive, Remaining_Seats__c, Allow_Special_Requests__c
+            FROM Product2 WHERE Id = :input.eventId FOR UPDATE
         ];
         if (events.isEmpty()) {
             throw fail('Event not found.');
         }
-        Event__c ev = events[0];
+        Product2 ev = events[0];
         // 4. event open?
-        if (ev.Status__c != 'Open') {
+        if (ev.Status__c != 'Open' || ev.IsActive != true) {
             throw fail('This event is no longer open.');
         }
         // 5. decide
@@ -141,19 +156,8 @@ public without sharing class RegistrationHandler {
         }
 
         // 6b. already registered for this event? Don't book twice.
-        List<Registration__c> existing = [
-            SELECT Name, Status__c FROM Registration__c
-            WHERE Contact__c = :contactId AND Event__c = :ev.Id
-              AND Status__c IN ('Confirmed', 'Pending Approval', 'Approved')
-            LIMIT 1
-        ];
-        if (!existing.isEmpty()) {
-            RegistrationResult dup = new RegistrationResult();
-            dup.outcome = 'ALREADY';
-            dup.contactId = contactId;
-            dup.registrationName = existing[0].Name;
-            dup.message = 'You are already registered for ' + ev.Name
-                + ' (' + existing[0].Name + ', ' + existing[0].Status__c + ').';
+        RegistrationResult dup = alreadyRegistered(contactId, ev);
+        if (dup != null) {
             return dup;
         }
 
@@ -165,39 +169,27 @@ public without sharing class RegistrationHandler {
         if (input.yearsOfExperience != null) { c.Years_of_Experience__c = input.yearsOfExperience; }
         Database.update(c, saveDespiteDuplicates());
 
-        // 8. opportunity (always)
+        // 8. the booking: one Opportunity. Inserting it starts the flows (see the note at the top).
         Opportunity opp = new Opportunity(
             Name = (input.firstName.trim() + ' ' + input.lastName.trim() + ' - ' + ev.Name).left(120),
             AccountId = accountId,
             CloseDate = ev.Start_Date__c == null ? Date.today() : ev.Start_Date__c.date(),
-            StageName = 'Prospecting'
+            StageName = seatFree ? 'Closed Won' : 'Prospecting',
+            Event__c = ev.Id,
+            Attendee__c = contactId,
+            Seat_Count__c = wanted,
+            Registration_Status__c = seatFree ? CONFIRMED : PENDING
         );
         insert opp;
-
-        // 9. contact role
-        insert new OpportunityContactRole(
-            OpportunityId = opp.Id, ContactId = contactId, Role = 'Attendee', IsPrimary = true
-        );
 
         RegistrationResult res = new RegistrationResult();
         res.contactId = contactId;
         res.opportunityId = opp.Id;
-
-        // 10. registration
-        Registration__c reg = new Registration__c(
-            Event__c = ev.Id,
-            Contact__c = contactId,
-            Opportunity__c = opp.Id,
-            Status__c = seatFree ? 'Confirmed' : 'Pending Approval',
-            Seat_Count__c = wanted
-        );
-        insert reg;   // Confirmed: the sit_engine flow takes Seat_Count__c seats off the event
-        res.registrationName = [SELECT Name FROM Registration__c WHERE Id = :reg.Id].Name;
         res.seatCount = wanted;
+        res.registrationName = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :opp.Id].Registration_Ref__c;
         if (seatFree) {
             res.outcome = 'BOOKED';
-            res.message = 'You are booked! Registration ' + res.registrationName
-                + ' | Seats: ' + wanted;
+            res.message = 'You are booked! Registration ' + res.registrationName + ' | Seats: ' + wanted;
             closeOpenLeads(email);   // they got a seat: no longer a lead to chase
         } else {
             res.outcome = 'PENDING';
@@ -208,35 +200,45 @@ public without sharing class RegistrationHandler {
         return res;
     }
 
+    // Already booked (or waiting for approval) for this event? Then return the "ALREADY" answer.
+    private static RegistrationResult alreadyRegistered(Id contactId, Product2 ev) {
+        if (contactId == null) {
+            return null;
+        }
+        List<Opportunity> existing = [
+            SELECT Registration_Ref__c, Registration_Status__c FROM Opportunity
+            WHERE Attendee__c = :contactId AND Event__c = :ev.Id
+              AND Registration_Status__c IN (:CONFIRMED, :PENDING, :APPROVED)
+            LIMIT 1
+        ];
+        if (existing.isEmpty()) {
+            return null;
+        }
+        RegistrationResult dup = new RegistrationResult();
+        dup.outcome = 'ALREADY';
+        dup.contactId = contactId;
+        dup.registrationName = existing[0].Registration_Ref__c;
+        dup.message = 'You are already registered for ' + ev.Name
+            + ' (' + existing[0].Registration_Ref__c + ', ' + existing[0].Registration_Status__c + ').';
+        return dup;
+    }
+
     // Full event, special requests OFF: the person cannot register, but can join the interest list.
     //  1. Look in Contacts FIRST. A person who is already a Contact must not also become a Lead.
     //  2. Not a Contact: reuse their open Lead, or create one with every detail filled in. It is NOT
     //     converted, so they stay a Lead until someone follows up.
     //  3. The interest list is kept on the Lead: one "Interested in: <event>" line per event.
-    //     (For a Contact, the interest is kept on a Closed Lost opportunity linked to them.)
-    //  4. The Closed Lost opportunity also keeps the lost demand in the numbers.
-    private static RegistrationHandler.RegistrationResult recordInterest(CandidateInput input, String email, Event__c ev) {
+    //     (For a Contact, the interest is kept on an Interest List opportunity linked to them.)
+    //  4. A Closed Lost "Interest List" opportunity also keeps the lost demand in the numbers.
+    private static RegistrationResult recordInterest(CandidateInput input, String email, Product2 ev) {
         List<Contact> contacts = [SELECT Id, AccountId FROM Contact WHERE Email = :email LIMIT 1];
         Id contactId = contacts.isEmpty() ? null : contacts[0].Id;
         Id accountId = contacts.isEmpty() ? null : contacts[0].AccountId;
 
         // Already registered for this event? Then there is nothing to be interested in.
-        if (contactId != null) {
-            List<Registration__c> existing = [
-                SELECT Name, Status__c FROM Registration__c
-                WHERE Contact__c = :contactId AND Event__c = :ev.Id
-                  AND Status__c IN ('Confirmed', 'Pending Approval', 'Approved')
-                LIMIT 1
-            ];
-            if (!existing.isEmpty()) {
-                RegistrationResult dup = new RegistrationResult();
-                dup.outcome = 'ALREADY';
-                dup.contactId = contactId;
-                dup.registrationName = existing[0].Name;
-                dup.message = 'You are already registered for ' + ev.Name
-                    + ' (' + existing[0].Name + ', ' + existing[0].Status__c + ').';
-                return dup;
-            }
+        RegistrationResult dup = alreadyRegistered(contactId, ev);
+        if (dup != null) {
+            return dup;
         }
 
         String oppName = (input.firstName.trim() + ' ' + input.lastName.trim() + ' - ' + ev.Name).left(120);
@@ -263,8 +265,8 @@ public without sharing class RegistrationHandler {
             }
         } else {
             alreadyListed = [
-                SELECT COUNT() FROM OpportunityContactRole
-                WHERE ContactId = :contactId AND Opportunity.Name = :oppName AND Opportunity.StageName = 'Closed Lost'
+                SELECT COUNT() FROM Opportunity
+                WHERE Attendee__c = :contactId AND Event__c = :ev.Id AND Registration_Status__c = :INTEREST
             ] > 0;
         }
 
@@ -282,12 +284,12 @@ public without sharing class RegistrationHandler {
             AccountId = accountId,
             CloseDate = ev.Start_Date__c == null ? Date.today() : ev.Start_Date__c.date(),
             StageName = 'Closed Lost',
+            Event__c = ev.Id,
+            Attendee__c = contactId,
+            Registration_Status__c = INTEREST,
             Description = interestLine + ' (event full, special requests off)'
         );
         insert opp;
-        if (contactId != null) {
-            insert new OpportunityContactRole(OpportunityId = opp.Id, ContactId = contactId, Role = 'Attendee', IsPrimary = true);
-        }
         res.opportunityId = opp.Id;
         res.message = 'This event is full. You are on the interest list, and we will tell you if a seat opens up.';
         return res;
@@ -309,10 +311,11 @@ public without sharing class RegistrationHandler {
             Description = note
         );
     }
-    // Pending requests only: the person is turned into a Contact above (the registration and Emails C/D need one),
+
+    // Pending requests only: the person is turned into a Contact above (the booking needs one),
     // and we ALSO keep one OPEN Lead for follow-up.
     // Never creates a second open lead for the same email.
-    private static void ensureOpenLead(CandidateInput input, String email, Event__c ev,
+    private static void ensureOpenLead(CandidateInput input, String email, Product2 ev,
                                        String reason, String registrationName) {
         List<Lead> openLeads = [
             SELECT Id FROM Lead
@@ -322,21 +325,8 @@ public without sharing class RegistrationHandler {
         if (!openLeads.isEmpty()) {
             return;
         }
-        Lead lead = new Lead(
-            FirstName = input.firstName.trim(),
-            LastName = input.lastName.trim(),
-            Email = email,
-            Phone = input.phone,
-            Title = input.jobTitle,
-            Company = String.isBlank(input.company)
-                ? input.lastName.trim() + ' (Individual)'
-                : input.company.trim(),
-            Qualification__c = input.qualification,
-            Years_of_Experience__c = input.yearsOfExperience,
-            Status = 'Open - Not Contacted',
-            LeadSource = 'Web',
-            Description = reason + ': ' + ev.Name + (registrationName == null ? '' : ' (' + registrationName + ')')
-        );
+        Lead lead = newLead(input, email,
+            reason + ': ' + ev.Name + (registrationName == null ? '' : ' (' + registrationName + ')'));
         Database.insert(lead, saveDespiteDuplicates());
     }
 
@@ -354,6 +344,7 @@ public without sharing class RegistrationHandler {
         }
         Database.update(leads, saveDespiteDuplicates());
     }
+
     // The org's duplicate rules (e.g. the standard Lead/Contact rules, which match
     // on similar names) are "Allow + Alert". From Apex an alert is treated as an
     // error unless we say "save anyway". This class already de-duplicates by email,

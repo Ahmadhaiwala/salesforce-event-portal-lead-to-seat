@@ -1,21 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Report xmlns="http://soap.sforce.com/2006/04/metadata">
     <columns>
-        <field>CHILD_NAME</field>
+        <field>OPPORTUNITY_NAME</field>
     </columns>
     <columns>
-        <field>CUST_NAME</field>
+        <field>Opportunity.Event__c</field>
     </columns>
     <columns>
-        <field>Registration__c.Contact__c</field>
+        <field>Opportunity.Attendee__c</field>
     </columns>
     <columns>
-        <field>Registration__c.Opportunity__c</field>
+        <aggregateTypes>Sum</aggregateTypes>
+        <field>Opportunity.Seat_Count__c</field>
     </columns>
+    <description>Every booking (an Opportunity with an Event), grouped by Registration Status. Interest-list entries are not bookings and are left out.</description>
+    <filter>
+        <criteriaItems>
+            <column>Opportunity.Event__c</column>
+            <columnToColumn>false</columnToColumn>
+            <isUnlocked>true</isUnlocked>
+            <operator>notEqual</operator>
+            <value></value>
+        </criteriaItems>
+        <criteriaItems>
+            <column>Opportunity.Registration_Status__c</column>
+            <columnToColumn>false</columnToColumn>
+            <isUnlocked>true</isUnlocked>
+            <operator>notEqual</operator>
+            <value>Interest List</value>
+        </criteriaItems>
+    </filter>
     <format>Summary</format>
     <groupingsDown>
         <dateGranularity>Day</dateGranularity>
-        <field>Registration__c.Status__c</field>
+        <field>Opportunity.Registration_Status__c</field>
         <sortOrder>Asc</sortOrder>
     </groupingsDown>
     <name>Registrations - Total Count</name>
@@ -23,13 +41,13 @@
         <name>co</name>
         <value>1</value>
     </params>
-    <reportType>CustomEntityCustomEntity$Event__c$Registration__c</reportType>
+    <reportType>Opportunity</reportType>
     <scope>organization</scope>
     <showDetails>true</showDetails>
     <showGrandTotal>true</showGrandTotal>
     <showSubTotals>true</showSubTotals>
     <timeFrameFilter>
-        <dateColumn>Event__c.Start_Date__c</dateColumn>
+        <dateColumn>CLOSE_DATE</dateColumn>
         <interval>INTERVAL_CUSTOM</interval>
     </timeFrameFilter>
 </Report>

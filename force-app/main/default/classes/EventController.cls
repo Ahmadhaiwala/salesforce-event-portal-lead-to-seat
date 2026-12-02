@@ -1,8 +1,10 @@
 // "without sharing" so public site visitors (guest user) can see the event list.
-// Safe because the query itself only returns Open, upcoming events and a few
+// Safe because the query itself only returns active, Open, upcoming events and a few
 // non-sensitive fields (name, date, seats).
 // API version is pinned to 62.0: on API 68 Salesforce blocks guest users from
 // reading records even in "without sharing" code (tested as the site guest user).
+//
+// An event is a Product2 (standard Description and DisplayUrl are the description and the image).
 public without sharing class EventController {
 
     public class EventOption {
@@ -23,22 +25,22 @@ public without sharing class EventController {
     public static List<EventOption> getOpenEvents() {
         Datetime nowTs = Datetime.now();
         Datetime limitTs = nowTs.addMonths(4);
-        List<Event__c> events = [
+        List<Product2> events = [
             SELECT Id, Name, Start_Date__c, Max_Seats__c, Remaining_Seats__c, Allow_Special_Requests__c,
-                   Tagline__c, Description__c, Image_URL__c
-            FROM Event__c
-            WHERE Status__c = 'Open' AND Start_Date__c >= :nowTs AND Start_Date__c <= :limitTs
+                   Tagline__c, Description, DisplayUrl
+            FROM Product2
+            WHERE IsActive = true AND Status__c = 'Open' AND Start_Date__c >= :nowTs AND Start_Date__c <= :limitTs
             ORDER BY Start_Date__c ASC
         ];
         List<EventOption> result = new List<EventOption>();
-        for (Event__c e : events) {
+        for (Product2 e : events) {
             result.add(toOption(e));
         }
         return result;
     }
 
     @TestVisible
-    private static EventOption toOption(Event__c e) {
+    private static EventOption toOption(Product2 e) {
         EventOption o = new EventOption();
         o.id = e.Id;
         o.name = e.Name;
@@ -47,9 +49,9 @@ public without sharing class EventController {
         o.seatsLeft = e.Remaining_Seats__c == null ? 0 : Integer.valueOf(e.Remaining_Seats__c);
         o.allowSpecial = e.Allow_Special_Requests__c == true;
         o.tagline = e.Tagline__c;
-        o.description = e.Description__c;
+        o.description = e.Description;
         // only web links are passed on to the page
-        o.imageUrl = (e.Image_URL__c != null && e.Image_URL__c.startsWithIgnoreCase('https://')) ? e.Image_URL__c : null;
+        o.imageUrl = (e.DisplayUrl != null && e.DisplayUrl.startsWithIgnoreCase('https://')) ? e.DisplayUrl : null;
         if (o.seatsLeft > 0) {
             o.state = 'OPEN';
             o.label = o.seatsLeft + (o.seatsLeft == 1 ? ' seat left' : ' seats left');

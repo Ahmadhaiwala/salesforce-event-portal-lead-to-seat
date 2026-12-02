@@ -2,7 +2,7 @@
 private class RegistrationHandlerAccountTest {
     @TestSetup
     static void setup() {
-        insert new Event__c(Name = 'Account Test Open', Start_Date__c = Datetime.now().addDays(10), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false);
+        insert new Product2(Name = 'Account Test Open', IsActive = true, Start_Date__c = Datetime.now().addDays(10), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false);
     }
 
     private static RegistrationHandler.CandidateInput input(String first, String last, String email, String company) {
@@ -11,7 +11,7 @@ private class RegistrationHandlerAccountTest {
         i.lastName = last;
         i.email = email;
         i.company = company;
-        i.eventId = [SELECT Id FROM Event__c WHERE Name = 'Account Test Open'].Id;
+        i.eventId = [SELECT Id FROM Product2 WHERE Name = 'Account Test Open'].Id;
         return i;
     }
 
@@ -28,5 +28,13 @@ private class RegistrationHandlerAccountTest {
         RegistrationHandler.registerCandidate(input('Cy', 'Same', 'cy@acct.test', null));
         RegistrationHandler.registerCandidate(input('Di', 'Same', 'di@acct.test', null));
         Assert.areEqual(2, [SELECT COUNT() FROM Account WHERE Name = 'Same (Individual)']);
+    }
+
+    @IsTest
+    static void theBookingIsLinkedToTheAttendeeAndTheirAccount() {
+        RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('Eve', 'Linked', 'eve@acct.test', 'Linked Co'));
+        Opportunity o = [SELECT AccountId, Attendee__r.Email, Account.Name FROM Opportunity WHERE Id = :r.opportunityId];
+        Assert.areEqual('eve@acct.test', o.Attendee__r.Email);
+        Assert.areEqual('Linked Co', o.Account.Name);
     }
 }
