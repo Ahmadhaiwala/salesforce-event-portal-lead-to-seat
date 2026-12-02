@@ -73,7 +73,7 @@
                     <div class="intro">
                         <div class="intro-text">
                             <span class="tagp">&#9679; {agendaTag}</span>
-                            <h1>{agendaTitle}</h1>
+                            <h1><template lwc:if={agendaName}>Hi <span class="hiname">{agendaName}</span>, </template>{agendaRest}</h1>
                             <p>{agendaSub}</p>
                         </div>
                         <div class={agendaListClass} style={agendaListStyle}>
@@ -359,11 +359,26 @@
                     <aside class="evside">
                         <div class={eventBar.bgClass}>
                             <template lwc:if={eventBar.hasPhoto}><div class="eim" style={eventBar.photoStyle}></div></template>
-                            <span class="pill">&#9719; {eventBar.when}</span>
-                            <h3>{eventBar.name}</h3>
-                            <p>{eventBar.tagline}</p>
-                            <div class="seatline"><u style={eventBar.dotStyle}></u>{eventBar.seats}</div>
-                            <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
+                            <div class="evtop">
+                                <div class="sbstub evstub"><small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i></div>
+                                <div class="evtxt">
+                                    <h3>{eventBar.name}</h3>
+                                    <p>{eventBar.tagline}</p>
+                                </div>
+                            </div>
+                            <div class="evchips">
+                                <span class="chip evtime">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                                    {eventBar.timeText}
+                                </span>
+                                <span class={eventBar.statusChipClass}>
+                                    <u class="evdot" style={eventBar.dotStyle}></u>{eventBar.seats}
+                                </span>
+                            </div>
+                            <button type="button" class="link inline evchange" onclick={handleChangeEvent}>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4"></path><path d="M3 8h13"></path><path d="M17 20l4-4-4-4"></path><path d="M21 16H8"></path></svg>
+                                Change event
+                            </button>
                         </div>
                     </aside>
                 </template>

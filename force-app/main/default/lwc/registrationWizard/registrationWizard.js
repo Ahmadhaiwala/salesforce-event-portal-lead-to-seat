@@ -623,10 +623,11 @@ export default class RegistrationWizard extends LightningElement {
     get agendaIsWeek() { return this.weekEvents.length > 0; }
     get showAgenda() { return this.upcomingEvents.length > 0; }
     get agendaTag() { return this.agendaIsWeek ? 'THIS WEEK' : 'COMING UP'; }
-    get agendaTitle() {
-        const first = (this.form.firstName || '').trim();
+    // "Hi <name>, here is what is on": the name is its own span so the banner can colour it
+    get agendaName() { return (this.form.firstName || '').trim(); }
+    get agendaRest() {
         const what = this.agendaIsWeek ? 'here is what is on' : 'here is what is coming up';
-        return first ? 'Hi ' + first + ', ' + what : what.charAt(0).toUpperCase() + what.slice(1);
+        return this.agendaName ? what : what.charAt(0).toUpperCase() + what.slice(1);
     }
     get agendaSub() {
         if (this.agendaIsWeek) {
