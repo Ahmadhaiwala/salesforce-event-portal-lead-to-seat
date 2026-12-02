@@ -2,20 +2,20 @@
 private class RegistrationHandlerInterestTest {
     @TestSetup
     static void setup() {
-        insert new List<Event__c>{
-            new Event__c(Name = 'Interest Open',   Start_Date__c = Datetime.now().addDays(10), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
-            new Event__c(Name = 'Interest Full',   Start_Date__c = Datetime.now().addDays(11), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
-            new Event__c(Name = 'Interest Full 2', Start_Date__c = Datetime.now().addDays(12), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
-            new Event__c(Name = 'Interest VIP',    Start_Date__c = Datetime.now().addDays(13), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = true)
+        insert new List<Product2>{
+            new Product2(Name = 'Interest Open',   IsActive = true, Start_Date__c = Datetime.now().addDays(10), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
+            new Product2(Name = 'Interest Full',   IsActive = true, Start_Date__c = Datetime.now().addDays(11), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
+            new Product2(Name = 'Interest Full 2', IsActive = true, Start_Date__c = Datetime.now().addDays(12), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
+            new Product2(Name = 'Interest VIP',    IsActive = true, Start_Date__c = Datetime.now().addDays(13), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = true)
         };
     }
 
     private static Id eventId(String name) {
-        return [SELECT Id FROM Event__c WHERE Name = :name].Id;
+        return [SELECT Id FROM Product2 WHERE Name = :name].Id;
     }
 
     private static void makeFull(String name) {
-        Event__c e = [SELECT Id FROM Event__c WHERE Name = :name];
+        Product2 e = [SELECT Id FROM Product2 WHERE Name = :name];
         e.Remaining_Seats__c = 0;
         update e;
     }
@@ -41,7 +41,7 @@ private class RegistrationHandlerInterestTest {
         Assert.areEqual('FULL', r.outcome);
         Assert.isTrue(r.interestRecorded);
         Assert.areEqual(0, [SELECT COUNT() FROM Contact WHERE Email = 'new@interest.test'], 'must not be converted to a contact');
-        Assert.areEqual(0, [SELECT COUNT() FROM Registration__c], 'nothing is registered');
+        Assert.areEqual(0, [SELECT COUNT() FROM Opportunity WHERE Registration_Status__c IN ('Confirmed', 'Pending Approval')], 'nothing is booked');
         Lead l = [SELECT Company, Phone, Title, FirstName, LastName, Status, IsConverted, Description FROM Lead WHERE Email = 'new@interest.test'];
         Assert.isFalse(l.IsConverted);
         Assert.areEqual('Acme Labs', l.Company);
@@ -50,7 +50,10 @@ private class RegistrationHandlerInterestTest {
         Assert.areEqual('Ira', l.FirstName);
         Assert.areEqual('Open - Not Contacted', l.Status);
         Assert.isTrue(l.Description.contains('Interested in: Interest Full'));
-        Assert.areEqual('Closed Lost', [SELECT StageName FROM Opportunity WHERE Id = :r.opportunityId].StageName);
+        Opportunity o = [SELECT StageName, Registration_Status__c, Event__c FROM Opportunity WHERE Id = :r.opportunityId];
+        Assert.areEqual('Closed Lost', o.StageName);
+        Assert.areEqual('Interest List', o.Registration_Status__c);
+        Assert.areEqual(eventId('Interest Full'), o.Event__c);
     }
 
     @IsTest
@@ -70,8 +73,8 @@ private class RegistrationHandlerInterestTest {
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('known@interest.test', eventId('Interest Full')));
         Assert.isTrue(r.interestRecorded);
         Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'known@interest.test'], 'a contact must not also become a lead');
-        Assert.areEqual(1, [SELECT COUNT() FROM OpportunityContactRole WHERE ContactId = :c.Id AND Opportunity.StageName = 'Closed Lost'],
-            'the interest is kept on a Closed Lost opportunity for the contact');
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Attendee__c = :c.Id AND Registration_Status__c = 'Interest List' AND StageName = 'Closed Lost'],
+            'the interest is kept on an Interest List opportunity for the contact');
     }
 
     @IsTest
@@ -81,9 +84,19 @@ private class RegistrationHandlerInterestTest {
         RegistrationHandler.RegistrationResult second = RegistrationHandler.registerCandidate(input('twice@interest.test', eventId('Interest Full')));
         Assert.isTrue(second.message.contains('already on the interest list'));
         Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'twice@interest.test']);
-        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Name LIKE '%Interest Full']);
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :eventId('Interest Full') AND Registration_Status__c = 'Interest List']);
         String d = [SELECT Description FROM Lead WHERE Email = 'twice@interest.test'].Description;
         Assert.areEqual(1, d.countMatches('Interested in: Interest Full'), 'the event appears once');
+    }
+
+    @IsTest
+    static void aKnownContactTwiceIsListedOnce() {
+        insert new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'again@interest.test');
+        makeFull('Interest Full');
+        RegistrationHandler.registerCandidate(input('again@interest.test', eventId('Interest Full')));
+        RegistrationHandler.RegistrationResult second = RegistrationHandler.registerCandidate(input('again@interest.test', eventId('Interest Full')));
+        Assert.isTrue(second.message.contains('already on the interest list'));
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :eventId('Interest Full') AND Registration_Status__c = 'Interest List']);
     }
 
     @IsTest
@@ -104,6 +117,6 @@ private class RegistrationHandlerInterestTest {
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('vip@interest.test', eventId('Interest VIP')));
         Assert.areEqual('PENDING', r.outcome);
         Assert.isTrue(r.interestRecorded != true, 'the interest list is only for events that do not take special requests');
-        Assert.areEqual(1, [SELECT COUNT() FROM Registration__c WHERE Event__c = :eventId('Interest VIP')]);
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :eventId('Interest VIP') AND Registration_Status__c = 'Pending Approval']);
     }
 }

@@ -1,20 +1,23 @@
+// Lead handling around bookings. Events have no Event Owner here, so a Pending Approval booking
+// is not sent to the approval process; the tests change its status directly, which starts the
+// Opportunity_VIP_Outcome flow exactly as the approval process would.
 @IsTest
 private class RegistrationHandlerLeadTest {
     @TestSetup
     static void setup() {
-        insert new List<Event__c>{
-            new Event__c(Name = 'Lead Test Open', Start_Date__c = Datetime.now().addDays(10), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
-            new Event__c(Name = 'Lead Test VIP',  Start_Date__c = Datetime.now().addDays(11), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = true),
-            new Event__c(Name = 'Lead Test Full', Start_Date__c = Datetime.now().addDays(12), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false)
+        insert new List<Product2>{
+            new Product2(Name = 'Lead Test Open', IsActive = true, Start_Date__c = Datetime.now().addDays(10), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false),
+            new Product2(Name = 'Lead Test VIP',  IsActive = true, Start_Date__c = Datetime.now().addDays(11), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = true),
+            new Product2(Name = 'Lead Test Full', IsActive = true, Start_Date__c = Datetime.now().addDays(12), Max_Seats__c = 10, Status__c = 'Open', Allow_Special_Requests__c = false)
         };
     }
 
     private static Id eventId(String name) {
-        return [SELECT Id FROM Event__c WHERE Name = :name].Id;
+        return [SELECT Id FROM Product2 WHERE Name = :name].Id;
     }
 
     private static void makeFull(String name) {
-        Event__c e = [SELECT Id FROM Event__c WHERE Name = :name];
+        Product2 e = [SELECT Id FROM Product2 WHERE Name = :name];
         e.Remaining_Seats__c = 0;
         update e;
     }
@@ -30,6 +33,10 @@ private class RegistrationHandlerLeadTest {
 
     private static Integer openLeads(String email) {
         return [SELECT COUNT() FROM Lead WHERE Email = :email AND IsConverted = false AND Status != 'Closed - Not Converted'];
+    }
+
+    private static Opportunity pendingBooking(String email) {
+        return [SELECT Id FROM Opportunity WHERE Attendee__r.Email = :email AND Registration_Status__c = 'Pending Approval' LIMIT 1];
     }
 
     @IsTest
@@ -57,7 +64,7 @@ private class RegistrationHandlerLeadTest {
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('full@lead.test', eventId('Lead Test Full')));
         Assert.areEqual('FULL', r.outcome);
         Assert.areEqual(1, openLeads('full@lead.test'));
-        Assert.areEqual(0, [SELECT COUNT() FROM Registration__c], 'no registration for a turned-away person');
+        Assert.areEqual(0, [SELECT COUNT() FROM Opportunity WHERE Registration_Status__c IN ('Confirmed', 'Pending Approval')], 'no booking for a turned-away person');
     }
 
     @IsTest
@@ -84,10 +91,10 @@ private class RegistrationHandlerLeadTest {
         makeFull('Lead Test VIP');
         RegistrationHandler.registerCandidate(input('approve@lead.test', eventId('Lead Test VIP')));
         Assert.areEqual(1, openLeads('approve@lead.test'));
-        Registration__c reg = [SELECT Id FROM Registration__c WHERE Contact__r.Email = 'approve@lead.test' LIMIT 1];
+        Opportunity booking = pendingBooking('approve@lead.test');
         Test.startTest();
-        reg.Status__c = 'Approved';
-        update reg;
+        booking.Registration_Status__c = 'Approved';
+        update booking;
         Test.stopTest();
         Assert.areEqual(0, openLeads('approve@lead.test'), 'approving should close the lead');
         Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'approve@lead.test' AND Status = 'Closed - Not Converted']);
@@ -97,10 +104,10 @@ private class RegistrationHandlerLeadTest {
     static void rejectionKeepsTheOpenLead() {
         makeFull('Lead Test VIP');
         RegistrationHandler.registerCandidate(input('reject@lead.test', eventId('Lead Test VIP')));
-        Registration__c reg = [SELECT Id FROM Registration__c WHERE Contact__r.Email = 'reject@lead.test' LIMIT 1];
+        Opportunity booking = pendingBooking('reject@lead.test');
         Test.startTest();
-        reg.Status__c = 'Rejected';
-        update reg;
+        booking.Registration_Status__c = 'Rejected';
+        update booking;
         Test.stopTest();
         Assert.areEqual(1, openLeads('reject@lead.test'), 'a rejected person stays an open lead');
     }
