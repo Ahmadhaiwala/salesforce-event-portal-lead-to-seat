@@ -6,7 +6,7 @@
     <formulas>
         <name>fxMaxSeats</name>
         <dataType>Number</dataType>
-        <expression>IF(ISBLANK({!$Record.Venue__c}), {!$Record.Max_Seats__c}, {!$Record.Venue__r.Max_Seats__c})</expression>
+        <expression>IF(ISBLANK({!$Record.Venue__c}), {!$Record.Max_Seats__c}, {!$Record.Venue__r.Total_Seats__c})</expression>
         <scale>0</scale>
     </formulas>
     <interviewLabel>Event Init Seats {!$Flow.CurrentDateTime}</interviewLabel>
