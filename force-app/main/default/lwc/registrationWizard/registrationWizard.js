@@ -51,10 +51,23 @@ export default class RegistrationWizard extends LightningElement {
     selectedDate = null;      // 'YYYY-MM-DD' or null for all dates
     statusFilter = 'all';
     eventsLoaded = false;
+    // calendar popup: the month being shown (calMonthIdx is 0 to 11)
+    calendarOpen = false;
+    calYear = 0;
+    calMonthIdx = 0;
+    scrollChipIntoView = false;
 
 
     renderedCallback() {
         this.fitToWindow();
+        // after a date is picked on the calendar, bring its chip into view in the date strip
+        if (this.scrollChipIntoView) {
+            this.scrollChipIntoView = false;
+            const chip = this.template.querySelector('.dates .dc.on');
+            if (chip && chip.scrollIntoView) {
+                chip.scrollIntoView({ inline: 'center', block: 'nearest' });
+            }
+        }
     }
 
     disconnectedCallback() {
@@ -137,9 +150,24 @@ export default class RegistrationWizard extends LightningElement {
 
     get hasProfile() { return !!(this.form.firstName && this.form.email); }
     get whoName() { return ((this.form.firstName || '') + ' ' + (this.form.lastName || '')).trim(); }
+    get whoEmail() { return (this.form.email || '').trim(); }
+    // "Software Developer · BlueOrbit Systems", whichever of the two the visitor gave
+    get whoRole() { return [this.form.jobTitle, this.form.company].filter((t) => t && String(t).trim()).join(' · '); }
+
+    // ---------- profile menu (the avatar and name at the top right) ----------
+    profileMenuOpen = false;
+    get profileMenuExpanded() { return this.profileMenuOpen ? 'true' : 'false'; }
+    toggleProfileMenu() { this.profileMenuOpen = !this.profileMenuOpen; }
+    closeProfileMenu() { this.profileMenuOpen = false; }
+    handleProfileKey(event) {
+        if (event.key === 'Escape' && this.profileMenuOpen) {
+            this.profileMenuOpen = false;
+        }
+    }
 
     // "Edit details": back to the first step, keeping everything typed so far.
     handleEditDetails() {
+        this.profileMenuOpen = false;
         this.errors = {};
         this.step = 1;
         this.saveProgress();
@@ -274,7 +302,16 @@ export default class RegistrationWizard extends LightningElement {
             hasPhoto: !!e.imageUrl,
             initial: (e.name || '?').trim().charAt(0).toUpperCase(),
             bgClass: 'evcard ' + this.pastelOf(e.name),
-            dotStyle: 'background:' + { open: '#2E8B57', almost: '#E0A100', approval: '#D9373A', interest: '#1E6BE6' }[this.statusOf(e)]
+            dotStyle: 'background:' + { open: '#2E8B57', almost: '#E0A100', approval: '#D9373A', interest: '#1E6BE6' }[this.statusOf(e)],
+            // the banner on the seat step: the event in its own colour, with the description and a few facts
+            bannerClass: 'sbanner ' + this.pastelOf(e.name),
+            description: e.description || e.tagline || '',
+            weekday: d ? d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() : '',
+            day: d ? String(d.getDate()).padStart(2, '0') : '--',
+            mon: d ? MONTHS[d.getMonth()] : '',
+            timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
+            totalText: e.maxSeats > 0 ? e.maxSeats + ' seats in total' : '',
+            statusChipClass: 'chip chip-' + this.statusOf(e)
         };
     }
 
@@ -330,22 +367,28 @@ export default class RegistrationWizard extends LightningElement {
     // Step 4: the visitor chooses how many seats (1 to 5, and never more than are left).
     get submitDisabled() { return this.isSubmitting || !this.selectedEventId; }
     get isRequest() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
+    // One chair card for each of 1 to 5. On an open event the cards above the seats left are greyed out and cannot be picked.
     get qtyOptions() {
         const e = this.selectedEvent;
-        const top = e && e.state === 'OPEN' ? Math.min(MAX_SEATS_PER_TICKET, e.seatsLeft || 1) : MAX_SEATS_PER_TICKET;
+        const cap = e && e.state === 'OPEN' ? e.seatsLeft || 0 : MAX_SEATS_PER_TICKET;
         const out = [];
-        for (let n = 1; n <= top; n++) {
-            out.push({ n, cls: 'qty' + (n === this.seatQty ? ' on' : '') });
+        for (let n = 1; n <= MAX_SEATS_PER_TICKET; n++) {
+            const off = n > cap;
+            out.push({
+                n,
+                label: n === 1 ? 'seat' : 'seats',
+                disabled: off,
+                title: off ? 'Only ' + cap + ' left' : n + (n === 1 ? ' seat' : ' seats'),
+                cls: 'qc' + (n === this.seatQty ? ' on' : '') + (off ? ' off' : '')
+            });
         }
         return out;
     }
     get seatStepTitle() { return 'How many seats?'; }
     get seatStepSub() {
-        const e = this.selectedEvent;
-        const name = e ? e.name : '';
         return this.isRequest
-            ? name + ' is full. Tell us how many seats you would like to ask for (up to ' + MAX_SEATS_PER_TICKET + ').'
-            : name + ' · choose how many seats to book (up to ' + MAX_SEATS_PER_TICKET + ').';
+            ? 'This event is full. Tell us how many seats you would like to ask for (up to ' + MAX_SEATS_PER_TICKET + ').'
+            : 'Choose how many seats to book (up to ' + MAX_SEATS_PER_TICKET + ').';
     }
     get qtyHint() {
         return this.isRequest
@@ -449,6 +492,178 @@ export default class RegistrationWizard extends LightningElement {
         this.statusFilter = event.currentTarget.dataset.key;
     }
 
+    // ---------- calendar popup: pick an exact date instead of scrolling the date strip ----------
+    // Dates that have at least one event are marked and can be picked; the other dates are greyed out.
+    get hasEventDates() { return this.dateChips.length > 0; }
+    get noCalendar() { return !this.hasEventDates; }
+
+    // events per day, e.g. { '2026-12-12': 2 }
+    get eventDayCounts() {
+        const counts = {};
+        this.events.forEach((e) => {
+            const key = this.dateKeyOf(e);
+            if (key) counts[key] = (counts[key] || 0) + 1;
+        });
+        return counts;
+    }
+
+    // earliest and latest month that has an event, as year * 12 + month, so the arrows stop there
+    get calBounds() {
+        const chips = this.dateChips;
+        if (!chips.length) return null;
+        const first = new Date(chips[0].t);
+        const last = new Date(chips[chips.length - 1].t);
+        return { min: first.getFullYear() * 12 + first.getMonth(), max: last.getFullYear() * 12 + last.getMonth() };
+    }
+
+    get calTitle() {
+        return new Date(this.calYear, this.calMonthIdx, 1).toLocaleDateString([], { month: 'long', year: 'numeric' });
+    }
+    get calPrevDisabled() {
+        const b = this.calBounds;
+        return !b || this.calYear * 12 + this.calMonthIdx <= b.min;
+    }
+    get calNextDisabled() {
+        const b = this.calBounds;
+        return !b || this.calYear * 12 + this.calMonthIdx >= b.max;
+    }
+    get calWeekdays() {
+        return ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((l, i) => ({ id: 'w' + i, label: l }));
+    }
+
+    // the grid for the month on screen: empty cells before the 1st, then one cell per day
+    get calCells() {
+        const counts = this.eventDayCounts;
+        const pad = (n) => String(n).padStart(2, '0');
+        const lead = new Date(this.calYear, this.calMonthIdx, 1).getDay();
+        const days = new Date(this.calYear, this.calMonthIdx + 1, 0).getDate();
+        const now = new Date();
+        const todayKey = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+        const cells = [];
+        for (let i = 0; i < lead; i++) {
+            cells.push({ id: 'b' + i, key: '', label: '', cls: 'cd blank', disabled: true, hidden: 'true', tabindex: '-1', title: '', multi: false, hasEvents: false, count: 0 });
+        }
+        for (let d = 1; d <= days; d++) {
+            const key = this.calYear + '-' + pad(this.calMonthIdx + 1) + '-' + pad(d);
+            const n = counts[key] || 0;
+            cells.push({
+                id: key,
+                key,
+                label: String(d),
+                count: n,
+                hasEvents: n > 0,
+                multi: n > 1,
+                disabled: n === 0,
+                hidden: null,
+                tabindex: n === 0 ? '-1' : '0',
+                title: n === 0 ? 'No events' : n + (n === 1 ? ' event' : ' events'),
+                cls: 'cd' + (n > 0 ? ' has' : ' off') + (key === this.selectedDate ? ' on' : '') + (key === todayKey ? ' today' : '')
+            });
+        }
+        return cells;
+    }
+
+    openCalendar() {
+        // start on the month of the picked date, else the month of the first upcoming event, else this month
+        const chips = this.dateChips;
+        const start = this.selectedDate ? new Date(this.selectedDate + 'T00:00:00') : chips.length ? new Date(chips[0].t) : new Date();
+        this.calYear = start.getFullYear();
+        this.calMonthIdx = start.getMonth();
+        this.calendarOpen = true;
+    }
+
+    closeCalendar() { this.calendarOpen = false; }
+
+    handleCalPrev() {
+        if (this.calPrevDisabled) return;
+        if (this.calMonthIdx === 0) {
+            this.calMonthIdx = 11;
+            this.calYear -= 1;
+        } else {
+            this.calMonthIdx -= 1;
+        }
+    }
+
+    handleCalNext() {
+        if (this.calNextDisabled) return;
+        if (this.calMonthIdx === 11) {
+            this.calMonthIdx = 0;
+            this.calYear += 1;
+        } else {
+            this.calMonthIdx += 1;
+        }
+    }
+
+    // a date with events was clicked: show only that day's events and close the calendar
+    handleCalPick(event) {
+        const key = event.currentTarget.dataset.key;
+        if (!key) return;
+        this.selectedDate = key;
+        this.scrollChipIntoView = true;
+        this.calendarOpen = false;
+    }
+
+    handleCalAll() {
+        this.selectedDate = null;
+        this.calendarOpen = false;
+    }
+
+    // ---------- the banner at the top: what is on this week ----------
+    // Events in the next 7 days, soonest first. When nothing is on this week it shows the next few events instead.
+    get weekEvents() {
+        const limit = Date.now() + 7 * 24 * 60 * 60 * 1000;
+        return this.upcomingEvents.filter((x) => x.t <= limit);
+    }
+    get upcomingEvents() {
+        return this.events
+            .filter((e) => e.startDate)
+            .map((e) => ({ e, t: new Date(e.startDate).getTime() }))
+            .sort((a, b) => a.t - b.t);
+    }
+    get agendaIsWeek() { return this.weekEvents.length > 0; }
+    get showAgenda() { return this.upcomingEvents.length > 0; }
+    get agendaTag() { return this.agendaIsWeek ? 'THIS WEEK' : 'COMING UP'; }
+    get agendaTitle() {
+        const first = (this.form.firstName || '').trim();
+        const what = this.agendaIsWeek ? 'here is what is on' : 'here is what is coming up';
+        return first ? 'Hi ' + first + ', ' + what : what.charAt(0).toUpperCase() + what.slice(1);
+    }
+    get agendaSub() {
+        if (this.agendaIsWeek) {
+            const n = this.weekEvents.length;
+            return n + (n === 1 ? ' event' : ' events') + ' in the next 7 days';
+        }
+        const n = Math.min(3, this.upcomingEvents.length);
+        return 'The next ' + (n === 1 ? 'event' : n + ' events');
+    }
+    // the three rows: day, event name and time, tinted like the event's own card
+    get agenda() {
+        const list = (this.agendaIsWeek ? this.weekEvents : this.upcomingEvents).slice(0, 3);
+        return list.map(({ e }) => {
+            const d = new Date(e.startDate);
+            return {
+                id: e.id,
+                dateKey: this.dateKeyOf(e),
+                day: d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.getDate(),
+                name: e.name,
+                time: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+                dotCls: 'agd ' + this.pastelOf(e.name)
+            };
+        });
+    }
+    // the timeline spreads its points evenly, so it needs to know how many there are (1 to 3)
+    get agendaCount() { return Math.max(1, this.agenda.length); }
+    get agendaListClass() { return 'agl' + (this.agenda.length < 2 ? ' one' : ''); }
+    get agendaListStyle() { return '--n:' + this.agendaCount; }
+
+    // a row was clicked: show that day's events below
+    handleAgenda(event) {
+        const key = event.currentTarget.dataset.key;
+        if (!key) return;
+        this.selectedDate = key;
+        this.scrollChipIntoView = true;
+    }
+
     get cards() {
         const q = this.query.trim().toLowerCase();
         return this.events
@@ -478,13 +693,24 @@ export default class RegistrationWizard extends LightningElement {
                     day: d ? String(d.getDate()).padStart(2, '0') : '--',
                     mon: d ? MONTHS[d.getMonth()] : '',
                     pillText: d ? String(d.getDate()).padStart(2, '0') + ' ' + MONTHS[d.getMonth()] + ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
+                    // the ticket stub on the left of the card
+                    weekday: d ? d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() : '',
+                    timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
                     stateLabel: { open: 'Open', almost: 'Almost full', approval: 'Needs approval', interest: 'Full' }[s],
                     seatText,
+                    // the small chip on the card: seats left in green (amber when nearly full), or "Full" in red / blue
+                    chipText: s === 'open' || s === 'almost' ? String(left) : 'Full',
+                    chipClass: 'chip chip-' + s,
+                    chipTitle: seatText,
+                    iconSeat: s === 'open' || s === 'almost',
+                    iconHourglass: s === 'approval',
+                    iconBell: s === 'interest',
+                    ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s],
                     dotStyle: 'background:' + dot,
                     photoStyle,
                     hasPhoto: !!e.imageUrl,
                     initial: (e.name || '?').trim().charAt(0).toUpperCase(),
-                    cssClass: 'b2 ' + this.pastelOf(e.name) + (e.id === this.selectedEventId ? ' sel' : '')
+                    cssClass: 'b2 ' + this.pastelOf(e.name) + (e.imageUrl ? ' hasimg' : '') + (e.id === this.selectedEventId ? ' sel' : '')
                 };
             });
     }
@@ -852,6 +1078,7 @@ export default class RegistrationWizard extends LightningElement {
 
     // "Not you? Start over": clear everything and begin again from the first screen.
     handleReset() {
+        this.profileMenuOpen = false;
         this.clearSaved();
         this.restored = false;
         this.form = { ...EMPTY_FORM };

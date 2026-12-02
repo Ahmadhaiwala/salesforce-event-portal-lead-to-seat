@@ -15,7 +15,48 @@
                 <nav class="nav">
                     <span class="nvp on">Events</span>
                     <template lwc:if={hasProfile}>
-                        <span class="who"><span class="ava">{whoInitial}</span><span class="wn">{whoName}</span></span>
+                        <div class="profile" onkeydown={handleProfileKey}>
+                            <button type="button" class="who" onclick={toggleProfileMenu} aria-haspopup="menu" aria-expanded={profileMenuExpanded} title="Your details">
+                                <svg class="whoic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="8" r="3.6"></circle>
+                                    <path d="M5 20c.8-3.6 3.8-5.4 7-5.4s6.2 1.8 7 5.4"></path>
+                                </svg>
+                                <span class="wn">{whoName}</span>
+                            </button>
+                            <template lwc:if={profileMenuOpen}>
+                                <div class="pscrim" onclick={closeProfileMenu}></div>
+                                <div class="pmenu" role="menu">
+                                    <div class="phead">
+                                        <span class="ava big">
+                                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="8" r="3.6"></circle>
+                                                <path d="M5 20c.8-3.6 3.8-5.4 7-5.4s6.2 1.8 7 5.4"></path>
+                                            </svg>
+                                        </span>
+                                        <div class="pwho">
+                                            <b>{whoName}</b>
+                                            <span>{whoEmail}</span>
+                                            <template lwc:if={whoRole}><em>{whoRole}</em></template>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="pitem" role="menuitem" onclick={handleEditDetails}>
+                                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4z"></path>
+                                            <path d="M13.5 6.5l4 4"></path>
+                                        </svg>
+                                        <span>Edit your details</span>
+                                    </button>
+                                    <button type="button" class="pitem out" role="menuitem" onclick={handleReset}>
+                                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"></path>
+                                            <path d="M16 8l4 4-4 4"></path>
+                                            <path d="M20 12H9"></path>
+                                        </svg>
+                                        <span>Not you? Start over</span>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
                     </template>
                 </nav>
             </template>
@@ -27,22 +68,40 @@
         <!-- ================= HOME: events ================= -->
         <template lwc:if={isStep3}>
             <section class="home">
-                <p class="msub">Pick a date, choose how many seats, get your ticket.</p>
-                <div class="intro">
-                    <div class="intro-text">
-                        <span class="tagp">&#9679; WHAT IS EVENTS</span>
-                        <h1>Book a seat at the workshops and summits you care about</h1>
-                        <p>Events is one place to find upcoming events, see live seat counts and book the number of seats you need. No account needed. Your ticket arrives by email.</p>
+                <template lwc:if={showAgenda}>
+                    <p class="msub">{agendaSub}</p>
+                    <div class="intro">
+                        <div class="intro-text">
+                            <span class="tagp">&#9679; {agendaTag}</span>
+                            <h1>{agendaTitle}</h1>
+                            <p>{agendaSub}</p>
+                        </div>
+                        <div class={agendaListClass} style={agendaListStyle}>
+                            <template for:each={agenda} for:item="a">
+                                <button key={a.id} type="button" class="agt" data-key={a.dateKey} onclick={handleAgenda} title="Show this day">
+                                    <i class={a.dotCls}></i>
+                                    <b>{a.day}</b>
+                                    <span class="agn">{a.name}</span>
+                                    <em>{a.time}</em>
+                                </button>
+                            </template>
+                        </div>
                     </div>
-                    <div class="how">
-                        <div class="hc c-mint"><span class="hn">1</span><b>Pick a date</b></div>
-                        <div class="hc c-lav"><span class="hn">2</span><b>Choose how many seats</b></div>
-                        <div class="hc c-pink"><span class="hn">3</span><b>Get your ticket</b></div>
-                    </div>
-                </div>
+                </template>
 
                 <div class="strip">
                     <div class="mon"><b>Dates</b><span>{eventCountText}</span></div>
+                    <button type="button" class="calbtn" onclick={openCalendar} disabled={noCalendar} aria-label="Open the calendar to pick a date" title="Pick a date from the calendar">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect>
+                            <path d="M3.5 10h17"></path>
+                            <path d="M8 3v4"></path>
+                            <path d="M16 3v4"></path>
+                            <circle cx="9" cy="14.5" r="1" fill="currentColor" stroke="none"></circle>
+                            <circle cx="12" cy="14.5" r="1" fill="currentColor" stroke="none"></circle>
+                            <circle cx="15" cy="14.5" r="1" fill="currentColor" stroke="none"></circle>
+                        </svg>
+                    </button>
                     <div class="dates">
                         <button type="button" class={allDateClass} data-key="all" onclick={handleDate}>ALL<b>&infin;</b></button>
                         <template for:each={dateChips} for:item="d">
@@ -61,12 +120,6 @@
                 </div>
 
                 <template lwc:if={warning}><div class="alert alert-warn" role="alert">{warning}</div></template>
-                <template lwc:if={hasProfile}>
-                    <p class="whoami">Booking as <b>{whoName}</b> &middot;
-                        <button type="button" class="link inline" onclick={handleEditDetails}>Edit details</button> &middot;
-                        <button type="button" class="link inline" onclick={handleReset}>Not you?</button></p>
-                </template>
-
                 <div class="cards">
                     <template lwc:if={loadingEvents}>
                         <template for:each={skeletons} for:item="s"><div key={s.n} class="b2 skel"></div></template>
@@ -76,14 +129,49 @@
                     <template for:each={cards} for:item="ev">
                         <div key={ev.id} class={ev.cssClass} data-id={ev.id} onclick={handleSelect} role="button" tabindex="0" onkeydown={handleKey}>
                             <template lwc:if={ev.hasPhoto}><div class="im" style={ev.photoStyle}></div></template>
-                            <div class="dblock"><b>{ev.day}</b><i>{ev.mon}</i></div>
+                            <div class="dblock"><small class="dw">{ev.weekday}</small><b>{ev.day}</b><i>{ev.mon}</i><em class="dt">{ev.timeText}</em></div>
                             <div class="bd">
-                                <div class="prow"><span class="pill">&#9719; {ev.pillText}</span><span class="st">{ev.stateLabel}</span></div>
+                                <div class="prow"><span class="pill">&#9719; {ev.pillText}</span></div>
                                 <h3>{ev.name}</h3>
                                 <p>{ev.tagline}</p>
-                                <div class="seatline"><u style={ev.dotStyle}></u>{ev.seatText}<button type="button" class="dl" data-id={ev.id} onclick={openDetails}>Details</button></div>
+                                <div class="bt">
+                                    <div class="bl">
+                                        <span class={ev.chipClass} title={ev.chipTitle}>
+                                            <template lwc:if={ev.iconSeat}>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M7 11V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v4"></path>
+                                                    <rect x="4" y="11" width="16" height="6" rx="2"></rect>
+                                                    <path d="M7 17v3"></path>
+                                                    <path d="M17 17v3"></path>
+                                                </svg>
+                                            </template>
+                                            <template lwc:if={ev.iconHourglass}>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M6.5 3h11"></path>
+                                                    <path d="M6.5 21h11"></path>
+                                                    <path d="M7 3v3a5 5 0 0 0 2.2 4.1L12 12l2.8-1.9A5 5 0 0 0 17 6V3"></path>
+                                                    <path d="M7 21v-3a5 5 0 0 1 2.2-4.1L12 12l2.8 1.9A5 5 0 0 1 17 18v3"></path>
+                                                </svg>
+                                            </template>
+                                            <template lwc:if={ev.iconBell}>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6"></path>
+                                                    <path d="M9 17v1a3 3 0 0 0 6 0v-1"></path>
+                                                </svg>
+                                            </template>
+                                            {ev.chipText}
+                                        </span>
+                                        <button type="button" class="info" data-id={ev.id} onclick={openDetails} aria-label="Event details" title="Event details">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="9"></circle>
+                                                <path d="M12 8h.01"></path>
+                                                <path d="M11 12h1v4h1"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                    <span class="cta">{ev.ctaLabel}</span>
+                                </div>
                             </div>
-                            <span class="go">&rarr;</span>
                         </div>
                     </template>
                 </div>
@@ -162,6 +250,36 @@
                                         <button type="button" class="btn blk" onclick={handleInterestSubmit}>Join the list</button>
                                     </div>
                                 </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <template lwc:if={calendarOpen}>
+                    <div class="overlay" onclick={closeCalendar}>
+                        <div class="modal calmodal" onclick={stopClick} role="dialog" aria-label="Pick a date">
+                            <div class="calhead">
+                                <button type="button" class="calnav" onclick={handleCalPrev} disabled={calPrevDisabled} aria-label="Previous month">&#8249;</button>
+                                <h2>{calTitle}</h2>
+                                <button type="button" class="calnav" onclick={handleCalNext} disabled={calNextDisabled} aria-label="Next month">&#8250;</button>
+                            </div>
+                            <div class="calgrid calweek">
+                                <template for:each={calWeekdays} for:item="w">
+                                    <span key={w.id}>{w.label}</span>
+                                </template>
+                            </div>
+                            <div class="calgrid">
+                                <template for:each={calCells} for:item="c">
+                                    <button key={c.id} type="button" class={c.cls} data-key={c.key} title={c.title} disabled={c.disabled} aria-hidden={c.hidden} tabindex={c.tabindex} onclick={handleCalPick}>
+                                        {c.label}
+                                        <template lwc:if={c.hasEvents}><i></i></template>
+                                        <template lwc:if={c.multi}><em>{c.count}</em></template>
+                                    </button>
+                                </template>
+                            </div>
+                            <p class="callegend"><i></i> Days with events. Tap one to see just that day.</p>
+                            <div class="mbtns">
+                                <button type="button" class="btn ghost" onclick={closeCalendar}>Close</button>
+                                <button type="button" class="btn blk" onclick={handleCalAll}>Show all dates</button>
                             </div>
                         </div>
                     </div>
@@ -254,52 +372,51 @@
 
         <!-- ================= HOW MANY SEATS ================= -->
         <template lwc:if={isStep4}>
-            <section class="seatpage">
-                <div class="spanel">
-                    <div class="sphead">
-                        <div><h1>{seatStepTitle}</h1><p class="sub">{seatStepSub}</p></div>
-                        <template lwc:if={showEventBar}>
-                            <div class="eventbar mini">
-                                <template lwc:if={eventBar.hasPhoto}><div class="ebphoto" style={eventBar.photoStyle}></div></template>
-                                <div class="ebtext"><b>{eventBar.name}</b><span>{eventBar.when}</span></div>
+            <section class="seat2">
+                <template lwc:if={eventBar}>
+                    <div class={eventBar.bannerClass}>
+                        <div class="sbstub"><small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i></div>
+                        <div class="sbtext">
+                            <div class="sbtop">
+                                <h2>{eventBar.name}</h2>
+                                <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
                             </div>
-                        </template>
+                            <template lwc:if={eventBar.description}><p class="sbdesc">{eventBar.description}</p></template>
+                            <div class="sbfacts">
+                                <span>{eventBar.timeText}</span>
+                                <template lwc:if={eventBar.totalText}><span>{eventBar.totalText}</span></template>
+                                <span class={eventBar.statusChipClass}>{eventBar.seats}</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="qtywrap">
-                        <div class="qtyrow">
+                </template>
+                <div class="sbrow">
+                    <div class="sbcard">
+                        <h1>{seatStepTitle}</h1>
+                        <p class="sub">{seatStepSub}</p>
+                        <div class="chairs">
                             <template for:each={qtyOptions} for:item="q">
-                                <button key={q.n} type="button" class={q.cls} data-n={q.n} onclick={handleQty}>{q.n}</button>
+                                <button key={q.n} type="button" class={q.cls} data-n={q.n} disabled={q.disabled} title={q.title} onclick={handleQty}>
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M7 11V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v4"></path>
+                                        <rect x="4" y="11" width="16" height="6" rx="2"></rect>
+                                        <path d="M7 17v3"></path>
+                                        <path d="M17 17v3"></path>
+                                    </svg>
+                                    <b>{q.n}</b>
+                                    <span>{q.label}</span>
+                                </button>
                             </template>
                         </div>
                         <p class="sub">{qtyHint}</p>
                     </div>
-                </div>
-
-                <aside class="sumcol">
-                    <template lwc:if={eventBar}>
-                        <div class={eventBar.bgClass}>
-                            <span class="pill">&#9719; {eventBar.when}</span>
-                            <h3>{eventBar.name}</h3>
-                            <div class="seatline"><u style={eventBar.dotStyle}></u>{eventBar.seats}</div>
-                            <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
-                        </div>
-                    </template>
-                    <div class="summary">
-                        <small>YOUR SEATS</small>
-                        <h3>{summaryTitle}</h3>
-                        <div class="s2">{summarySub}</div>
-                        <div class="chosen">
-                            <template for:each={pickedList} for:item="p">
-                                <div key={p} class="cr"><span>{p}</span><span>Seat</span></div>
-                            </template>
-                        </div>
-                        <div class="tot">Booking as {whoName}</div>
-                        <div class="sbtns">
-                            <button type="button" class="back" onclick={handleBack}>Back</button>
-                            <button type="button" class="book" onclick={handleSubmit} disabled={submitDisabled}>{seatSubmitLabel}<i>&rarr;</i></button>
-                        </div>
+                    <div class="sbcard sbact">
+                        <div class="sbsum"><b>{summaryTitle}</b><span>{summarySub}</span></div>
+                        <button type="button" class="sbbook" onclick={handleSubmit} disabled={submitDisabled}>{seatSubmitLabel}<i>&rarr;</i></button>
+                        <button type="button" class="link" onclick={handleBack}>Back</button>
+                        <small class="sbwho">Booking as {whoName}</small>
                     </div>
-                </aside>
+                </div>
             </section>
         </template>
 
