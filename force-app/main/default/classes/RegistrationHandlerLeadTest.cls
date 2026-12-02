@@ -68,22 +68,60 @@ private class RegistrationHandlerLeadTest {
     }
 
     @IsTest
-    static void aSecondRequestDoesNotDuplicateTheOpenLead() {
-        makeFull('Lead Test VIP');
+    static void aSecondRequestOnTheSameEventDoesNotDuplicateTheOpenLead() {
         makeFull('Lead Test Full');
-        RegistrationHandler.registerCandidate(input('twice@lead.test', eventId('Lead Test VIP')));
+        RegistrationHandler.registerCandidate(input('twice@lead.test', eventId('Lead Test Full')));
         RegistrationHandler.registerCandidate(input('twice@lead.test', eventId('Lead Test Full')));
         Assert.areEqual(1, openLeads('twice@lead.test'));
     }
 
     @IsTest
-    static void gettingASeatClosesTheEarlierOpenLead() {
+    static void eachEventKeepsItsOwnOpenLead() {
+        makeFull('Lead Test VIP');
+        makeFull('Lead Test Full');
+        RegistrationHandler.registerCandidate(input('two@lead.test', eventId('Lead Test VIP')));
+        RegistrationHandler.registerCandidate(input('two@lead.test', eventId('Lead Test Full')));
+        Assert.areEqual(2, openLeads('two@lead.test'), 'one open Lead per event');
+    }
+
+    @IsTest
+    static void gettingASeatOnAnotherEventLeavesTheLeadOpen() {
         makeFull('Lead Test Full');
         RegistrationHandler.registerCandidate(input('later@lead.test', eventId('Lead Test Full')));
         Assert.areEqual(1, openLeads('later@lead.test'));
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('later@lead.test', eventId('Lead Test Open')));
         Assert.areEqual('BOOKED', r.outcome);
-        Assert.areEqual(0, openLeads('later@lead.test'), 'the lead should be closed once they have a seat');
+        Assert.areEqual(1, openLeads('later@lead.test'), 'the lead is about a different event, so it stays open');
+    }
+
+    @IsTest
+    static void gettingASeatOnTheSameEventUsesTheOpenLead() {
+        makeFull('Lead Test Full');
+        RegistrationHandler.registerCandidate(input('same@lead.test', eventId('Lead Test Full')));
+        Assert.areEqual(1, openLeads('same@lead.test'));
+        Product2 e = [SELECT Id FROM Product2 WHERE Name = 'Lead Test Full'];
+        e.Remaining_Seats__c = 5;
+        update e;
+        RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('same@lead.test', e.Id));
+        Assert.areEqual('BOOKED', r.outcome);
+        Assert.areEqual(0, openLeads('same@lead.test'), 'the event\'s own lead is used up once they have a seat');
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'same@lead.test'], 'the open lead was converted, not duplicated');
+    }
+
+    @IsTest
+    static void approvalOnlyClosesTheLeadForThatEvent() {
+        makeFull('Lead Test VIP');
+        makeFull('Lead Test Full');
+        RegistrationHandler.registerCandidate(input('other@lead.test', eventId('Lead Test Full')));
+        RegistrationHandler.registerCandidate(input('other@lead.test', eventId('Lead Test VIP')));
+        Assert.areEqual(2, openLeads('other@lead.test'));
+        Opportunity booking = pendingBooking('other@lead.test');
+        Test.startTest();
+        booking.Registration_Status__c = 'Approved';
+        update booking;
+        Test.stopTest();
+        Assert.areEqual(1, openLeads('other@lead.test'), 'the other event\'s lead stays open');
+        Assert.isTrue([SELECT Description FROM Lead WHERE Email = 'other@lead.test' AND IsConverted = false AND Status != 'Closed - Not Converted'].Description.contains('Lead Test Full'));
     }
 
     @IsTest

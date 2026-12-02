@@ -66,15 +66,17 @@ private class RegistrationHandlerInterestTest {
     }
 
     @IsTest
-    static void existingContactGetsNoLead() {
-        Contact c = new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'known@interest.test');
-        insert c;
+    static void existingContactStillGetsALeadForTheEvent() {
+        insert new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'known@interest.test');
         makeFull('Interest Full');
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('known@interest.test', eventId('Interest Full')));
         Assert.isTrue(r.interestRecorded);
-        Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'known@interest.test'], 'a contact must not also become a lead');
-        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Attendee__c = :c.Id AND Registration_Status__c = 'Interest List' AND StageName = 'Closed Lost'],
-            'the interest is kept on an Interest List opportunity for the contact');
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'known@interest.test'], 'nothing is matched across events, so the event gets its own Lead');
+        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'known@interest.test'], 'no new Contact is made');
+        Opportunity o = [SELECT StageName, Registration_Status__c, Description FROM Opportunity WHERE Id = :r.opportunityId];
+        Assert.areEqual('Closed Lost', o.StageName);
+        Assert.areEqual('Interest List', o.Registration_Status__c);
+        Assert.isTrue(o.Description.contains('known@interest.test'), 'the email is on the opportunity because it has no Contact');
     }
 
     @IsTest
@@ -97,18 +99,24 @@ private class RegistrationHandlerInterestTest {
         RegistrationHandler.RegistrationResult second = RegistrationHandler.registerCandidate(input('again@interest.test', eventId('Interest Full')));
         Assert.isTrue(second.message.contains('already on the interest list'));
         Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :eventId('Interest Full') AND Registration_Status__c = 'Interest List']);
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'again@interest.test']);
     }
 
     @IsTest
-    static void differentEventsAreAddedToTheSameLead() {
+    static void differentEventsGetTheirOwnLeads() {
         makeFull('Interest Full');
         makeFull('Interest Full 2');
         RegistrationHandler.registerCandidate(input('multi@interest.test', eventId('Interest Full')));
         RegistrationHandler.registerCandidate(input('multi@interest.test', eventId('Interest Full 2')));
-        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'multi@interest.test'], 'one lead, many interests');
-        String d = [SELECT Description FROM Lead WHERE Email = 'multi@interest.test'].Description;
-        Assert.isTrue(d.contains('Interested in: Interest Full'));
-        Assert.isTrue(d.contains('Interested in: Interest Full 2'));
+        Assert.areEqual(2, [SELECT COUNT() FROM Lead WHERE Email = 'multi@interest.test'], 'one Lead per event');
+        Set<String> lines = new Set<String>();
+        for (Lead l : [SELECT Description FROM Lead WHERE Email = 'multi@interest.test']) {
+            lines.add(l.Description);
+        }
+        Assert.isTrue(lines.contains('Interested in: Interest Full'));
+        Assert.isTrue(lines.contains('Interested in: Interest Full 2'));
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :eventId('Interest Full') AND Registration_Status__c = 'Interest List']);
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :eventId('Interest Full 2') AND Registration_Status__c = 'Interest List']);
     }
 
     @IsTest
