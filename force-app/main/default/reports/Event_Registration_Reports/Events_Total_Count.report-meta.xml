@@ -1,25 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Report xmlns="http://soap.sforce.com/2006/04/metadata">
     <columns>
-        <field>CUST_NAME</field>
+        <field>NAME</field>
     </columns>
     <columns>
-        <field>Event__c.Start_Date__c</field>
+        <field>Product2.Start_Date__c</field>
     </columns>
     <columns>
-        <field>Event__c.Max_Seats__c</field>
+        <field>Product2.Max_Seats__c</field>
     </columns>
     <columns>
-        <field>Event__c.Remaining_Seats__c</field>
+        <field>Product2.Remaining_Seats__c</field>
     </columns>
-    <columns>
-        <field>Event__c.Total_Registrations__c</field>
-    </columns>
-    <description>Lab Step 6, report 1: how many events exist, grouped by Status (Record Count = total events).</description>
+    <description>How many events exist, grouped by Status (Record Count = total events). Events are Products that have a Start Date.</description>
+    <filter>
+        <criteriaItems>
+            <column>Product2.Start_Date__c</column>
+            <columnToColumn>false</columnToColumn>
+            <isUnlocked>true</isUnlocked>
+            <operator>notEqual</operator>
+            <value></value>
+        </criteriaItems>
+    </filter>
     <format>Summary</format>
     <groupingsDown>
         <dateGranularity>Day</dateGranularity>
-        <field>Event__c.Status__c</field>
+        <field>Product2.Status__c</field>
         <sortOrder>Asc</sortOrder>
     </groupingsDown>
     <name>Events - Total Count</name>
@@ -27,8 +33,7 @@
         <name>co</name>
         <value>1</value>
     </params>
-    <reportType>CustomEntity$Event__c</reportType>
-    <scope>organization</scope>
+    <reportType>ProductList</reportType>
     <showDetails>true</showDetails>
     <showGrandTotal>true</showGrandTotal>
     <showSubTotals>true</showSubTotals>

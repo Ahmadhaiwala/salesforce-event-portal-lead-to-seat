@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Report xmlns="http://soap.sforce.com/2006/04/metadata">
     <aggregates>
-        <calculatedFormula>Event__c.Total_Registrations__c:SUM / Event__c.Max_Seats__c:SUM</calculatedFormula>
+        <calculatedFormula>(Product2.Max_Seats__c:SUM - Product2.Remaining_Seats__c:SUM) / Product2.Max_Seats__c:SUM</calculatedFormula>
         <datatype>percent</datatype>
         <developerName>FORMULA1</developerName>
-        <downGroupingContext>CUST_NAME</downGroupingContext>
+        <downGroupingContext>NAME</downGroupingContext>
         <isActive>true</isActive>
         <isCrossBlock>false</isCrossBlock>
         <masterLabel>Fill %</masterLabel>
@@ -12,21 +12,26 @@
     </aggregates>
     <columns>
         <aggregateTypes>Sum</aggregateTypes>
-        <field>Event__c.Max_Seats__c</field>
+        <field>Product2.Max_Seats__c</field>
     </columns>
     <columns>
         <aggregateTypes>Sum</aggregateTypes>
-        <field>Event__c.Total_Registrations__c</field>
+        <field>Product2.Remaining_Seats__c</field>
     </columns>
-    <columns>
-        <aggregateTypes>Sum</aggregateTypes>
-        <field>Event__c.Remaining_Seats__c</field>
-    </columns>
-    <description>Lab Step 6, report 4: capacity next to confirmed/approved bookings for every event, with a Fill % column (above 100% means oversubscribed).</description>
+    <description>Capacity next to the seats still left for every event, with a Fill % column (seats taken out of capacity).</description>
+    <filter>
+        <criteriaItems>
+            <column>Product2.Start_Date__c</column>
+            <columnToColumn>false</columnToColumn>
+            <isUnlocked>true</isUnlocked>
+            <operator>notEqual</operator>
+            <value></value>
+        </criteriaItems>
+    </filter>
     <format>Summary</format>
     <groupingsDown>
         <dateGranularity>Day</dateGranularity>
-        <field>CUST_NAME</field>
+        <field>NAME</field>
         <sortOrder>Asc</sortOrder>
     </groupingsDown>
     <name>Capacity vs Bookings</name>
@@ -34,8 +39,7 @@
         <name>co</name>
         <value>1</value>
     </params>
-    <reportType>CustomEntity$Event__c</reportType>
-    <scope>organization</scope>
+    <reportType>ProductList</reportType>
     <showDetails>false</showDetails>
     <showGrandTotal>true</showGrandTotal>
     <showSubTotals>true</showSubTotals>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
-    <description>Read and edit access to the custom event fields on Product2 and Opportunity.</description>
+    <description>Read and edit access to the event fields on Product2 and Opportunity, and to the Qualification and Years of Experience fields on Contact and Lead.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Product2 Event Fields</label>
     <objectPermissions>
@@ -196,6 +196,26 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Venue__c.Total_Seats__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Contact.Qualification__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Contact.Years_of_Experience__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Lead.Qualification__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Lead.Years_of_Experience__c</field>
         <readable>true</readable>
     </fieldPermissions>
 </PermissionSet>
