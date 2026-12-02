@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>62.0</apiVersion>
-    <description>Before-save: when an Event is created, Max Seats comes from its Venue (the venue's Max Seats) and Remaining Seats starts equal to Max Seats. An event with no venue keeps the Max Seats that was typed in.</description>
+    <description>Before-save: when an Event is created, Max Seats comes from its Venue (total seats of all sections) and Remaining Seats starts equal to Max Seats. An event with no venue keeps the Max Seats that was typed in.</description>
     <environments>Default</environments>
     <formulas>
         <name>fxMaxSeats</name>
@@ -53,5 +53,5 @@
         <recordTriggerType>Create</recordTriggerType>
         <triggerType>RecordBeforeSave</triggerType>
     </start>
-    <status>Active</status>
+    <status>Obsolete</status>
 </Flow>

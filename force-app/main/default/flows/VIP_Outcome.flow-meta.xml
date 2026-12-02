@@ -50,7 +50,7 @@
         <inputParameters>
             <name>senderAddress</name>
             <value>
-                <stringValue>event-team@example.com</stringValue>
+                <stringValue>ahmadhaiwala3@gmail.com</stringValue>
             </value>
         </inputParameters>
         <nameSegment>emailSimple</nameSegment>
@@ -105,7 +105,7 @@
         <inputParameters>
             <name>senderAddress</name>
             <value>
-                <stringValue>event-team@example.com</stringValue>
+                <stringValue>ahmadhaiwala3@gmail.com</stringValue>
             </value>
         </inputParameters>
         <nameSegment>emailSimple</nameSegment>
@@ -344,7 +344,7 @@
         <recordTriggerType>Update</recordTriggerType>
         <triggerType>RecordAfterSave</triggerType>
     </start>
-    <status>Active</status>
+    <status>Obsolete</status>
     <textTemplates>
         <name>ttEmailC</name>
         <isViewedAsPlainText>true</isViewedAsPlainText>
