@@ -1,10 +1,8 @@
 # Salesforce Event Portal: from lead to seat
 
-A public event-booking portal built on Salesforce. A visitor finds an event, chooses how many seats they need, and gets a ticket. If the event is full, the system either routes a special request to an approver or keeps the person as a **lead** so the organizer can reach out later. The whole pipeline, from first interest to a confirmed seat count, runs on Salesforce with no manual work.
+**Version 2.** A public event-booking portal built on Salesforce. A visitor finds an event, chooses how many seats they need, and gets a ticket. If the event is full, the system either routes a special request to an approver or keeps the person as a **lead** so the organizer can reach out later. The whole pipeline, from first interest to a confirmed seat count, runs on Salesforce with no manual work.
 
-![The event page, shown in a browser window](docs/images/desktop-home.png)
-
-![The same site on a phone: event list, seat picker, interest list sheet and ticket](docs/images/phones-showcase.png)
+Version 2 moves the project onto **standard objects**: an event is a `Product2` and a booking is an `Opportunity`. The old custom objects (`Event__c`, `Registration__c`) and the seat map are gone. Version 1 (custom objects) is still in the git history at commit `40ed2ce`.
 
 ## Try it live
 
@@ -15,7 +13,8 @@ It works on a phone or a computer, and you don't need to log in. On a phone, sca
 <p align="center"><img src="docs/images/qr-live-demo.png" alt="QR code for the live demo" width="200"></p>
 
 Things to try:
-- Filter the events by date and by status, then open an **open** event and choose how many seats you want (up to 5).
+- Open the **calendar** button next to the dates and pick an exact day, or filter by status.
+- Open an **open** event and choose how many seats you want (1 to 5, shown as chairs).
 - Open a **full** event with no special requests to see the interest-list popup.
 - Use the browser's phone view, or your own phone, to see the phone layout.
 
@@ -36,52 +35,18 @@ Running an event with a fixed number of seats by hand causes the same problems e
 | Special requests after the event is full | Pending approval, routed to the event owner or an approver |
 | People who missed out are forgotten | They are kept as Leads (and an interest list), so they can be invited next time |
 | Emails sent by hand | Flows send the confirmation, the approval result and a reminder the day before |
-| No view of demand | Reports and a dashboard on registrations, seats and follow-ups |
+| No view of demand | Reports and a dashboard on bookings, seats and follow-ups |
 
 ## What it does
 
-1. **Public site, no login.** An Experience Cloud (LWR) site shows upcoming events as cards, with a date strip, status filters and search.
-2. **Choose how many seats.** Opening an event asks for 1 to 5 seats (never more than are left). There is no seat map: an event just has a maximum and a remaining number of seats.
+1. **Public site, no login.** An Experience Cloud (LWR) site shows upcoming events as ticket-stub cards, each with a status chip (open, almost full, needs approval, full) and a labelled button. A "This week" timeline banner lists what is coming, a calendar picker jumps to a date, and there are status filters and search. A profile pill in the header holds the visitor's name and the menu for editing their details or starting over.
+2. **Choose how many seats.** Opening an event shows an event banner and one chair card per seat count (1 to 5, never more than are left). There is no seat map: an event just has a maximum and a remaining number of seats.
 3. **Three outcomes**, depending on the event:
    - Seats free: the booking is **Confirmed** and the seat count drops by the seats booked.
-   - Full, but special requests are allowed: the request becomes **Pending Approval** with a seat count, and goes through an approval process.
+   - Full, but special requests are allowed: the request becomes **Pending Approval** with a seat count, and goes through the approval process.
    - Full, no special requests: the visitor joins an **interest list** in a popup. They are kept as a Lead.
-4. **Venues.** A venue has a Max Seats number. An event at a venue starts with that many seats; an event with no venue gets a typed Max Seats.
+4. **Venues.** A venue has seats (the `Total_Seats__c` roll-up of its sections). An event at a venue starts with that many seats; an event with no venue gets a typed Max Seats.
 5. **Back office.** Three profiles (attendee, approver, organizer), four reports and a dashboard.
-
-## See it in action
-
-These are screenshots of the live site, taken in a desktop browser and in a phone-sized window.
-
-### Pick an event, filter by date and status
-
-The home page has a date strip (one circle per event date), status chips with live counts, search, and an event card for every event. A coloured dot and text on each card say whether it has seats, is almost full, needs approval, or is full.
-
-![Filtering the events](docs/images/desktop-filters.png)
-
-### Choose how many seats
-
-An open event asks how many seats you want (up to 5). The black card on the right keeps the summary and the Book button in view.
-
-> The screenshots in this README were taken before the seat map was removed and will be retaken.
-
-### A full event with no special requests: join the interest list
-
-A popup (a bottom sheet on a phone) takes the person's details. They are saved as a Lead so the organizer can reach out if a seat opens up.
-
-![Interest list popup](docs/images/desktop-interest-popup.png)
-
-### The ticket
-
-After booking, the guest sees a ticket with the reference and the seats they hold.
-
-![Ticket](docs/images/desktop-ticket.png)
-
-### On a phone
-
-The phone layout drops the intro band, keeps search, dates and chips in swipeable rows, and turns each event into a tall tap target. The seat page pins its summary and Book button to the bottom of the screen.
-
-![Phone flow from event list to ticket](docs/images/phones-full-flow.png)
 
 ## How it is built
 
@@ -89,31 +54,37 @@ The phone layout drops the intro band, keeps search, dates and chips in swipeabl
 
 | Object | Purpose |
 |---|---|
-| `Event__c` | An event: start time, status, special-requests flag, tagline, description, image URL, venue lookup, max and remaining seats |
-| `Registration__c` | One booking. Master-Detail to Event. Holds status and seat count (1 to 5) |
-| `Venue__c` | A place, with name, address, city and a **Max Seats** number |
-| Standard objects | `Lead`, `Contact`, `Account`, `Opportunity` (a deal per booking), `OpportunityContactRole` |
+| `Product2` (the event) | Standard object with custom fields: `Start_Date__c`, `Status__c`, `Allow_Special_Requests__c`, `Tagline__c`, `Venue__c`, `Event_Owner__c`, `Max_Seats__c`, `Remaining_Seats__c`. The standard `Description` and `DisplayUrl` hold the text and the image link |
+| `Opportunity` (the booking) | Standard object with custom fields: `Event__c` (lookup to Product2), `Attendee__c` (lookup to Contact), `Registration_Status__c` (Confirmed, Pending Approval, Approved, Rejected, Interest List), `Seat_Count__c` (1 to 5), `Registration_Ref__c` (auto number `REG-0000`), `Event_Owner__c` |
+| `Venue__c` | A place, with name, address, city and a total seat count |
+| Standard objects | `Lead`, `Contact`, `Account` |
 
-### Automation (Flows)
+A confirmed or approved booking is a **Closed Won** opportunity, a pending one is open (Prospecting), and a rejected or interest-list one is Closed Lost.
+
+> `Event__c` and `Registration__c` (with their approval process) are still in the folder, but nothing uses them. They remain in the org until they are deleted by hand.
+
+### Automation (Flows and approval)
 
 | Flow | Trigger | What it does |
 |---|---|---|
-| `Event_Init_Seats` | Before save, event created | Sets Max and Remaining seats from the venue's total |
-| `sit_engine` | After save, registration created as Confirmed | Takes the booked seats off the event, marks the deal Closed Won, sends the confirmation email |
-| `VIP_Prep` | Before save, Pending Approval | Copies the event owner onto the request so the approval can route to them |
-| `VIP_Auto_Submit` | After save, created as Pending Approval | Submits the request to the **VIP Request** approval process |
-| `VIP_Outcome` | After save, status changed to Approved or Rejected | Approved: takes the seats off (never below zero), wins the deal, closes the open lead, emails the guest. Rejected: loses the deal, emails the guest |
-| `Event_Reminder_24h` | Scheduled, daily at 8 AM | Emails everyone booked on an event that starts tomorrow |
+| `Product2_Init_Seats` | Before save, event created | Sets Max Seats from the venue (or keeps the typed number) and starts Remaining Seats equal to it |
+| `sit_engine_on_opportunity` | After save, booking created as Confirmed | Takes the booked seats off the event and sends the confirmation email |
+| `Opportunity_VIP_Prep` | Before save, Pending Approval | Copies the event owner onto the booking so the approval can be submitted in their name |
+| `Opportunity_VIP_Auto_Submit` | After save, created as Pending Approval | Submits the booking to the **Event Request Approval** process |
+| `Opportunity_VIP_Outcome` | After save, status changed to Approved or Rejected | Approved: takes the seats off (never below zero), closes the open lead, emails the guest. Rejected: emails the guest |
+| `Opportunity_Event_Reminder_24h` | Scheduled, daily | Emails everyone booked on an event that starts tomorrow |
 
-Validation rules: `Block_When_Full` (on Registration), `Seat_Count_One_To_Five`, `Venue_Or_Max_Seats`, `Rows_And_Seats_In_Range`.
+The approval process `Event_Request_Approval` (on Opportunity) starts when `Registration_Status__c` is Pending Approval. Its final approval and rejection actions set the status and the opportunity stage.
+
+Validation rules: `Block_When_Full` and `Seat_Count_One_To_Five` (on Opportunity), `Venue_Or_Max_Seats` (on Product2).
 
 ### Apex
 
 | Class | Role |
 |---|---|
-| `RegistrationHandler` | `registerCandidate()`: validates input, locks the event row (`FOR UPDATE`), decides the outcome, finds or creates the Contact (through a Lead conversion, reusing an Account with the same company), checks seats, creates the Opportunity and Registration, saves the held seats, and keeps or closes Leads |
-| `EventController` | `getOpenEvents()` (cacheable) feeds the event cards |
-| Tests | One test class per area, including the 1 to 5 seat limit, overbooking, interest list and lead handling |
+| `RegistrationHandler` | `registerCandidate()`: validates input, locks the event row (`FOR UPDATE`), decides the outcome, finds or creates the Contact (through a Lead conversion, reusing an Account with the same company), checks the seats, creates one Opportunity, and keeps or closes Leads. The interest list creates a Closed Lost Opportunity with status Interest List |
+| `EventController` | `getOpenEvents()` (cacheable) feeds the event cards: active, open events in the next four months |
+| Tests | One test class per area (events, seats, interest list, leads, accounts), 77 tests in all |
 
 The classes are `without sharing` and pinned to **API version 62**, because on newer versions Salesforce blocked guest users from reading records even from `without sharing` code.
 
@@ -121,45 +92,47 @@ The classes are `without sharing` and pinned to **API version 62**, because on n
 
 `registrationWizard` is one Lightning Web Component that runs the whole public site:
 
-- Event page: intro, date strip, status chips with counts, search, event cards
-- Booking flow: details, work, how many seats (1 to 5), result ticket
+- Event page: intro, "This week" timeline, calendar picker, status filters with counts, search, ticket-stub cards
+- Booking flow: details, work, how many seats (chair cards under an event banner), result ticket
+- Profile pill with a menu (edit details, start over)
 - Interest-list popup (a bottom sheet on phones)
 - Remembers the visitor on their device (local storage for details, session storage for place in the visit), so a returning visitor goes straight to the seat count step
-- Phone layout, DM Sans font (stored as a static resource, since the site blocks outside fonts)
+- Phone layout with no page scrollbar on the seat step, DM Sans font (stored as a static resource, since the site blocks outside fonts)
 
 ### Security
 
 - Visitors are **guest users**. The guest profile has almost no access; the Apex does the safe work for them.
-- Profiles: `Normal User` (attendee), `Event Approver` (read-only, can approve any event), `Event Organizer` (manages events, venues, seats, registrations, leads, accounts). A permission set `Venue Seating Admin` covers admins.
+- Profiles: `Normal User` (attendee), `Event Approver` (read-only, can approve any event), `Event Organizer` (manages events, venues, bookings, leads, accounts).
+- Permission sets: `Event Registration Access` and `Product2 Event Fields` give access to the custom fields on Product2 and Opportunity (and the Lead qualification fields); `Venue Seating Admin` covers admins.
 - Approvals are submitted in the event owner's name, because guests cannot submit approvals.
 
-## How I built it, step by step
+## How the project grew
 
-1. **Data model and rules.** Event and Registration objects, the roll-up of confirmed seats, and the validation rule on Registration.
-2. **Seat automation.** Flows to initialise seats and take seats off on booking, plus the confirmation email.
-3. **Approvals.** The VIP Request approval process and the four small flows around it (prep, submit, outcome, emails).
-4. **Leads.** Apex that keeps people who did not get a seat as open Leads, closes them when they get one, and an interest list for full events with no special requests.
-5. **Public site.** Experience Cloud site, guest permissions, and the wizard LWC.
-6. **Reports, dashboard and profiles.** Four reports, one dashboard, and the three profiles with their tab and app limits.
-7. **Venues and seat counts.** A venue with a Max Seats number, the 1 to 5 seat limit and the overbooking check.
-8. **UI redesign.** A new theme, event cards, date and status filters, popups instead of screens, phone layout.
-9. **Demo data.** Scripts that load five venues, 80 people and 16 events with every case: open, almost full, full with requests, full with an interest list.
+1. **Version 1.** Custom `Event__c` and `Registration__c`, seat flows, the VIP approval, leads, the public site, reports and profiles. Kept at commit `40ed2ce`.
+2. **Seats simplified.** The seat map was removed; an event only has a maximum and a remaining number of seats, and the booking holds a seat count of 1 to 5.
+3. **Standard objects.** Events moved to `Product2`, bookings to `Opportunity`, flows and the approval process were rebuilt on them, and the old Registration and Event flows were deleted.
+4. **Apex rewritten** for the new objects, with the tests.
+5. **Demo data, reports and dashboard** rebuilt on Product2 and Opportunity.
+6. **Site redesign.** Calendar picker, profile menu, ticket-stub cards, timeline banner, and the chair-card seat step.
 
 ## Repository layout
 
 ```
 force-app/main/default/   The whole Salesforce project, one deployable folder
-  objects/                Event, Registration, Venue (fields, validation rules)
+  objects/                Product2, Opportunity, Venue fields and validation rules
+                          (Event__c and Registration__c are the unused version 1 objects)
   classes/                Apex: RegistrationHandler, EventController and their tests
-  flows/                  Event_Init_Seats, sit_engine, VIP_Outcome
+  flows/                  Product2_Init_Seats, sit_engine_on_opportunity, Opportunity_VIP_*, Opportunity_Event_Reminder_24h
   lwc/registrationWizard/ The public site component
   staticresources/        DM Sans font
-  approvalProcesses/      VIP Request approval process
-  profiles/ permissionsets/ roles/ layouts/ tabs/ applications/ flexipages/ listViews/
+  approvalProcesses/      Event_Request_Approval (Opportunity)
+  workflows/              Field updates used by the approval process
+  profiles/ permissionsets/ roles/ layouts/ tabs/ applications/ flexipages/
   reports/ dashboards/    Four reports and the dashboard
-scripts/apex/             Demo data loaders and cleanup scripts (venue-demo/ runs in order 1 to 3)
-docs/                     Project documentation, build guide, demo guide, speech, and the slide deck
-_review/                  Files kept out of the deploy on purpose (see docs/MERGE_NOTES.md)
+scripts/apex/demo/        Demo data loaders, run in order 0 to 3 (see its README.txt)
+destructive/              Removal of the old seat objects from an org
+docs/                     Documentation written during version 1 (see the note below)
+_review/                  Files kept out of the deploy on purpose
 ```
 
 ## Deploy it yourself
@@ -174,28 +147,31 @@ sf org login web --alias event-org
 sf project deploy validate -d force-app -o event-org
 sf project deploy start -d force-app -o event-org
 
-# 3. create a Digital Experiences (LWR) site, add the registrationWizard component to its home page, then publish
+# 3. give your own user the field access, then create a Digital Experiences (LWR) site,
+#    add the registrationWizard component to its home page, and publish
+sf org assign permset -n Product2_Event_Fields -o event-org
 sf community publish -n "Event Registration" -o event-org
 
-# 4. load demo data, in order (venue-demo/0-wipe-everything.apex deletes data, so only run it when you want a reset)
-sf apex run -f scripts/apex/venue-demo/1-venues-and-people.apex -o event-org
-sf apex run -f scripts/apex/venue-demo/2-events-and-bookings.apex -o event-org
-sf apex run -f scripts/apex/venue-demo/3-interest-list.apex -o event-org
+# 4. load demo data, in order (0-wipe-demo-data.apex deletes the demo data, so only run it when you want a reset)
+sf apex run -f scripts/apex/demo/1-people.apex -o event-org
+sf apex run -f scripts/apex/demo/2-events-and-bookings.apex -o event-org
+sf apex run -f scripts/apex/demo/3-interest-list.apex -o event-org
 ```
 
-Note: this folder was merged from earlier layered folders (see `docs/MERGE_NOTES.md`). Documents in `docs/` were written during the build and call the working org the "Company org".
-
-Replace placeholders before deploying: the org-wide sender address in the flows (`event-team@example.com`), your org alias, and the demo approver user in the approval process.
+Replace placeholders before deploying: the org-wide sender address in the flows (`ahmadhaiwala3@gmail.com`), your org alias, and the demo approver user in the approval process (`demo.approver.c2b5685374@example.com`).
 
 ## Things I learned
 
-- **Where a validation rule lives matters.** Put on Event, it blocked the flow's own seat update. On Registration it works.
+- **Where a validation rule lives matters.** Put on the event, it blocked the flow's own seat update. On the booking it works.
 - **Guests need explicit permission** on every new field, even in `without sharing` Apex.
-- **The Status default is "Confirmed".** Inserting a registration without a status still starts the seat flow. For bulk loads, insert as Approved and update afterwards.
+- **Your own CLI user needs field access too.** After moving to standard objects, anonymous Apex could not see the new fields until a permission set was assigned.
+- **A booking with a Confirmed status starts the seat flow.** For bulk loads, insert the bookings without the event and attach it afterwards, so seats are not taken twice.
 - **A free Developer org has a daily email limit.** A large data load can use it up.
 - **The Experience Builder keeps its own copy of components.** Publish from a fresh tab, or publish from the CLI.
 - **Seat counts belong to flows, the lock belongs to Apex.** The lock stays until the transaction ends, so the Apex check and the flow update agree.
+- **Deleting files from git does not delete them from the org.** Old flows had to be deactivated and their versions removed through the Tooling API.
+- **Report types for Product2 are `ProductList`.** The name column is `NAME` and custom fields are `Product2.X__c`.
 
 ## Documentation
 
-See [`docs/`](docs): the full project documentation, a manual build guide (every click), a demo guide, profile details, the speech and a study guide. The slide deck is in [`docs/presentation`](docs/presentation).
+The files in [`docs/`](docs) (project documentation, manual build guide, demo guide, speech and study guide) were written for **version 1** and still describe `Event__c`, `Registration__c` and the seat map. Use this README and `scripts/apex/demo/README.txt` for version 2. The screenshots from version 1 were removed from this page because the site has since been redesigned.
