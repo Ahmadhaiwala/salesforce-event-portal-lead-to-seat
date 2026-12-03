@@ -18,6 +18,13 @@ const EMPTY_FORM = {
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const LOW_SEATS = 5;
+// The price of one ticket as text: "Free", "$49" or "$49.50". Empty when the event has no price, so nothing is shown.
+function formatPrice(price) {
+    if (price === null || price === undefined) return '';
+    if (Number(price) === 0) return 'Free';
+    const n = Number(price);
+    return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2));
+}
 const MAX_SEATS_PER_TICKET = 5;   // same limit as RegistrationHandler
 const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, kept between visits
 const EVENTS_KEY = 'eventWizardEvents';  // sessionStorage: last event list, shown instantly while fresh data loads
@@ -311,6 +318,7 @@ export default class RegistrationWizard extends LightningElement {
             mon: d ? MONTHS[d.getMonth()] : '',
             timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
             totalText: e.maxSeats > 0 ? e.maxSeats + ' seats in total' : '',
+            priceText: this.priceLabel(e),
             statusChipClass: 'chip chip-' + this.statusOf(e)
         };
     }
@@ -699,6 +707,7 @@ export default class RegistrationWizard extends LightningElement {
                     timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
                     stateLabel: { open: 'Open', almost: 'Almost full', approval: 'Needs approval', interest: 'Full' }[s],
                     seatText,
+                    priceText: formatPrice(e.ticketPrice),
                     // the small chip on the card: seats left in green (amber when nearly full), or "Full" in red / blue
                     chipText: s === 'open' || s === 'almost' ? String(left) : 'Full',
                     chipClass: 'chip chip-' + s,
@@ -741,11 +750,17 @@ export default class RegistrationWizard extends LightningElement {
             seats: e.state === 'OPEN'
                 ? e.seatsLeft + (e.seatsLeft === 1 ? ' seat left' : ' seats left')
                 : e.state === 'REQUEST' ? 'Full \u00B7 you can request a spot' : 'Full \u00B7 join the interest list',
+            priceText: this.priceLabel(e),
             hasPhoto: !!e.imageUrl,
             photoStyle: e.imageUrl
                 ? 'background-image:url("' + String(e.imageUrl).replace(/"/g, '%22') + '")'
                 : ''
         };
+    }
+    // "$49 per ticket" (or "Free"); empty when the event has no price
+    priceLabel(e) {
+        const p = formatPrice(e.ticketPrice);
+        return p === '' || p === 'Free' ? p : p + ' per ticket';
     }
     get hasDetails() { return !!this.detailsId; }
     openDetails(event) {

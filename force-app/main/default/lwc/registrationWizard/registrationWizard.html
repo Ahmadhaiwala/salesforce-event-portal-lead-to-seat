@@ -168,6 +168,7 @@
                                                 <path d="M11 12h1v4h1"></path>
                                             </svg>
                                         </button>
+                                        <template lwc:if={ev.priceText}><span class="price">{ev.priceText}</span></template>
                                     </div>
                                     <span class="cta">{ev.ctaLabel}</span>
                                 </div>
@@ -185,6 +186,7 @@
                                 <template lwc:if={detailsEvent.tagline}><p class="mtag">{detailsEvent.tagline}</p></template>
                                 <p class="mwhen">{detailsEvent.when}</p>
                                 <p class="mseats">{detailsEvent.seats}</p>
+                                <template lwc:if={detailsEvent.priceText}><p class="mprice">{detailsEvent.priceText}</p></template>
                                 <p class="mdesc">{detailsEvent.description}</p>
                                 <button type="button" class="btn blk" onclick={closeDetails}>Close</button>
                             </div>
@@ -400,6 +402,7 @@
                             <div class="sbfacts">
                                 <span>{eventBar.timeText}</span>
                                 <template lwc:if={eventBar.totalText}><span>{eventBar.totalText}</span></template>
+                                <template lwc:if={eventBar.priceText}><span>{eventBar.priceText}</span></template>
                                 <span class={eventBar.statusChipClass}>{eventBar.seats}</span>
                             </div>
                         </div>

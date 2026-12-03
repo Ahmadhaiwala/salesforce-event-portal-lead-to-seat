@@ -187,6 +187,8 @@
 .mtag { margin: 0; color: var(--muted); font-size: 14px; }
 .mwhen { margin: 6px 0 0; font-weight: 800; font-size: 13px; }
 .mseats { margin: 0; font-size: 13px; color: var(--green); font-weight: 800; }
+.mprice { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
+.price { font-size: 13px; font-weight: 800; color: var(--ink); white-space: nowrap; }
 .mdesc { margin: 8px 0 14px; font-size: 14px; line-height: 1.55; white-space: pre-line; }
 
 /* ============ FORM STEPS ============ */

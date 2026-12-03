@@ -19,6 +19,8 @@ public without sharing class EventController {
         @AuraEnabled public Boolean allowSpecial;
         @AuraEnabled public String state;
         @AuraEnabled public String label;
+        // Price of one ticket (Event Tickets price book). 0 = free, null = no price set.
+        @AuraEnabled public Decimal ticketPrice;
     }
 
     @AuraEnabled(cacheable=true)
@@ -32,9 +34,13 @@ public without sharing class EventController {
             WHERE IsActive = true AND Status__c = 'Open' AND Start_Date__c >= :nowTs AND Start_Date__c <= :limitTs
             ORDER BY Start_Date__c ASC
         ];
+        Set<Id> eventIds = new Map<Id, Product2>(events).keySet();
+        Map<Id, PricebookEntry> prices = EventPricing.entriesFor(eventIds);
         List<EventOption> result = new List<EventOption>();
         for (Product2 e : events) {
-            result.add(toOption(e));
+            EventOption o = toOption(e);
+            o.ticketPrice = prices.containsKey(e.Id) ? prices.get(e.Id).UnitPrice : null;
+            result.add(o);
         }
         return result;
     }

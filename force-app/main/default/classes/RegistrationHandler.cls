@@ -9,6 +9,7 @@
 //   Confirmed        -> sit_engine_on_opportunity takes the seats off the event and emails the attendee
 //   Pending Approval -> Opportunity_VIP_Prep + Opportunity_VIP_Auto_Submit send it to the approval process
 //   Approved/Rejected-> Opportunity_VIP_Outcome (after the approval decides)
+// Price: right after the Opportunity is created, EventPricing adds the ticket (event price x seats) and a Quote.
 public without sharing class RegistrationHandler {
 
     // Properties need { get; set; } so Salesforce can fill them from the LWC's
@@ -181,6 +182,9 @@ public without sharing class RegistrationHandler {
             Registration_Status__c = seatFree ? CONFIRMED : PENDING
         );
         insert opp;
+        // 8b. price it: the ticket (seats x event price from the Event Tickets price book) on the booking, plus a Quote.
+        //     Free events and events without a price are left as they are. Never undoes the booking.
+        EventPricing.priceBookings(new List<Opportunity>{ opp });
 
         RegistrationResult res = new RegistrationResult();
         res.contactId = contactId;
