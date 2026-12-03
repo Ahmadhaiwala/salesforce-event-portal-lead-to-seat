@@ -430,6 +430,15 @@
                     </div>
                     <div class="sbcard sbact">
                         <div class="sbsum"><b>{summaryTitle}</b><span>{summarySub}</span></div>
+                        <template lwc:if={hasPriceSummary}>
+                            <div class="sbprice">
+                                <div class="pr"><span>Ticket price</span><b>{priceSummary.unit}</b></div>
+                                <template lwc:if={priceSummary.showTotal}>
+                                    <div class="pr"><span>Seats</span><b>&times; {priceSummary.seats}</b></div>
+                                    <div class="pr tot"><span>{priceSummary.totalLabel}</span><b>{priceSummary.total}</b></div>
+                                </template>
+                            </div>
+                        </template>
                         <button type="button" class="sbbook" onclick={handleSubmit} disabled={submitDisabled}>{seatSubmitLabel}<i>&rarr;</i></button>
                         <button type="button" class="link" onclick={handleBack}>Back</button>
                         <small class="sbwho">Booking as {whoName}</small>

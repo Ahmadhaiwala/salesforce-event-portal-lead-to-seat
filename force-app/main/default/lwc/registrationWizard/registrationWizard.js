@@ -404,11 +404,27 @@ export default class RegistrationWizard extends LightningElement {
             : 'Your seats are held as soon as you book.';
     }
     get seatsText() { return this.seatQty + (this.seatQty === 1 ? ' seat' : ' seats'); }
+    // The price breakdown on the seat step: one ticket, how many, and the total. Empty when the event has no price.
+    get priceSummary() {
+        const e = this.selectedEvent;
+        if (!e || e.ticketPrice === null || e.ticketPrice === undefined) return null;
+        const unit = Number(e.ticketPrice);
+        return {
+            unit: formatPrice(unit),
+            seats: this.seatQty,
+            showTotal: unit > 0,
+            total: formatPrice(unit * this.seatQty),
+            totalLabel: this.isRequest ? 'Total if approved' : 'Total'
+        };
+    }
+    get hasPriceSummary() { return !!this.priceSummary; }
     get summaryTitle() { return this.seatsText; }
     get summarySub() { return this.isRequest ? 'A person will decide on your request' : 'Booked straight away'; }
     get pickedList() { return [this.seatsText + (this.isRequest ? ' requested' : '')]; }
     get seatSubmitLabel() {
-        return (this.isRequest ? 'Send request for ' : 'Book ') + this.seatsText;
+        const p = this.priceSummary;
+        const total = p && p.showTotal && !this.isRequest ? ' · ' + p.total : '';
+        return (this.isRequest ? 'Send request for ' : 'Book ') + this.seatsText + total;
     }
     get noEvents() { return this.eventsLoaded && this.events.length === 0; }
     get loadingEvents() { return !this.eventsLoaded && this.events.length === 0; }
@@ -816,8 +832,10 @@ export default class RegistrationWizard extends LightningElement {
         if (kind === 'booked' && this.result.registrationName) {
             rows.push({ k: 'Reference', v: this.result.registrationName });
             if (this.result.seatCount) rows.push({ k: 'Seats', v: String(this.result.seatCount) });
+            if (this.result.totalPrice) rows.push({ k: 'Total', v: formatPrice(this.result.totalPrice) });
         } else if (kind === 'pending') {
             if (this.result.seatCount) rows.push({ k: 'Seats asked', v: String(this.result.seatCount) });
+            if (this.result.totalPrice) rows.push({ k: 'Total if approved', v: formatPrice(this.result.totalPrice) });
             rows.push({ k: 'Status', v: 'Waiting for a decision' });
         } else if (kind === 'interest') {
             rows.push({ k: 'Status', v: 'Interested' });

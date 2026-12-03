@@ -6,27 +6,28 @@
 //   1. the bookings are inserted WITHOUT the event (the flows and rules only act on bookings that have one),
 //   2. the event is attached by an update (nothing there fires for these statuses),
 //   3. the seats left on each event are then set directly.
+// Every event gets a ticket price and the paid bookings get a ticket line and a Quote (see EventPricing).
 // Pending bookings are finally submitted to the Event Request Approval process, so the approver has real requests.
 
 List<Integer> none = new List<Integer>();
-// name, max seats, start, special requests, tagline, description, confirmed bookings (seats each), pending, approved, rejected
+// name, max seats, start, special requests, tagline, description, confirmed bookings (seats each), pending, approved, rejected, ticket price (USD, 0 = free)
 List<List<Object>> plan = new List<List<Object>>{
- new List<Object>{'AI Masterclass',18,Datetime.newInstanceGmt(2026,12,3,10,0,0),true,'Build with the latest models','A hands-on morning with prompt design, agents and live demos. Bring a laptop. Small room, so seats go fast.',new List<Integer>{5,5,5,3},new List<Integer>{2,3,1,2},new List<Integer>{2},new List<Integer>{1}},
- new List<Object>{'Cloud Expo Bangalore',74,Datetime.newInstanceGmt(2026,12,5,9,30,0),false,'The cloud, in one day','Keynotes, partner booths and customer stories from teams running on the cloud. Lunch included.',new List<Integer>{5,5,5,5,5,5,5,5,5,5,5,5,5,5,4},none,none,none},
- new List<Object>{'Robotics 101',50,Datetime.newInstanceGmt(2026,12,8,10,0,0),false,'Hands-on build day for beginners','Build and program a small robot from a kit. No experience needed.',new List<Integer>{4,3,5,2,4,4},none,none,none},
- new List<Object>{'Data Science Summit',196,Datetime.newInstanceGmt(2026,12,12,9,0,0),false,'Talks, labs and networking','Two tracks of talks, a model-building lab and a networking evening.',new List<Integer>{5,4,5,3,5,2,5,4,5,5,3,5,4,5},none,none,none},
- new List<Object>{'Design Jam Live',18,Datetime.newInstanceGmt(2026,12,12,14,0,0),true,'Make something together','A four-hour design sprint in small teams. Show and tell at the end.',new List<Integer>{5,5,3},new List<Integer>{2},none,none},
- new List<Object>{'Cloud Security Workshop',32,Datetime.newInstanceGmt(2026,12,18,11,0,0),false,'Lock down your org, step by step','Permissions, sharing and monitoring, with exercises on a practice org.',new List<Integer>{5,5,5,5,5,5},none,none,none},
- new List<Object>{'Salesforce Admin Day',74,Datetime.newInstanceGmt(2026,12,20,10,0,0),true,'A full day of clicks, not code','Flows, reports, security and release tips for admins at every level.',new List<Integer>{4,5,3,4,5,2,5,4},new List<Integer>{3},none,none},
- new List<Object>{'Hackathon Night',50,Datetime.newInstanceGmt(2026,12,27,18,0,0),false,'24 hours, one big idea','Teams of up to five build and demo a working prototype overnight.',new List<Integer>{5,5,5,5,5,5,5,5,5,5},none,none,none},
- new List<Object>{'Intro to Flows (online)',100,Datetime.newInstanceGmt(2027,1,6,15,0,0),false,'Automate your first process','A live online session. One seat per person.',new List<Integer>{1,1,1,1,1,1,1,1,1,1,1,1},none,none,none},
- new List<Object>{'Apex Bootcamp',32,Datetime.newInstanceGmt(2027,1,9,10,0,0),false,'Learn Apex from scratch','Variables to triggers in one day, with a small project to take home.',none,none,none,none},
- new List<Object>{'Experience Cloud Meetup',18,Datetime.newInstanceGmt(2027,1,14,17,30,0),true,'Build sites people love','Lightning talks and a Q&A panel on building public sites.',new List<Integer>{5,5,5,3},new List<Integer>{2,2},none,new List<Integer>{3}},
- new List<Object>{'Data Cloud Deep Dive',74,Datetime.newInstanceGmt(2027,1,21,11,0,0),false,'Unify your customer data','Identity resolution, segments and activation, with a live walkthrough.',new List<Integer>{5,5,5,5,5},none,none,none},
- new List<Object>{'Women in Tech Summit',196,Datetime.newInstanceGmt(2027,2,4,9,30,0),true,'Stories, skills, community','Talks, mentoring circles and a career fair.',new List<Integer>{5,5,5,5,5,5,5,5},none,none,none},
- new List<Object>{'Admin Appreciation Day',50,Datetime.newInstanceGmt(2027,2,18,10,0,0),false,'A thank-you for the people who keep orgs running','Games, lunch and a few surprises for admins.',new List<Integer>{5,5},none,none,none},
- new List<Object>{'Spring Hackathon',32,Datetime.newInstanceGmt(2027,3,6,9,0,0),false,'Build fast, demo faster','A one-day hackathon with prizes for the best demos.',new List<Integer>{3},none,none,none},
- new List<Object>{'Product Launch Night',196,Datetime.newInstanceGmt(2027,3,20,19,0,0),true,'Be the first to see what is next','An evening launch with demos, drinks and a Q&A.',none,none,none,none}
+ new List<Object>{'AI Masterclass',18,Datetime.newInstanceGmt(2026,12,3,10,0,0),true,'Build with the latest models','A hands-on morning with prompt design, agents and live demos. Bring a laptop. Small room, so seats go fast.',new List<Integer>{5,5,5,3},new List<Integer>{2,3,1,2},new List<Integer>{2},new List<Integer>{1},149},
+ new List<Object>{'Cloud Expo Bangalore',74,Datetime.newInstanceGmt(2026,12,5,9,30,0),false,'The cloud, in one day','Keynotes, partner booths and customer stories from teams running on the cloud. Lunch included.',new List<Integer>{5,5,5,5,5,5,5,5,5,5,5,5,5,5,4},none,none,none,99},
+ new List<Object>{'Robotics 101',50,Datetime.newInstanceGmt(2026,12,8,10,0,0),false,'Hands-on build day for beginners','Build and program a small robot from a kit. No experience needed.',new List<Integer>{4,3,5,2,4,4},none,none,none,59},
+ new List<Object>{'Data Science Summit',196,Datetime.newInstanceGmt(2026,12,12,9,0,0),false,'Talks, labs and networking','Two tracks of talks, a model-building lab and a networking evening.',new List<Integer>{5,4,5,3,5,2,5,4,5,5,3,5,4,5},none,none,none,199},
+ new List<Object>{'Design Jam Live',18,Datetime.newInstanceGmt(2026,12,12,14,0,0),true,'Make something together','A four-hour design sprint in small teams. Show and tell at the end.',new List<Integer>{5,5,3},new List<Integer>{2},none,none,79},
+ new List<Object>{'Cloud Security Workshop',32,Datetime.newInstanceGmt(2026,12,18,11,0,0),false,'Lock down your org, step by step','Permissions, sharing and monitoring, with exercises on a practice org.',new List<Integer>{5,5,5,5,5,5},none,none,none,129},
+ new List<Object>{'Salesforce Admin Day',74,Datetime.newInstanceGmt(2026,12,20,10,0,0),true,'A full day of clicks, not code','Flows, reports, security and release tips for admins at every level.',new List<Integer>{4,5,3,4,5,2,5,4},new List<Integer>{3},none,none,89},
+ new List<Object>{'Hackathon Night',50,Datetime.newInstanceGmt(2026,12,27,18,0,0),false,'24 hours, one big idea','Teams of up to five build and demo a working prototype overnight.',new List<Integer>{5,5,5,5,5,5,5,5,5,5},none,none,none,25},
+ new List<Object>{'Intro to Flows (online)',100,Datetime.newInstanceGmt(2027,1,6,15,0,0),false,'Automate your first process','A live online session. One seat per person.',new List<Integer>{1,1,1,1,1,1,1,1,1,1,1,1},none,none,none,19},
+ new List<Object>{'Apex Bootcamp',32,Datetime.newInstanceGmt(2027,1,9,10,0,0),false,'Learn Apex from scratch','Variables to triggers in one day, with a small project to take home.',none,none,none,none,149},
+ new List<Object>{'Experience Cloud Meetup',18,Datetime.newInstanceGmt(2027,1,14,17,30,0),true,'Build sites people love','Lightning talks and a Q&A panel on building public sites.',new List<Integer>{5,5,5,3},new List<Integer>{2,2},none,new List<Integer>{3},29},
+ new List<Object>{'Data Cloud Deep Dive',74,Datetime.newInstanceGmt(2027,1,21,11,0,0),false,'Unify your customer data','Identity resolution, segments and activation, with a live walkthrough.',new List<Integer>{5,5,5,5,5},none,none,none,119},
+ new List<Object>{'Women in Tech Summit',196,Datetime.newInstanceGmt(2027,2,4,9,30,0),true,'Stories, skills, community','Talks, mentoring circles and a career fair.',new List<Integer>{5,5,5,5,5,5,5,5},none,none,none,69},
+ new List<Object>{'Admin Appreciation Day',50,Datetime.newInstanceGmt(2027,2,18,10,0,0),false,'A thank-you for the people who keep orgs running','Games, lunch and a few surprises for admins.',new List<Integer>{5,5},none,none,none,0},
+ new List<Object>{'Spring Hackathon',32,Datetime.newInstanceGmt(2027,3,6,9,0,0),false,'Build fast, demo faster','A one-day hackathon with prizes for the best demos.',new List<Integer>{3},none,none,none,35},
+ new List<Object>{'Product Launch Night',196,Datetime.newInstanceGmt(2027,3,20,19,0,0),true,'Be the first to see what is next','An evening launch with demos, drinks and a Q&A.',none,none,none,none,49}
 };
 
 List<Contact> pool = [SELECT Id, FirstName, LastName, Email, AccountId, Account.Name FROM Contact WHERE Email LIKE '%@demo.example.com' ORDER BY Email];
@@ -44,6 +45,23 @@ if (N == 0) {
             Status__c = 'Open', Event_Owner__c = UserInfo.getUserId()));
     }
     insert events;
+
+    // ---- the ticket prices: the "Event Tickets" price book, one entry per event (a Standard Price Book entry comes first) ----
+    List<Pricebook2> books = [SELECT Id FROM Pricebook2 WHERE Name = :EventPricing.PRICEBOOK_NAME LIMIT 1];
+    Pricebook2 book = books.isEmpty()
+        ? new Pricebook2(Name = EventPricing.PRICEBOOK_NAME, IsActive = true, Description = 'One price per ticket for each event. Quotes and booking amounts are priced from here.')
+        : books[0];
+    if (books.isEmpty()) { insert book; }
+    Id standardId = [SELECT Id FROM Pricebook2 WHERE IsStandard = true LIMIT 1].Id;
+    List<PricebookEntry> standardEntries = new List<PricebookEntry>();
+    List<PricebookEntry> ticketEntries = new List<PricebookEntry>();
+    for (Integer i = 0; i < plan.size(); i++) {
+        Decimal price = (Integer) plan.get(i)[10];
+        standardEntries.add(new PricebookEntry(Pricebook2Id = standardId, Product2Id = events.get(i).Id, UnitPrice = price, IsActive = true));
+        ticketEntries.add(new PricebookEntry(Pricebook2Id = book.Id, Product2Id = events.get(i).Id, UnitPrice = price, IsActive = true));
+    }
+    insert standardEntries;
+    insert ticketEntries;
 
     List<Opportunity> allBookings = new List<Opportunity>();
     List<Id> eventOfBooking = new List<Id>();
@@ -94,7 +112,15 @@ if (N == 0) {
     dml.DuplicateRuleHeader.allowSave = true;
     Database.insert(leads, dml);
 
-    // 3. pending bookings go to the approval process, in the Event Owner's name
+    // 3. price the bookings: a ticket line (seats x price) and a Quote on every confirmed, approved and pending one.
+    //    Done before the approval step, because a booking waiting for approval is locked. Free events get no line.
+    List<Opportunity> toPrice = new List<Opportunity>();
+    for (Opportunity o : allBookings) {
+        if (o.Registration_Status__c != 'Rejected') { toPrice.add(o); }
+    }
+    Integer priced = EventPricing.priceBookings(toPrice);
+
+    // 4. pending bookings go to the approval process, in the Event Owner's name
     List<Approval.ProcessSubmitRequest> requests = new List<Approval.ProcessSubmitRequest>();
     for (Opportunity o : allBookings) {
         if (o.Registration_Status__c == 'Pending Approval') {
@@ -108,5 +134,5 @@ if (N == 0) {
     }
     if (!requests.isEmpty()) { Approval.process(requests); }
 
-    System.debug('D2 events=' + events.size() + ' bookings=' + allBookings.size() + ' leads=' + leads.size() + ' submitted=' + requests.size());
+    System.debug('D2 events=' + events.size() + ' bookings=' + allBookings.size() + ' leads=' + leads.size() + ' submitted=' + requests.size() + ' priced=' + priced);
 }

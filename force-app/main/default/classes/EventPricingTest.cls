@@ -58,6 +58,7 @@ private class EventPricingTest {
     static void bookingGetsATicketLineAndAQuote() {
         RegistrationHandler.RegistrationResult r = register('Priced Event', 'pat1@price.test', 3);
         Assert.areEqual('BOOKED', r.outcome);
+        Assert.areEqual(148.50, r.totalPrice, 'the page is told the total');
 
         Opportunity opp = [SELECT Amount, Pricebook2.Name FROM Opportunity WHERE Id = :r.opportunityId];
         Assert.areEqual(EventPricing.PRICEBOOK_NAME, opp.Pricebook2.Name);
@@ -89,6 +90,7 @@ private class EventPricingTest {
     static void freeEventGetsNoLineAndNoQuote() {
         RegistrationHandler.RegistrationResult r = register('Free Event', 'pat3@price.test', 2);
         Assert.areEqual('BOOKED', r.outcome);
+        Assert.isNull(r.totalPrice, 'free: no total to show');
         Assert.areEqual(0, [SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = :r.opportunityId]);
         Assert.areEqual(0, [SELECT COUNT() FROM Quote WHERE OpportunityId = :r.opportunityId]);
     }
@@ -106,6 +108,7 @@ private class EventPricingTest {
         register('Full Special Event', 'first@price.test', 1);   // takes the only seat
         RegistrationHandler.RegistrationResult r = register('Full Special Event', 'pat5@price.test', 2);
         Assert.areEqual('PENDING', r.outcome);
+        Assert.areEqual(200, r.totalPrice);
         Assert.areEqual(200, [SELECT Amount FROM Opportunity WHERE Id = :r.opportunityId].Amount);
         Assert.areEqual(1, [SELECT COUNT() FROM Quote WHERE OpportunityId = :r.opportunityId]);
     }

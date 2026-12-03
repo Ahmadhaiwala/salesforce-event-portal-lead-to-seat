@@ -37,6 +37,8 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public Id opportunityId;
         @AuraEnabled public Boolean interestRecorded;
         @AuraEnabled public Integer seatCount;
+        // What the seats cost in total (seats x ticket price). Null when the event is free or has no price.
+        @AuraEnabled public Decimal totalPrice;
     }
 
     public static final Integer MAX_SEATS_PER_TICKET = 5;
@@ -190,7 +192,9 @@ public without sharing class RegistrationHandler {
         res.contactId = contactId;
         res.opportunityId = opp.Id;
         res.seatCount = wanted;
-        res.registrationName = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :opp.Id].Registration_Ref__c;
+        Opportunity saved = [SELECT Registration_Ref__c, Amount FROM Opportunity WHERE Id = :opp.Id];
+        res.registrationName = saved.Registration_Ref__c;
+        res.totalPrice = saved.Amount != null && saved.Amount > 0 ? saved.Amount : null;
         if (seatFree) {
             res.outcome = 'BOOKED';
             res.message = 'You are booked! Registration ' + res.registrationName + ' | Seats: ' + wanted;

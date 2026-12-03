@@ -115,6 +115,11 @@
 .sbact { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .sbsum { margin-bottom: 6px; }
 .sbsum b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
+.sbprice { margin: 10px 0 14px; padding: 10px 14px; background: #fff; border-radius: 14px; display: flex; flex-direction: column; gap: 6px; }
+.sbprice .pr { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); }
+.sbprice .pr b { color: var(--ink); font-weight: 800; }
+.sbprice .tot { border-top: 1px dashed rgba(0,0,0,.18); padding-top: 7px; margin-top: 2px; font-size: 14px; color: var(--ink); font-weight: 800; }
+.sbprice .tot b { font-size: 18px; letter-spacing: -.3px; }
 .sbsum span { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
 .sbbook { height: 54px; border-radius: 999px; background: var(--ink); color: #fff; border: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 22px; }
 .sbbook[disabled] { opacity: .4; cursor: not-allowed; }
