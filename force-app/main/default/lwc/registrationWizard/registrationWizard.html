@@ -129,6 +129,12 @@
                     <template for:each={cards} for:item="ev">
                         <div key={ev.id} class={ev.cssClass} data-id={ev.id} onclick={handleSelect} role="button" tabindex="0" onkeydown={handleKey}>
                             <template lwc:if={ev.hasPhoto}><div class="im" style={ev.photoStyle}></div></template>
+                            <template lwc:if={ev.hasPrice}>
+                                <div class={ev.priceCls} title="Price of one ticket">
+                                    <template lwc:if={ev.priceFree}><b>FREE</b></template>
+                                    <template lwc:if={ev.priceNotFree}><small>PER TICKET</small><b><i>&#8377;</i>{ev.priceNum}</b></template>
+                                </div>
+                            </template>
                             <div class="dblock"><small class="dw">{ev.weekday}</small><b>{ev.day}</b><i>{ev.mon}</i><em class="dt">{ev.timeText}</em></div>
                             <div class="bd">
                                 <div class="prow"><span class="pill">&#9719; {ev.pillText}</span></div>
@@ -168,7 +174,6 @@
                                                 <path d="M11 12h1v4h1"></path>
                                             </svg>
                                         </button>
-                                        <template lwc:if={ev.priceText}><span class="price">{ev.priceText}</span></template>
                                     </div>
                                     <span class="cta">{ev.ctaLabel}</span>
                                 </div>

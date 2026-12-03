@@ -3,6 +3,7 @@ import { refreshApex } from '@salesforce/apex';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getOpenEvents from '@salesforce/apex/EventController.getOpenEvents';
 import DM_SANS from '@salesforce/resourceUrl/DMSans';
+import SPACE_GROTESK from '@salesforce/resourceUrl/SpaceGrotesk';
 import registerCandidate from '@salesforce/apex/RegistrationHandler.registerCandidate';
 
 const EMPTY_FORM = {
@@ -18,12 +19,19 @@ const EMPTY_FORM = {
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const LOW_SEATS = 5;
-// The price of one ticket as text: "Free", "$49" or "$49.50". Empty when the event has no price, so nothing is shown.
+// The number part of a price for the dashed tag on an event card: 1999 -> "1,999" (Indian grouping), 0 -> free, no price -> nothing.
+function priceParts(price) {
+    if (price === null || price === undefined) return { has: false, free: false, num: '' };
+    const n = Number(price);
+    if (n === 0) return { has: true, free: true, num: 'FREE' };
+    return { has: true, free: false, num: n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) };
+}
+// The price of one ticket as text, in rupees: "Free", "₹499", "₹1,499" or "₹1,499.50". Empty when the event has no price, so nothing is shown.
 function formatPrice(price) {
     if (price === null || price === undefined) return '';
-    if (Number(price) === 0) return 'Free';
     const n = Number(price);
-    return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2));
+    if (n === 0) return 'Free';
+    return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 }
 const MAX_SEATS_PER_TICKET = 5;   // same limit as RegistrationHandler
 const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, kept between visits
@@ -140,6 +148,9 @@ export default class RegistrationWizard extends LightningElement {
             if (typeof FontFace === 'undefined' || !document.fonts) return;
             const face = new FontFace('DM Sans', 'url(' + DM_SANS + ') format("woff2")', { weight: '400 800', style: 'normal' });
             face.load().then((f) => document.fonts.add(f)).catch(() => {});
+            // Space Grotesk: only the numbers on the price tag; without it the tag falls back to DM Sans
+            const tagFace = new FontFace('Space Grotesk', 'url(' + SPACE_GROTESK + ') format("woff2")', { weight: '300 700', style: 'normal' });
+            tagFace.load().then((f) => document.fonts.add(f)).catch(() => {});
         } catch (e) {
             // keep the system font
         }
@@ -723,7 +734,12 @@ export default class RegistrationWizard extends LightningElement {
                     timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
                     stateLabel: { open: 'Open', almost: 'Almost full', approval: 'Needs approval', interest: 'Full' }[s],
                     seatText,
-                    priceText: formatPrice(e.ticketPrice),
+                    hasPrice: priceParts(e.ticketPrice).has,
+                    priceFree: priceParts(e.ticketPrice).free,
+                    priceNotFree: priceParts(e.ticketPrice).has && !priceParts(e.ticketPrice).free,
+                    priceNum: priceParts(e.ticketPrice).num,
+                    // the dashed price tag in the top right corner; dimmed on events that are full
+                    priceCls: 'ptag' + (priceParts(e.ticketPrice).free ? ' free' : '') + (s === 'approval' || s === 'interest' ? ' dim' : ''),
                     // the small chip on the card: seats left in green (amber when nearly full), or "Full" in red / blue
                     chipText: s === 'open' || s === 'almost' ? String(left) : 'Full',
                     chipClass: 'chip chip-' + s,
@@ -736,7 +752,7 @@ export default class RegistrationWizard extends LightningElement {
                     photoStyle,
                     hasPhoto: !!e.imageUrl,
                     initial: (e.name || '?').trim().charAt(0).toUpperCase(),
-                    cssClass: 'b2 ' + this.pastelOf(e.name) + (e.imageUrl ? ' hasimg' : '') + (e.id === this.selectedEventId ? ' sel' : '')
+                    cssClass: 'b2 ' + this.pastelOf(e.name) + (e.imageUrl ? ' hasimg' : '') + (priceParts(e.ticketPrice).has ? ' priced' : '') + (e.id === this.selectedEventId ? ' sel' : '')
                 };
             });
     }
@@ -773,7 +789,7 @@ export default class RegistrationWizard extends LightningElement {
                 : ''
         };
     }
-    // "$49 per ticket" (or "Free"); empty when the event has no price
+    // "₹499 per ticket" (or "Free"); empty when the event has no price
     priceLabel(e) {
         const p = formatPrice(e.ticketPrice);
         return p === '' || p === 'Free' ? p : p + ' per ticket';

@@ -193,7 +193,15 @@
 .mwhen { margin: 6px 0 0; font-weight: 800; font-size: 13px; }
 .mseats { margin: 0; font-size: 13px; color: var(--green); font-weight: 800; }
 .mprice { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
-.price { font-size: 13px; font-weight: 800; color: var(--ink); white-space: nowrap; }
+/* the dashed price tag in the top right corner of an event card (white with a black dashed outline) */
+.ptag { position: absolute; top: 12px; right: 16px; z-index: 1; background: #fff; color: #111; border: 1.5px dashed #111; border-radius: 12px; padding: 5px 11px; text-align: center; line-height: 1.05; font-family: "Space Grotesk", "DM Sans", "Segoe UI", Arial, sans-serif; }
+.ptag small { display: block; font-size: 9px; font-weight: 700; letter-spacing: .1em; margin-bottom: 2px; opacity: .8; }
+.ptag b { font-size: 18px; font-weight: 700; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+.ptag b i { font-style: normal; font-size: .65em; margin-right: 1px; }
+.ptag.dim { opacity: .55; }
+/* make room for the tag: the title may wrap to two lines, the tagline is shortened */
+.b2.priced h3 { margin-right: 92px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.b2.priced .bd > p { margin-right: 92px; }
 .mdesc { margin: 8px 0 14px; font-size: 14px; line-height: 1.55; white-space: pre-line; }
 
 /* ============ FORM STEPS ============ */

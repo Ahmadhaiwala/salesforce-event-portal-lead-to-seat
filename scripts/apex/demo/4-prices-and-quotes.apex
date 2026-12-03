@@ -4,19 +4,19 @@
 //
 //   1. the "Event Tickets" price book (a custom price book, separate from the sample "Standard" one)
 //   2. a Standard Price Book entry for every event (Salesforce needs one before any other price book can price a product)
-//   3. an Event Tickets entry for every event: the price of ONE ticket, in USD
+//   3. an Event Tickets entry for every event: the price of ONE ticket, in rupees (shown as ₹ on the site)
 //   4. every Confirmed, Approved and Pending Approval booking gets its ticket line (seats x price) and a Quote
 //      (Interest List and Rejected bookings are not priced). Free events (price 0) get no line and no quote.
 
 Map<String, Decimal> prices = new Map<String, Decimal>{
-    'AI Masterclass' => 149, 'Cloud Expo Bangalore' => 99, 'Robotics 101' => 59, 'Data Science Summit' => 199,
-    'Design Jam Live' => 79, 'Cloud Security Workshop' => 129, 'Salesforce Admin Day' => 89, 'Hackathon Night' => 25,
-    'Intro to Flows (online)' => 19, 'Apex Bootcamp' => 149, 'Experience Cloud Meetup' => 29, 'Data Cloud Deep Dive' => 119,
-    'Women in Tech Summit' => 69, 'Admin Appreciation Day' => 0, 'Spring Hackathon' => 35, 'Product Launch Night' => 49
+    'AI Masterclass' => 1499, 'Cloud Expo Bangalore' => 999, 'Robotics 101' => 599, 'Data Science Summit' => 1999,
+    'Design Jam Live' => 799, 'Cloud Security Workshop' => 1299, 'Salesforce Admin Day' => 899, 'Hackathon Night' => 249,
+    'Intro to Flows (online)' => 199, 'Apex Bootcamp' => 1499, 'Experience Cloud Meetup' => 299, 'Data Cloud Deep Dive' => 1199,
+    'Women in Tech Summit' => 699, 'Admin Appreciation Day' => 0, 'Spring Hackathon' => 349, 'Product Launch Night' => 499
 };
 
 // 1. the price book
-List<Pricebook2> books = [SELECT Id FROM Pricebook2 WHERE Name = :EventPricing.PRICEBOOK_NAME LIMIT 1];
+List<Pricebook2> books = [SELECT Id, IsActive FROM Pricebook2 WHERE Name = :EventPricing.PRICEBOOK_NAME LIMIT 1];
 Pricebook2 book;
 if (books.isEmpty()) {
     book = new Pricebook2(Name = EventPricing.PRICEBOOK_NAME, IsActive = true,
