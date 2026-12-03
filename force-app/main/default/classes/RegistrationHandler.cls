@@ -60,7 +60,18 @@ public without sharing class RegistrationHandler {
         }
     }
 
+    // A booking that has already been paid for (see PaymentService.markPaid). The payment is the proof, so it
+    // skips the security check, and it must still find its seats free: if they are gone the answer is SOLD_OUT
+    // and the payment is refunded.
+    public static RegistrationResult registerPaid(CandidateInput input, Payment__c payment) {
+        return process(input, payment);
+    }
+
     private static RegistrationResult process(CandidateInput input) {
+        return process(input, null);
+    }
+
+    private static RegistrationResult process(CandidateInput input, Payment__c paid) {
         // 1. validate
         if (input == null || String.isBlank(input.firstName) || String.isBlank(input.lastName)
             || String.isBlank(input.email) || input.eventId == null) {
@@ -87,6 +98,16 @@ public without sharing class RegistrationHandler {
         Boolean seatFree = ev.Remaining_Seats__c != null && ev.Remaining_Seats__c > 0;
         Boolean special = ev.Allow_Special_Requests__c == true;
 
+        // 5a. Payments. A paid booking must still find its seats free (they may have gone while the person was paying).
+        //     When payments are switched on, seats on an event with a ticket price cannot be booked without paying.
+        //     Special requests on a full event are not paid for here: they pay after approval.
+        if (paid != null && !seatFree) {
+            return soldOut();
+        }
+        if (paid == null && seatFree && PaymentService.paymentRequired(ev.Id)) {
+            throw fail('This event has a ticket price. Please pay to book your seats.');
+        }
+
         // 5b. Full and special requests are OFF: nothing to register. The person joins the interest
         //     list instead (Contact checked first; a Lead only if they are not already a Contact).
         if (!seatFree && !special) {
@@ -99,6 +120,9 @@ public without sharing class RegistrationHandler {
         Integer wanted = input.seatCount == null ? 1 : input.seatCount;
         if (wanted < 1 || wanted > MAX_SEATS_PER_TICKET) {
             throw fail('Choose between 1 and ' + MAX_SEATS_PER_TICKET + ' seats.');
+        }
+        if (paid != null && wanted > ev.Remaining_Seats__c) {
+            return soldOut();
         }
         if (seatFree && wanted > ev.Remaining_Seats__c) {
             throw fail('Only ' + Integer.valueOf(ev.Remaining_Seats__c) + ' seats are left. Please choose fewer seats.');
@@ -181,12 +205,23 @@ public without sharing class RegistrationHandler {
             Event__c = ev.Id,
             Attendee__c = contactId,
             Seat_Count__c = wanted,
-            Registration_Status__c = seatFree ? CONFIRMED : PENDING
+            Registration_Status__c = seatFree ? CONFIRMED : PENDING,
+            Payment_Status__c = paid != null ? 'Paid' : null
         );
         insert opp;
         // 8b. price it: the ticket (seats x event price from the Event Tickets price book) on the booking, plus a Quote.
         //     Free events and events without a price are left as they are. Never undoes the booking.
         EventPricing.priceBookings(new List<Opportunity>{ opp });
+        if (paid != null) {
+            // paid in full: the Quote for these seats is accepted
+            List<Quote> quotes = [SELECT Id FROM Quote WHERE OpportunityId = :opp.Id];
+            for (Quote q : quotes) {
+                q.Status = 'Accepted';
+            }
+            if (!quotes.isEmpty()) {
+                update quotes;
+            }
+        }
 
         RegistrationResult res = new RegistrationResult();
         res.contactId = contactId;
@@ -206,6 +241,14 @@ public without sharing class RegistrationHandler {
             ensureOpenLead(input, email, ev, 'Special request pending approval', res.registrationName);
         }
         return res;
+    }
+
+    // A paid booking whose seats are gone: nothing is booked and the payment is refunded (see PaymentService).
+    private static RegistrationResult soldOut() {
+        RegistrationResult r = new RegistrationResult();
+        r.outcome = 'SOLD_OUT';
+        r.message = 'The seats were taken before your payment arrived.';
+        return r;
     }
 
     // Already booked (or waiting for approval) for this event? Then return the "ALREADY" answer.

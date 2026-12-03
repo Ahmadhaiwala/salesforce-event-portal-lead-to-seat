@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Return_Url__c</fullName>
+    <label>Return URL</label>
+    <description>The page Razorpay sends the visitor back to after paying, normally the home page of the registration site.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

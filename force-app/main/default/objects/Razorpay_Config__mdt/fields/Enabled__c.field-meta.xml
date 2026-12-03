@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Enabled__c</fullName>
+    <label>Enabled</label>
+    <description>When ticked, seats on events with a ticket price can only be booked by paying first. When cleared, bookings work as before (no payment).</description>
+    <defaultValue>false</defaultValue>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <type>Checkbox</type>
+</CustomField>

@@ -1,0 +1,263 @@
+// Online payment for event seats (Razorpay): "pay first, then book".
+//
+//   createPayment  checks the seats and works out the price on the SERVER, asks Razorpay for a payment link,
+//                  and saves a Payment__c holding the visitor's details. No booking is made yet.
+//   complete       the visitor came back: ask Razorpay if the link is paid, then markPaid.
+//   markPaid       the one place a payment turns into a booking. Safe to call twice (the visitor's return
+//                  and the webhook can both arrive): the Payment__c row is locked, and a payment that is
+//                  already Booked just returns its booking. If the seats went before the payment arrived
+//                  (two people paying for the last seat), the payment is marked Needs Refund and refunded.
+//
+// Payments are off until the Razorpay_Config__mdt record named Default has Enabled ticked, so a fresh deploy
+// changes nothing for visitors. While off, bookings work exactly as before.
+// "without sharing" and API 62.0 for the same guest-user reasons as RegistrationHandler.
+public without sharing class PaymentService {
+
+    public class PaymentException extends Exception {}
+
+    public class Config {
+        public Boolean enabled = false;
+        public String webhookSecret;
+        public String returnUrl;
+    }
+
+    // What the page needs to send the visitor to Razorpay.
+    public class PaymentStart {
+        @AuraEnabled public Id paymentId;
+        @AuraEnabled public String payUrl;
+        @AuraEnabled public Decimal amount;
+    }
+
+    // Tests set this to switch payments on. Without it, tests run with payments off so they do not depend on
+    // whatever the org has configured.
+    @TestVisible private static Config testConfig;
+
+    @TestVisible private static final Integer LINK_MINUTES = 30;
+    private static final Set<String> LIVE_STATUSES = new Set<String>{ 'Confirmed', 'Pending Approval', 'Approved' };
+
+    public static Config config() {
+        if (testConfig != null) {
+            return testConfig;
+        }
+        Config c = new Config();
+        if (Test.isRunningTest()) {
+            return c;
+        }
+        Razorpay_Config__mdt rec = Razorpay_Config__mdt.getInstance('Default');
+        if (rec != null) {
+            c.enabled = rec.Enabled__c == true;
+            c.webhookSecret = rec.Webhook_Secret__c;
+            c.returnUrl = rec.Return_Url__c;
+        }
+        return c;
+    }
+
+    // True when payments are on AND this event has a ticket price above zero.
+    public static Boolean paymentRequired(Id eventId) {
+        if (!config().enabled || eventId == null) {
+            return false;
+        }
+        return EventPricing.isPriced(EventPricing.entriesFor(new Set<Id>{ eventId }).get(eventId));
+    }
+
+    // ---------- 1. start ----------
+    // Makes no booking and saves nothing until Razorpay has made the link (a callout cannot follow a save).
+    public static PaymentStart createPayment(RegistrationHandler.CandidateInput input) {
+        Config cfg = config();
+        if (!cfg.enabled) {
+            throw new PaymentException('Online payment is not switched on.');
+        }
+        if (input == null || String.isBlank(input.firstName) || String.isBlank(input.lastName)
+            || String.isBlank(input.email) || input.eventId == null) {
+            throw new PaymentException('First name, last name, email and event are required.');
+        }
+        Integer seats = input.seatCount == null ? 1 : input.seatCount;
+        if (seats < 1 || seats > RegistrationHandler.MAX_SEATS_PER_TICKET) {
+            throw new PaymentException('Choose between 1 and ' + RegistrationHandler.MAX_SEATS_PER_TICKET + ' seats.');
+        }
+        String email = input.email.trim().toLowerCase();
+
+        List<Product2> events = [
+            SELECT Id, Name, Status__c, IsActive, Remaining_Seats__c FROM Product2 WHERE Id = :input.eventId
+        ];
+        if (events.isEmpty()) {
+            throw new PaymentException('Event not found.');
+        }
+        Product2 ev = events[0];
+        if (ev.Status__c != 'Open' || ev.IsActive != true) {
+            throw new PaymentException('This event is no longer open.');
+        }
+        if (ev.Remaining_Seats__c == null || ev.Remaining_Seats__c < seats) {
+            throw new PaymentException(ev.Remaining_Seats__c != null && ev.Remaining_Seats__c > 0
+                ? 'Only ' + Integer.valueOf(ev.Remaining_Seats__c) + ' seats are left. Please choose fewer seats.'
+                : 'This event is full.');
+        }
+        PricebookEntry price = EventPricing.entriesFor(new Set<Id>{ ev.Id }).get(ev.Id);
+        if (!EventPricing.isPriced(price)) {
+            throw new PaymentException('This event is free, so no payment is needed.');
+        }
+        if ([SELECT COUNT() FROM Opportunity
+             WHERE Attendee__r.Email = :email AND Event__c = :ev.Id AND Registration_Status__c IN :LIVE_STATUSES] > 0) {
+            throw new PaymentException('You are already registered for ' + ev.Name + '.');
+        }
+
+        Decimal amount = price.UnitPrice * seats;
+        String reference = 'EVT' + EncodingUtil.convertToHex(Crypto.generateAesKey(128)).left(32);
+        RazorpayClient.PaymentLink link = RazorpayClient.createPaymentLink(
+            RazorpayClient.toPaise(amount), reference,
+            (seats + (seats == 1 ? ' seat' : ' seats') + ' - ' + ev.Name).left(250),
+            (input.firstName.trim() + ' ' + input.lastName.trim()).left(100), email,
+            cfg.returnUrl, LINK_MINUTES);
+
+        RegistrationHandler.CandidateInput saved = input;
+        Payment__c p = new Payment__c(
+            Status__c = 'Created',
+            Event__c = ev.Id,
+            Seat_Count__c = seats,
+            Email__c = email,
+            Amount__c = amount,
+            Reference__c = reference,
+            Razorpay_Link_Id__c = link.id,
+            Pay_Url__c = link.shortUrl,
+            Request_JSON__c = JSON.serialize(saved)
+        );
+        insert p;
+
+        PaymentStart start = new PaymentStart();
+        start.paymentId = p.Id;
+        start.payUrl = link.shortUrl;
+        start.amount = amount;
+        return start;
+    }
+
+    // ---------- 2. the visitor came back ----------
+    // Asks Razorpay (not the browser) whether the link was paid. The callout comes first, before any save.
+    public static RegistrationHandler.RegistrationResult complete(String linkId) {
+        RazorpayClient.PaymentLink info = RazorpayClient.getPaymentLink(linkId);
+        if (info.status == 'paid') {
+            return markPaid(linkId, info.paymentId);
+        }
+        RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
+        if (info.status == 'expired' || info.status == 'cancelled') {
+            List<Payment__c> rows = [SELECT Id, Status__c FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId AND Status__c = 'Created'];
+            for (Payment__c r : rows) {
+                r.Status__c = info.status == 'expired' ? 'Expired' : 'Cancelled';
+            }
+            update rows;
+            res.outcome = 'NOT_PAID';
+            res.message = 'The payment was not completed, so nothing was booked. You can try again.';
+        } else {
+            res.outcome = 'PENDING_PAYMENT';
+            res.message = 'We have not received your payment yet.';
+        }
+        return res;
+    }
+
+    // ---------- 3. money arrived: make the booking ----------
+    public static RegistrationHandler.RegistrationResult markPaid(String linkId, String razorpayPaymentId) {
+        List<Payment__c> rows = [
+            SELECT Id, Status__c, Amount__c, Seat_Count__c, Opportunity__c, Razorpay_Payment_Id__c, Request_JSON__c, Failure_Reason__c
+            FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId FOR UPDATE
+        ];
+        if (rows.isEmpty()) {
+            throw new PaymentException('We could not find that payment.');
+        }
+        Payment__c p = rows[0];
+        if (p.Status__c == 'Booked') {
+            return bookedResult(p);
+        }
+        if (p.Status__c == 'Needs Refund' || p.Status__c == 'Refunded') {
+            return refundResult(p.Failure_Reason__c);
+        }
+
+        p.Status__c = 'Paid';
+        p.Razorpay_Payment_Id__c = razorpayPaymentId;
+        p.Paid_On__c = Datetime.now();
+        update p;
+
+        // If the booking fails half way, undo it all: the money is kept and refunded below.
+        Savepoint sp = Database.setSavepoint();
+        RegistrationHandler.RegistrationResult res;
+        String problem;
+        try {
+            RegistrationHandler.CandidateInput input =
+                (RegistrationHandler.CandidateInput) JSON.deserialize(p.Request_JSON__c, RegistrationHandler.CandidateInput.class);
+            res = RegistrationHandler.registerPaid(input, p);
+            if (res.outcome == 'SOLD_OUT') {
+                problem = 'The seats were taken before the payment arrived.';
+            } else if (res.outcome != 'BOOKED') {
+                problem = 'You are already registered for this event.';
+            }
+        } catch (Exception e) {
+            problem = 'The booking could not be made: ' + e.getMessage();
+        }
+
+        if (problem == null) {
+            p.Status__c = 'Booked';
+            p.Opportunity__c = res.opportunityId;
+            update p;
+            return bookedResult(p, res);
+        }
+        Database.rollback(sp);
+        p.Status__c = 'Needs Refund';
+        p.Failure_Reason__c = problem.left(255);
+        update p;
+        System.enqueueJob(new RefundJob(p.Id));
+        return refundResult(problem);
+    }
+
+    // ---------- refund (the sold-out race) ----------
+    // A callout cannot follow a save, so the refund runs in its own transaction.
+    public class RefundJob implements Queueable, Database.AllowsCallouts {
+        private Id paymentId;
+        public RefundJob(Id paymentId) {
+            this.paymentId = paymentId;
+        }
+        public void execute(QueueableContext ctx) {
+            List<Payment__c> rows = [
+                SELECT Id, Status__c, Amount__c, Razorpay_Payment_Id__c, Failure_Reason__c FROM Payment__c WHERE Id = :paymentId
+            ];
+            if (rows.isEmpty() || rows[0].Status__c != 'Needs Refund' || String.isBlank(rows[0].Razorpay_Payment_Id__c)) {
+                return;
+            }
+            Payment__c p = rows[0];
+            try {
+                p.Refund_Id__c = RazorpayClient.refund(p.Razorpay_Payment_Id__c, RazorpayClient.toPaise(p.Amount__c));
+                p.Status__c = 'Refunded';
+            } catch (Exception e) {
+                // stays "Needs Refund" so someone can do it by hand in the Razorpay dashboard
+                p.Failure_Reason__c = (p.Failure_Reason__c + ' | Refund failed: ' + e.getMessage()).left(255);
+            }
+            update p;
+        }
+    }
+
+    private static RegistrationHandler.RegistrationResult bookedResult(Payment__c p) {
+        List<Opportunity> opps = [
+            SELECT Id, Registration_Ref__c, Seat_Count__c FROM Opportunity WHERE Id = :p.Opportunity__c
+        ];
+        RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
+        res.outcome = 'BOOKED';
+        if (!opps.isEmpty()) {
+            res.opportunityId = opps[0].Id;
+            res.registrationName = opps[0].Registration_Ref__c;
+            res.seatCount = opps[0].Seat_Count__c == null ? null : Integer.valueOf(opps[0].Seat_Count__c);
+        }
+        res.totalPrice = p.Amount__c;
+        res.message = 'You are booked! Registration ' + res.registrationName + ' | Seats: ' + res.seatCount;
+        return res;
+    }
+
+    private static RegistrationHandler.RegistrationResult bookedResult(Payment__c p, RegistrationHandler.RegistrationResult made) {
+        made.totalPrice = p.Amount__c;
+        return made;
+    }
+
+    private static RegistrationHandler.RegistrationResult refundResult(String reason) {
+        RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
+        res.outcome = 'REFUND';
+        res.message = 'Sorry, we could not book your seats' + (String.isBlank(reason) ? '.' : ': ' + reason)
+            + ' Your payment is being refunded.';
+        return res;
+    }
+}

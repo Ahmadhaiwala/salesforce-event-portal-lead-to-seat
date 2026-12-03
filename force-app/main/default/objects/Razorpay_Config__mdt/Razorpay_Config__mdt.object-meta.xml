@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>Razorpay Config</label>
+    <pluralLabel>Razorpay Configs</pluralLabel>
+    <description>Online payment (Razorpay) settings for the registration site. One record, named Default.</description>
+    <visibility>Public</visibility>
+</CustomObject>
