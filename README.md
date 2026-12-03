@@ -8,8 +8,6 @@ Version 2 moves the project onto **standard objects**: an event is a `Product2` 
 
 ![The same site on a phone: event list, seat picker, interest list sheet and ticket](docs/images/phones-showcase.png)
 
-> The screenshots show the first layout of the site. Version 2 has since added the calendar picker, the profile menu, ticket-stub cards and the chair-card seat step, so open the live site to see the current design.
-
 ## Try it live
 
 **Open the live site: https://orgfarm-c2b5685374-dev-ed.develop.my.site.com/**
@@ -56,17 +54,29 @@ Running an event with a fixed number of seats by hand causes the same problems e
 
 ## See it in action
 
-These are screenshots of the site, taken in a desktop browser and in a phone-sized window (first layout, see the note above).
+These are screenshots of the live site, taken in a desktop browser and in a phone-sized window. The ticket screen was captured with a stand-in booking reply, so the reference shown on it (`REG-0042`) is an example.
 
 ### Pick an event, filter by date and status
 
-The home page has a date strip (one circle per event date), status chips with live counts, search, and an event card for every event. A coloured dot and text on each card say whether it has seats, is almost full, needs approval, or is full.
+The home page opens with a "This week" timeline of the next events. Below it are a date strip (one circle per event date), status chips with live counts, search, and a ticket-stub card for every event. Each card has a date block, a status chip (seats left, full, or needs approval) and a button that says what happens next.
 
 ![Filtering the events](docs/images/desktop-filters.png)
 
+### Jump to an exact date
+
+The calendar button next to the dates opens a month view. Days with events are marked, and tapping one shows only that day.
+
+![Calendar picker](docs/images/desktop-calendar.png)
+
+### Your details
+
+The chosen event stays beside the form as a small ticket-stub card, with its time, seats left and a "Change event" link.
+
+![Your details step](docs/images/desktop-details.png)
+
 ### Choose how many seats
 
-An open event asks how many seats you want (up to 5). There is no seat map: the choice is only a number.
+An event banner sits on top, and below it are five chair cards. There is no seat map: the choice is only a number, and numbers above the seats left are disabled.
 
 ![Choosing seats](docs/images/desktop-seats.png)
 
@@ -84,7 +94,7 @@ After booking, the guest sees a ticket with the reference and the seats they hol
 
 ### On a phone
 
-The phone layout keeps search, dates and chips in swipeable rows, and turns each event into a tall tap target.
+The phone layout keeps search, dates and chips in swipeable rows, shows the form in one column, and fits the seat step on one screen without a scrollbar.
 
 ![Phone flow from event list to ticket](docs/images/phones-full-flow.png)
 
@@ -214,4 +224,4 @@ Replace placeholders before deploying: the org-wide sender address in the flows 
 
 ## Documentation
 
-The files in [`docs/`](docs) (project documentation, manual build guide, demo guide, speech and study guide) were written for **version 1** and still describe `Event__c`, `Registration__c` and the seat map. Use this README and `scripts/apex/demo/README.txt` for version 2. The screenshots in `docs/images` show the first layout of the site.
+The files in [`docs/`](docs) (project documentation, manual build guide, demo guide, speech and study guide) were written for **version 1** and still describe `Event__c`, `Registration__c` and the seat map. Use this README and `scripts/apex/demo/README.txt` for version 2.
