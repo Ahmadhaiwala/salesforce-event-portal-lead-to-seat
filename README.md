@@ -30,7 +30,7 @@ Running an event with a fixed number of seats by hand causes the same problems e
 
 | Problem | How this project handles it |
 |---|---|
-| Duplicate registrations | Apex checks for an existing booking by the same email on the same event |
+| Duplicate registrations | Apex checks for an existing booking by the same person for the same event |
 | Two people promised the last seats | A row lock on the event while a booking is checked, and a check that the seats asked for are still left |
 | Special requests after the event is full | Pending approval, routed to the event owner or an approver |
 | People who missed out are forgotten | They are kept as Leads (and an interest list), so they can be invited next time |
@@ -82,19 +82,9 @@ Validation rules: `Block_When_Full` and `Seat_Count_One_To_Five` (on Opportunity
 
 | Class | Role |
 |---|---|
-| `RegistrationHandler` | `registerCandidate()`: validates input, locks the event row (`FOR UPDATE`), decides the outcome, checks the seats, makes a new Contact for the event (through a Lead conversion), creates one Opportunity, and keeps or closes that event's Lead. The interest list creates a Lead and a Closed Lost Opportunity with status Interest List |
-| `CloseEventLeads` | Invocable Apex used by `Opportunity_VIP_Outcome`: closes the attendee's open Lead for the approved event only |
+| `RegistrationHandler` | `registerCandidate()`: validates input, locks the event row (`FOR UPDATE`), decides the outcome, finds or creates the Contact (through a Lead conversion, reusing an Account with the same company), checks the seats, creates one Opportunity, and keeps or closes Leads. The interest list creates a Closed Lost Opportunity with status Interest List |
 | `EventController` | `getOpenEvents()` (cacheable) feeds the event cards: active, open events in the next four months |
-| Tests | One test class per area (events, seats, interest list, leads, accounts, per-event matching), 85 tests in all |
-
-**Every event has its own people.** Nothing is matched across events. Booking a second event makes a new Lead, Contact and Account, even with the same email or company. Matching only happens inside one event:
-
-- The same email (case and spaces ignored) cannot hold two live bookings (Confirmed, Pending Approval or Approved) on the same event. The booking's Contact is how it is found.
-- An open Lead is reused only when its Description names the same event (`Interested in: <event>` or `Special request pending approval: <event> (REG-0001)`).
-- An Account is reused only when the same company name already has a booking on the same event. "Last name (Individual)" is never reused.
-- The standard Contact and Account duplicate rules are switched off (`force-app/main/default/duplicateRules`). The standard Lead rule is still on, but it only alerts and the Apex saves past it.
-
-Because the event name is the link, two events with exactly the same name would share a Lead.
+| Tests | One test class per area (events, seats, interest list, leads, accounts), 77 tests in all |
 
 The classes are `without sharing` and pinned to **API version 62**, because on newer versions Salesforce blocked guest users from reading records even from `without sharing` code.
 

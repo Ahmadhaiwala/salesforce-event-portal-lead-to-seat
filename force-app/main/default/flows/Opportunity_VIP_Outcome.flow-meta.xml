@@ -1,31 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
-        <description>Approved: close this person's open lead for THIS event only (other events' leads stay open). Apex, because a Lead's Description cannot be filtered in a flow.</description>
-        <name>Close_Event_Leads</name>
-        <label>Close Event Leads</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <actionName>CloseEventLeads</actionName>
-        <actionType>apex</actionType>
-        <connector>
-            <targetReference>Send_Email_C</targetReference>
-        </connector>
-        <faultConnector>
-            <targetReference>Send_Email_C</targetReference>
-        </faultConnector>
-        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
-        <inputParameters>
-            <name>opportunityId</name>
-            <value>
-                <elementReference>$Record.Id</elementReference>
-            </value>
-        </inputParameters>
-        <nameSegment>CloseEventLeads</nameSegment>
-        <offset>0</offset>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </actionCalls>
-    <actionCalls>
         <name>Send_Email_C</name>
         <label>Send Email C</label>
         <locationX>0</locationX>
@@ -168,7 +143,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Close_Event_Leads</targetReference>
+                <targetReference>Close_Open_Leads</targetReference>
             </connector>
             <label>Yes</label>
         </rules>
@@ -198,7 +173,7 @@
             <label>Approved</label>
         </rules>
     </decisions>
-    <description>After the Event Request Approval decides a booking. Approved: take the seats off the event (never below 0), close the attendee's open Lead for this event (other events' Leads stay open), send Email C. Rejected: send Email D. The approval process itself sets Registration Status and the Opportunity Stage.</description>
+    <description>After the Event Request Approval decides a booking. Approved: take the seats off the event (never below 0), close the attendee's open Leads, send Email C. Rejected: send Email D. The approval process itself sets Registration Status and the Opportunity Stage.</description>
     <environments>Default</environments>
     <formulas>
         <name>fxNewSeats</name>
@@ -221,6 +196,45 @@
         </value>
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
+    <recordUpdates>
+        <description>Approved: close any open lead for this person - they now have a seat.</description>
+        <name>Close_Open_Leads</name>
+        <label>Close Open Leads</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Send_Email_C</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Email</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.Attendee__r.Email</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>Status</field>
+            <operator>NotEqualTo</operator>
+            <value>
+                <stringValue>Closed - Not Converted</stringValue>
+            </value>
+        </filters>
+        <filters>
+            <field>Status</field>
+            <operator>NotEqualTo</operator>
+            <value>
+                <stringValue>Closed - Converted</stringValue>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>Status</field>
+            <value>
+                <stringValue>Closed - Not Converted</stringValue>
+            </value>
+        </inputAssignments>
+        <object>Lead</object>
+    </recordUpdates>
     <recordUpdates>
         <name>Take_Seat</name>
         <label>Take Seat</label>
