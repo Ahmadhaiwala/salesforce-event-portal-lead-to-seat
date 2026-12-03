@@ -4,6 +4,12 @@
 
 Version 2 moves the project onto **standard objects**: an event is a `Product2` and a booking is an `Opportunity`. The old custom objects (`Event__c`, `Registration__c`) and the seat map are gone. Version 1 (custom objects) is still in the git history at commit `40ed2ce`.
 
+![The event page, shown in a browser window](docs/images/desktop-home.png)
+
+![The same site on a phone: event list, seat picker, interest list sheet and ticket](docs/images/phones-showcase.png)
+
+> The screenshots show the first layout of the site. Version 2 has since added the calendar picker, the profile menu, ticket-stub cards and the chair-card seat step, so open the live site to see the current design.
+
 ## Try it live
 
 **Open the live site: https://orgfarm-c2b5685374-dev-ed.develop.my.site.com/**
@@ -47,6 +53,40 @@ Running an event with a fixed number of seats by hand causes the same problems e
    - Full, no special requests: the visitor joins an **interest list** in a popup. They are kept as a Lead.
 4. **Venues.** A venue has seats (the `Total_Seats__c` roll-up of its sections). An event at a venue starts with that many seats; an event with no venue gets a typed Max Seats.
 5. **Back office.** Three profiles (attendee, approver, organizer), four reports and a dashboard.
+
+## See it in action
+
+These are screenshots of the site, taken in a desktop browser and in a phone-sized window (first layout, see the note above).
+
+### Pick an event, filter by date and status
+
+The home page has a date strip (one circle per event date), status chips with live counts, search, and an event card for every event. A coloured dot and text on each card say whether it has seats, is almost full, needs approval, or is full.
+
+![Filtering the events](docs/images/desktop-filters.png)
+
+### Choose how many seats
+
+An open event asks how many seats you want (up to 5). There is no seat map: the choice is only a number.
+
+![Choosing seats](docs/images/desktop-seats.png)
+
+### A full event with no special requests: join the interest list
+
+A popup (a bottom sheet on a phone) takes the person's details. They are saved as a Lead so the organizer can reach out if a seat opens up.
+
+![Interest list popup](docs/images/desktop-interest-popup.png)
+
+### The ticket
+
+After booking, the guest sees a ticket with the reference and the seats they hold.
+
+![Ticket](docs/images/desktop-ticket.png)
+
+### On a phone
+
+The phone layout keeps search, dates and chips in swipeable rows, and turns each event into a tall tap target.
+
+![Phone flow from event list to ticket](docs/images/phones-full-flow.png)
 
 ## How it is built
 
@@ -174,4 +214,4 @@ Replace placeholders before deploying: the org-wide sender address in the flows 
 
 ## Documentation
 
-The files in [`docs/`](docs) (project documentation, manual build guide, demo guide, speech and study guide) were written for **version 1** and still describe `Event__c`, `Registration__c` and the seat map. Use this README and `scripts/apex/demo/README.txt` for version 2. The screenshots from version 1 were removed from this page because the site has since been redesigned.
+The files in [`docs/`](docs) (project documentation, manual build guide, demo guide, speech and study guide) were written for **version 1** and still describe `Event__c`, `Registration__c` and the seat map. Use this README and `scripts/apex/demo/README.txt` for version 2. The screenshots in `docs/images` show the first layout of the site.
