@@ -14,7 +14,7 @@ private class EventControllerTest {
 
     @IsTest
     static void returnsOnlyActiveOpenUpcomingWithinFourMonths() {
-        List<EventController.EventOption> opts = EventController.getOpenEvents();
+        List<EventController.EventOption> opts = EventController.getOpenEvents(null);
         Set<String> names = new Set<String>();
         for (EventController.EventOption o : opts) {
             names.add(o.name);
@@ -30,7 +30,7 @@ private class EventControllerTest {
     @IsTest
     static void newEventsStartWithAllSeatsFree() {
         Boolean found = false;
-        for (EventController.EventOption o : EventController.getOpenEvents()) {
+        for (EventController.EventOption o : EventController.getOpenEvents(null)) {
             if (o.name == 'Soon Open') {
                 found = true;
                 Assert.areEqual(5, o.seatsLeft);

@@ -19,6 +19,12 @@ public without sharing class PaymentController {
     @AuraEnabled
     public static PaymentService.PaymentStart startPayment(RegistrationHandler.CandidateInput input) {
         try {
+            // Every payment link costs a call to Razorpay and a saved row, so it needs the same one-time
+            // human check as a booking. The check is a callout, so it comes first.
+            String problem = TurnstileVerifier.check(input == null ? null : input.turnstileToken);
+            if (problem != null) {
+                throw fail(problem);
+            }
             return PaymentService.createPayment(input);
         } catch (AuraHandledException e) {
             throw e;

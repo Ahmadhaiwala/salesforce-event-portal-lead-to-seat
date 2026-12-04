@@ -65,11 +65,27 @@
         <template lwc:if={isSubmitting}><div class="busy">Submitting...</div></template>
         <template lwc:if={errorText}><div class="alert alert-error" role="alert">{errorText}</div></template>
 
+        <!-- ================= FIRST VISIT: security check ================= -->
+        <template lwc:if={showGate}>
+            <section class="gate">
+                <div class="gatebox">
+                    <h1>One quick check</h1>
+                    <p class="sub">Please confirm you are human to see the events.</p>
+                    <template lwc:if={gateError}><div class="alert alert-error" role="alert">{gateError}</div></template>
+                    <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleGateToken}></c-turnstile-check></div>
+                    <template lwc:if={gateBusy}><p class="sub center">One moment...</p></template>
+                </div>
+            </section>
+        </template>
+
         <!-- ================= HOME: events ================= -->
-        <template lwc:if={isStep3}>
+        <template lwc:if={showHome}>
             <section class="home">
                 <template lwc:if={showAgenda}>
-                    <p class="msub">{agendaSub}</p>
+                    <div class="msub">
+                        <template lwc:if={agendaName}><b class="mhi">Hi <span class="hiname">{agendaName}</span></b></template>
+                        <span>{agendaSub}</span>
+                    </div>
                     <div class="intro">
                         <div class="intro-text">
                             <span class="tagp">&#9679; {agendaTag}</span>
@@ -116,7 +132,16 @@
                         <button key={c.key} type="button" class={c.cls} data-key={c.key} onclick={handleStatus}>{c.label} <em>{c.count}</em></button>
                     </template>
                     </div>
-                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/></div>
+                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/>
+                        <button type="button" class="srchcal" onclick={openCalendar} disabled={noCalendar} aria-label="Open the calendar to pick a date" title="Pick a date from the calendar">
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect>
+                                <path d="M3.5 10h17"></path>
+                                <path d="M8 3v4"></path>
+                                <path d="M16 3v4"></path>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <template lwc:if={warning}><div class="alert alert-warn" role="alert">{warning}</div></template>
@@ -184,7 +209,7 @@
 
                 <template lwc:if={hasDetails}>
                     <div class="overlay" onclick={closeDetails}>
-                        <div class="modal" onclick={stopClick}>
+                        <div class="modal dmodal" onclick={stopClick}>
                             <template lwc:if={detailsEvent.hasPhoto}><div class="mphoto" style={detailsEvent.photoStyle}></div></template>
                             <div class="mbody">
                                 <h2>{detailsEvent.name}</h2>
@@ -193,7 +218,11 @@
                                 <p class="mseats">{detailsEvent.seats}</p>
                                 <template lwc:if={detailsEvent.priceText}><p class="mprice">{detailsEvent.priceText}</p></template>
                                 <p class="mdesc">{detailsEvent.description}</p>
-                                <button type="button" class="btn blk" onclick={closeDetails}>Close</button>
+                                <button type="button" class="btn blk dclose" onclick={closeDetails}>Close</button>
+                                <div class="dact">
+                                    <button type="button" class="btn ghost" onclick={closeDetails}>Close</button>
+                                    <button type="button" class="btn blk" data-id={detailsEvent.id} onclick={handleDetailsAction}>{detailsEvent.ctaLabel}</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -245,16 +274,36 @@
                                                 </template>
                                             </select>
                                             <span class="err">{errors.qualification}</span></label>
-                                        <label class="field"><span class="lbl">Company <i>*</i></span>
-                                            <input class={cls.company} type="text" name="company" value={form.company} onchange={handleChange}/>
-                                            <span class="err">{errors.company}</span></label>
+                                        <div class="field span2"><span class="lbl">Registering as <i>*</i></span>
+                                            <div class="seg" role="group" aria-label="Registering as">
+                                                <button type="button" class={segIndividualClass} data-value="Individual" aria-pressed={isIndividual} onclick={handleAccountType}>Individual</button>
+                                                <button type="button" class={segCompanyClass} data-value="Company" aria-pressed={isCompany} onclick={handleAccountType}>Company</button>
+                                            </div>
+                                            <span class="err">{errors.accountType}</span></div>
+                                        <template lwc:if={isCompany}>
+                                            <label class="field"><span class="lbl">Company <i>*</i></span>
+                                                <input class={cls.company} type="text" name="company" value={form.company} onchange={handleChange}/>
+                                                <span class="err">{errors.company}</span></label>
+                                        </template>
                                         <label class="field"><span class="lbl">Years of experience <i>*</i></span>
                                             <input class={cls.yearsOfExperience} type="number" name="yearsOfExperience" min="0" max="60" step="1" value={form.yearsOfExperience} onchange={handleChange}/>
                                             <span class="err">{errors.yearsOfExperience}</span></label>
                                     </div>
+                                    <template lwc:if={showTurnstile}>
+                                        <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleTurnstile}></c-turnstile-check></div>
+                                    </template>
                                     <div class="mbtns">
                                         <button type="button" class="btn ghost" onclick={closeInterest}>Cancel</button>
-                                        <button type="button" class="btn blk" onclick={handleInterestSubmit}>Join the list</button>
+                                        <button type="button" class="btn blk" onclick={handleInterestSubmit} disabled={checkPending}>Join the list</button>
+                                    </div>
+                                </template>
+
+                                <template lwc:if={modalIsVerify}>
+                                    <p class="sub">This event is full and takes no special requests. Confirm below and we will add {form.firstName} to the interest list and let you know if a seat opens up.</p>
+                                    <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleTurnstile}></c-turnstile-check></div>
+                                    <div class="mbtns">
+                                        <button type="button" class="btn ghost" onclick={closeInterest}>Cancel</button>
+                                        <button type="button" class="btn blk" onclick={handleVerifiedJoin} disabled={checkPending}>Join the list</button>
                                     </div>
                                 </template>
                             </div>
@@ -347,9 +396,17 @@
                                     </template>
                                 </select>
                                 <span class="err">{errors.qualification}</span></label>
-                            <label class="field"><span class="lbl">Company <i>*</i></span>
-                                <input class={cls.company} type="text" name="company" value={form.company} onchange={handleChange}/>
-                                <span class="err">{errors.company}</span></label>
+                            <div class="field span2"><span class="lbl">Registering as <i>*</i></span>
+                                <div class="seg" role="group" aria-label="Registering as">
+                                    <button type="button" class={segIndividualClass} data-value="Individual" aria-pressed={isIndividual} onclick={handleAccountType}>Individual</button>
+                                    <button type="button" class={segCompanyClass} data-value="Company" aria-pressed={isCompany} onclick={handleAccountType}>Company</button>
+                                </div>
+                                <span class="err">{errors.accountType}</span></div>
+                            <template lwc:if={isCompany}>
+                                <label class="field"><span class="lbl">Company <i>*</i></span>
+                                    <input class={cls.company} type="text" name="company" value={form.company} onchange={handleChange}/>
+                                    <span class="err">{errors.company}</span></label>
+                            </template>
                             <label class="field"><span class="lbl">Years of experience <i>*</i></span>
                                 <input class={cls.yearsOfExperience} type="number" name="yearsOfExperience" min="0" max="60" step="1" value={form.yearsOfExperience} onchange={handleChange}/>
                                 <span class="err">{errors.yearsOfExperience}</span></label>
@@ -403,11 +460,17 @@
                                 <h2>{eventBar.name}</h2>
                                 <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
                             </div>
+                            <template lwc:if={eventBar.hasPrice}>
+                                <div class="ptag sbtag" title="Price of one ticket">
+                                    <template lwc:if={eventBar.priceFree}><b>FREE</b></template>
+                                    <template lwc:if={eventBar.priceNotFree}><small>PER TICKET</small><b><i>&#8377;</i>{eventBar.priceNum}</b></template>
+                                </div>
+                            </template>
                             <template lwc:if={eventBar.description}><p class="sbdesc">{eventBar.description}</p></template>
                             <div class="sbfacts">
                                 <span>{eventBar.timeText}</span>
                                 <template lwc:if={eventBar.totalText}><span>{eventBar.totalText}</span></template>
-                                <template lwc:if={eventBar.priceText}><span>{eventBar.priceText}</span></template>
+                                <template lwc:if={eventBar.priceText}><span class="sbfp">{eventBar.priceText}</span></template>
                                 <span class={eventBar.statusChipClass}>{eventBar.seats}</span>
                             </div>
                         </div>
@@ -417,6 +480,9 @@
                     <div class="sbcard">
                         <h1>{seatStepTitle}</h1>
                         <p class="sub">{seatStepSub}</p>
+                        <template lwc:if={addSeatsInfo}>
+                            <div class="addnote"><b>{addNoteTitle}</b><span>{addNoteSub}</span></div>
+                        </template>
                         <div class="chairs">
                             <template for:each={qtyOptions} for:item="q">
                                 <button key={q.n} type="button" class={q.cls} data-n={q.n} disabled={q.disabled} title={q.title} onclick={handleQty}>
@@ -432,6 +498,9 @@
                             </template>
                         </div>
                         <p class="sub">{qtyHint}</p>
+                        <template lwc:if={showTurnstile}>
+                            <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleTurnstile}></c-turnstile-check></div>
+                        </template>
                     </div>
                     <div class="sbcard sbact">
                         <div class="sbsum"><b>{summaryTitle}</b><span>{summarySub}</span></div>

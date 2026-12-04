@@ -28,6 +28,11 @@ public without sharing class PaymentService {
         @AuraEnabled public Id paymentId;
         @AuraEnabled public String payUrl;
         @AuraEnabled public Decimal amount;
+        // True when the visitor already holds seats for this event: nothing was started, and the page offers to add
+        // seats instead (then asks again with addSeats on). existingSeats and registrationRef describe what they hold.
+        @AuraEnabled public Boolean alreadyRegistered;
+        @AuraEnabled public Integer existingSeats;
+        @AuraEnabled public String registrationRef;
     }
 
     // Tests set this to switch payments on. Without it, tests run with payments off so they do not depend on
@@ -112,9 +117,14 @@ public without sharing class PaymentService {
         if (!EventPricing.isPriced(price)) {
             throw new PaymentException('This event is free, so no payment is needed.');
         }
-        if ([SELECT COUNT() FROM Opportunity
-             WHERE Attendee__r.Email = :email AND Event__c = :ev.Id AND Registration_Status__c IN :LIVE_STATUSES] > 0) {
-            throw new PaymentException('You are already registered for ' + ev.Name + '.');
+        // Already holds seats for this event? Unless they chose to add more, start nothing and say what they hold.
+        List<Opportunity> mine = liveBookings(email, ev.Id);
+        if (!mine.isEmpty() && input.addSeats != true) {
+            PaymentStart already = new PaymentStart();
+            already.alreadyRegistered = true;
+            already.existingSeats = seatsIn(mine);
+            already.registrationRef = mine[0].Registration_Ref__c;
+            return already;
         }
 
         Decimal amount = price.UnitPrice * seats;
@@ -125,7 +135,9 @@ public without sharing class PaymentService {
             (input.firstName.trim() + ' ' + input.lastName.trim()).left(100), email,
             cfg.returnUrl, LINK_MINUTES);
 
+        // keep the form, but never the one-time security token
         RegistrationHandler.CandidateInput saved = input;
+        saved.turnstileToken = null;
         Payment__c p = new Payment__c(
             Status__c = 'Created',
             Event__c = ev.Id,
@@ -144,6 +156,23 @@ public without sharing class PaymentService {
         start.payUrl = link.shortUrl;
         start.amount = amount;
         return start;
+    }
+
+    // The visitor's live bookings for an event (oldest first), and the seats in them.
+    private static List<Opportunity> liveBookings(String email, Id eventId) {
+        return [
+            SELECT Registration_Ref__c, Seat_Count__c FROM Opportunity
+            WHERE Attendee__r.Email = :email AND Event__c = :eventId AND Registration_Status__c IN :LIVE_STATUSES
+            ORDER BY CreatedDate
+        ];
+    }
+
+    private static Integer seatsIn(List<Opportunity> bookings) {
+        Integer seats = 0;
+        for (Opportunity o : bookings) {
+            seats += o.Seat_Count__c == null ? 1 : Integer.valueOf(o.Seat_Count__c);
+        }
+        return seats;
     }
 
     // Seats held for payments that are still open: started within the link's lifetime and not finished yet.
@@ -266,7 +295,7 @@ public without sharing class PaymentService {
 
     private static RegistrationHandler.RegistrationResult bookedResult(Payment__c p) {
         List<Opportunity> opps = [
-            SELECT Id, Registration_Ref__c, Seat_Count__c FROM Opportunity WHERE Id = :p.Opportunity__c
+            SELECT Id, Registration_Ref__c, Seat_Count__c, Attendee__r.Email, Event__c FROM Opportunity WHERE Id = :p.Opportunity__c
         ];
         RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
         res.outcome = 'BOOKED';
@@ -274,6 +303,11 @@ public without sharing class PaymentService {
             res.opportunityId = opps[0].Id;
             res.registrationName = opps[0].Registration_Ref__c;
             res.seatCount = opps[0].Seat_Count__c == null ? null : Integer.valueOf(opps[0].Seat_Count__c);
+            // seats added to an earlier booking: say how many they hold in all
+            Integer all = seatsIn(liveBookings(opps[0].Attendee__r.Email, opps[0].Event__c));
+            if (res.seatCount != null && all > res.seatCount) {
+                res.totalSeats = all;
+            }
         }
         res.totalPrice = p.Amount__c;
         res.message = 'You are booked! Registration ' + res.registrationName + ' | Seats: ' + res.seatCount;

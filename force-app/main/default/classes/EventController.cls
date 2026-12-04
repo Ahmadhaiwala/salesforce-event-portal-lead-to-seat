@@ -24,7 +24,13 @@ public without sharing class EventController {
     }
 
     @AuraEnabled(cacheable=true)
-    public static List<EventOption> getOpenEvents() {
+    public static List<EventOption> getOpenEvents(String visitPass) {
+        // When the security check is on, only visitors who passed it (and hold a valid pass) get the list.
+        if (!TurnstileVerifier.isVisitPassValid(visitPass)) {
+            AuraHandledException denied = new AuraHandledException('Please complete the security check to see the events.');
+            denied.setMessage('Please complete the security check to see the events.');
+            throw denied;
+        }
         Datetime nowTs = Datetime.now();
         Datetime limitTs = nowTs.addMonths(4);
         List<Product2> events = [

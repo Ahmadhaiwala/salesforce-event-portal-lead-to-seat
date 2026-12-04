@@ -133,7 +133,7 @@ Validation rules: `Block_When_Full` and `Seat_Count_One_To_Five` (on Opportunity
 | Class | Role |
 |---|---|
 | `RegistrationHandler` | `registerCandidate()`: validates input, locks the event row (`FOR UPDATE`), decides the outcome, finds or creates the Contact (through a Lead conversion, reusing an Account with the same company), checks the seats, creates one Opportunity, and keeps or closes Leads. The interest list creates a Closed Lost Opportunity with status Interest List |
-| `EventController` | `getOpenEvents()` (cacheable) feeds the event cards: active, open events in the next four months |
+| `EventController` | `getOpenEvents(visitPass)` (cacheable; needs the first-visit security check when Turnstile is on) feeds the event cards: active, open events in the next four months |
 | Tests | One test class per area (events, seats, interest list, leads, accounts), 77 tests in all |
 
 The classes are `without sharing` and pinned to **API version 62**, because on newer versions Salesforce blocked guest users from reading records even from `without sharing` code.

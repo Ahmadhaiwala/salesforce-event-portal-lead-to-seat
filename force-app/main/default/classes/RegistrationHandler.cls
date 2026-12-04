@@ -21,12 +21,28 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public String phone { get; set; }
         @AuraEnabled public String jobTitle { get; set; }
         @AuraEnabled public String qualification { get; set; }
+        // 'Individual' or 'Company'. Individual: a personal Account of their own, any company text is ignored.
+        // Company: the Account named in "company" (reused if it already exists). Blank (older callers):
+        // treated as Company when a company was typed, otherwise Individual.
+        @AuraEnabled public String accountType { get; set; }
         @AuraEnabled public String company { get; set; }
         @AuraEnabled public Integer yearsOfExperience { get; set; }
         // The event's Product2 Id.
         @AuraEnabled public Id eventId { get; set; }
         // How many seats the visitor wants (1 to 5). Blank means 1.
         @AuraEnabled public Integer seatCount { get; set; }
+        // True when the visitor already has seats for this event and chose to add more. The extra seats are booked
+        // as one more booking under their name (with its own reference, price and payment); without this flag a
+        // second booking for the same event is refused with the ALREADY answer.
+        @AuraEnabled public Boolean addSeats { get; set; }
+        // One-time token from the Turnstile security check on the page (see TurnstileVerifier).
+        @AuraEnabled public String turnstileToken { get; set; }
+    }
+
+    // What the page needs to draw the security check. The site key is public; the secret never leaves Apex.
+    public class TurnstileSettings {
+        @AuraEnabled public Boolean enabled;
+        @AuraEnabled public String siteKey;
     }
 
     public class RegistrationResult {
@@ -39,6 +55,10 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public Integer seatCount;
         // What the seats cost in total (seats x ticket price). Null when the event is free or has no price.
         @AuraEnabled public Decimal totalPrice;
+        // ALREADY answer: the seats the visitor already holds for this event (all their live bookings together).
+        @AuraEnabled public Integer existingSeats;
+        // After seats were added to an earlier booking: all the seats they now hold for this event.
+        @AuraEnabled public Integer totalSeats;
     }
 
     public static final Integer MAX_SEATS_PER_TICKET = 5;
@@ -49,9 +69,40 @@ public without sharing class RegistrationHandler {
     private static final String APPROVED = 'Approved';
     private static final String INTEREST = 'Interest List';
 
+    @AuraEnabled(cacheable=true)
+    public static TurnstileSettings getTurnstileSettings() {
+        TurnstileVerifier.Config c = TurnstileVerifier.config();
+        TurnstileSettings s = new TurnstileSettings();
+        s.enabled = c.enabled && String.isNotBlank(c.siteKey);
+        s.siteKey = s.enabled ? c.siteKey : null;
+        return s;
+    }
+
+    // The check shown when someone first opens the site. Passing it earns a "visit pass" that the
+    // event list asks for (see EventController.getOpenEvents).
+    @AuraEnabled
+    public static String startVisit(String turnstileToken) {
+        try {
+            String problem = TurnstileVerifier.check(turnstileToken);
+            if (problem != null) {
+                throw fail(problem);
+            }
+            return TurnstileVerifier.makeVisitPass();
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw fail(e.getMessage());
+        }
+    }
+
     @AuraEnabled
     public static RegistrationResult registerCandidate(CandidateInput input) {
         try {
+            // First, before anything is saved: the security check (a callout cannot follow a save).
+            String problem = TurnstileVerifier.check(input == null ? null : input.turnstileToken);
+            if (problem != null) {
+                throw fail(problem);
+            }
             return process(input);
         } catch (AuraHandledException e) {
             throw e;
@@ -111,6 +162,9 @@ public without sharing class RegistrationHandler {
         // 5b. Full and special requests are OFF: nothing to register. The person joins the interest
         //     list instead (Contact checked first; a Lead only if they are not already a Contact).
         if (!seatFree && !special) {
+            if (input.addSeats == true) {
+                throw fail('There are no more seats left for ' + ev.Name + '.');
+            }
             return recordInterest(input, email, ev);
         }
 
@@ -149,9 +203,7 @@ public without sharing class RegistrationHandler {
                     Email = email,
                     Phone = input.phone,
                     Title = input.jobTitle,
-                    Company = String.isBlank(input.company)
-                        ? input.lastName.trim() + ' (Individual)'
-                        : input.company.trim(),
+                    Company = companyFor(input),
                     Qualification__c = input.qualification,
                     Years_of_Experience__c = input.yearsOfExperience
                 );
@@ -161,9 +213,9 @@ public without sharing class RegistrationHandler {
             lc.setLeadId(lead.Id);
             lc.setDoNotCreateOpportunity(true);
             // Same company typed again: reuse that Account instead of creating a duplicate.
-            // "<Last name> (Individual)" is a placeholder for people with no company, so it is never reused.
+            // An individual's personal Account ("<First> <Last> (Individual)") belongs to that one person, so it is never reused.
             String companyName = lead.Company;
-            if (String.isNotBlank(companyName) && !companyName.endsWith('(Individual)')) {
+            if (!isIndividual(input) && String.isNotBlank(companyName) && !companyName.endsWith('(Individual)')) {
                 List<Account> sameCompany = [
                     SELECT Id FROM Account WHERE Name = :companyName ORDER BY CreatedDate ASC LIMIT 1
                 ];
@@ -182,10 +234,15 @@ public without sharing class RegistrationHandler {
             accountId = lcr.getAccountId();
         }
 
-        // 6b. already registered for this event? Don't book twice.
+        // 6b. already registered for this event? Don't book twice, unless the visitor chose to add seats:
+        //     then the extra seats are one more booking and the answer says how many they hold in all.
         RegistrationResult dup = alreadyRegistered(contactId, ev);
+        Integer seatsBefore = 0;
         if (dup != null) {
-            return dup;
+            if (input.addSeats != true) {
+                return dup;
+            }
+            seatsBefore = dup.existingSeats == null ? 0 : dup.existingSeats;
         }
 
         // 7. update contact with latest details
@@ -198,7 +255,7 @@ public without sharing class RegistrationHandler {
 
         // 8. the booking: one Opportunity. Inserting it starts the flows (see the note at the top).
         Opportunity opp = new Opportunity(
-            Name = (input.firstName.trim() + ' ' + input.lastName.trim() + ' - ' + ev.Name).left(120),
+            Name = (input.firstName.trim() + ' ' + input.lastName.trim() + ' - ' + ev.Name + (dup != null ? ' (more seats)' : '')).left(120),
             AccountId = accountId,
             CloseDate = ev.Start_Date__c == null ? Date.today() : ev.Start_Date__c.date(),
             StageName = seatFree ? 'Closed Won' : 'Prospecting',
@@ -227,7 +284,10 @@ public without sharing class RegistrationHandler {
         res.contactId = contactId;
         res.opportunityId = opp.Id;
         res.seatCount = wanted;
-        Opportunity saved = [SELECT Registration_Ref__c, Amount FROM Opportunity WHERE Id = :opp.Id];
+        if (dup != null) {
+            res.totalSeats = seatsBefore + wanted;
+        }
+        Opportunity saved =[SELECT Registration_Ref__c, Amount FROM Opportunity WHERE Id = :opp.Id];
         res.registrationName = saved.Registration_Ref__c;
         res.totalPrice = saved.Amount != null && saved.Amount > 0 ? saved.Amount : null;
         if (seatFree) {
@@ -257,17 +317,22 @@ public without sharing class RegistrationHandler {
             return null;
         }
         List<Opportunity> existing = [
-            SELECT Registration_Ref__c, Registration_Status__c FROM Opportunity
+            SELECT Registration_Ref__c, Registration_Status__c, Seat_Count__c FROM Opportunity
             WHERE Attendee__c = :contactId AND Event__c = :ev.Id
               AND Registration_Status__c IN (:CONFIRMED, :PENDING, :APPROVED)
-            LIMIT 1
+            ORDER BY CreatedDate
         ];
         if (existing.isEmpty()) {
             return null;
         }
+        Integer seats = 0;
+        for (Opportunity o : existing) {
+            seats += o.Seat_Count__c == null ? 1 : Integer.valueOf(o.Seat_Count__c);
+        }
         RegistrationResult dup = new RegistrationResult();
         dup.outcome = 'ALREADY';
         dup.contactId = contactId;
+        dup.existingSeats = seats;
         dup.registrationName = existing[0].Registration_Ref__c;
         dup.message = 'You are already registered for ' + ev.Name
             + ' (' + existing[0].Registration_Ref__c + ', ' + existing[0].Registration_Status__c + ').';
@@ -346,7 +411,27 @@ public without sharing class RegistrationHandler {
         return res;
     }
 
-    // A Lead with every detail the person gave us filled in. Company falls back to "<Last name> (Individual)".
+    // Individual, unless they said Company (or an older caller sent a company without saying which).
+    private static Boolean isIndividual(CandidateInput input) {
+        if (input.accountType == 'Individual') {
+            return true;
+        }
+        if (input.accountType == 'Company') {
+            return false;
+        }
+        return String.isBlank(input.company);
+    }
+
+    // The Lead's Company, which becomes the Account's name when the Lead is converted.
+    // Individual: "<First> <Last> (Individual)", a personal Account for that one person.
+    private static String companyFor(CandidateInput input) {
+        if (isIndividual(input) || String.isBlank(input.company)) {
+            return (input.firstName.trim() + ' ' + input.lastName.trim() + ' (Individual)').left(255);
+        }
+        return input.company.trim();
+    }
+
+    // A Lead with every detail the person gave us filled in. Company: see companyFor.
     private static Lead newLead(CandidateInput input, String email, String note) {
         return new Lead(
             FirstName = input.firstName.trim(),
@@ -354,7 +439,7 @@ public without sharing class RegistrationHandler {
             Email = email,
             Phone = input.phone,
             Title = input.jobTitle,
-            Company = String.isBlank(input.company) ? input.lastName.trim() + ' (Individual)' : input.company.trim(),
+            Company = companyFor(input),
             Qualification__c = input.qualification,
             Years_of_Experience__c = input.yearsOfExperience,
             Status = 'Open - Not Contacted',

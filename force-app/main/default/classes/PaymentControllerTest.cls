@@ -70,6 +70,26 @@ private class PaymentControllerTest {
     }
 
     @IsTest
+    static void startPaymentNeedsTheSecurityCheckWhenItIsOn() {
+        PaymentService.testConfig = paymentsOn();
+        TurnstileVerifier.Config t = new TurnstileVerifier.Config();
+        t.enabled = true;
+        t.siteKey = 'site';
+        t.secret = 'secret';
+        TurnstileVerifier.testConfig = t;
+        RzpMock mock = new RzpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        try {
+            PaymentController.startPayment(form());   // no token
+            Assert.fail('a visitor who skipped the check must not get a payment link');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(e.getMessage().contains('security check'), e.getMessage());
+        }
+        Assert.areEqual(0, mock.calls, 'Razorpay is never asked');
+        Assert.areEqual(0, [SELECT COUNT() FROM Payment__c]);
+    }
+
+    @IsTest
     static void startPaymentTurnsProblemsIntoAMessageForThePage() {
         // payments are off
         try {

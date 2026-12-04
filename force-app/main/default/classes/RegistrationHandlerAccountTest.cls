@@ -27,7 +27,39 @@ private class RegistrationHandlerAccountTest {
     static void noCompanyGetsOwnAccountEachTime() {
         RegistrationHandler.registerCandidate(input('Cy', 'Same', 'cy@acct.test', null));
         RegistrationHandler.registerCandidate(input('Di', 'Same', 'di@acct.test', null));
-        Assert.areEqual(2, [SELECT COUNT() FROM Account WHERE Name = 'Same (Individual)']);
+        Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'Cy Same (Individual)']);
+        Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'Di Same (Individual)']);
+    }
+
+    @IsTest
+    static void individualGetsAPersonalAccountEvenIfACompanyWasTyped() {
+        RegistrationHandler.CandidateInput i = input('Flo', 'Solo', 'flo@acct.test', 'Ignored Co');
+        i.accountType = 'Individual';
+        RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(i);
+        Assert.areEqual('Flo Solo (Individual)', [SELECT Account.Name FROM Opportunity WHERE Id = :r.opportunityId].Account.Name);
+        Assert.areEqual(0, [SELECT COUNT() FROM Account WHERE Name = 'Ignored Co']);
+    }
+
+    @IsTest
+    static void twoIndividualsNeverShareAnAccount() {
+        RegistrationHandler.CandidateInput a = input('Gus', 'Alone', 'gus@acct.test', null);
+        a.accountType = 'Individual';
+        RegistrationHandler.CandidateInput b = input('Gus', 'Alone', 'gus2@acct.test', null);
+        b.accountType = 'Individual';
+        RegistrationHandler.registerCandidate(a);
+        RegistrationHandler.registerCandidate(b);
+        Assert.areEqual(2, [SELECT COUNT() FROM Account WHERE Name = 'Gus Alone (Individual)']);
+    }
+
+    @IsTest
+    static void companyTypeUsesAndReusesTheNamedAccount() {
+        RegistrationHandler.CandidateInput a = input('Hal', 'One', 'hal@acct.test', 'Typed Co');
+        a.accountType = 'Company';
+        RegistrationHandler.CandidateInput b = input('Ida', 'Two', 'ida@acct.test', 'Typed Co');
+        b.accountType = 'Company';
+        RegistrationHandler.registerCandidate(a);
+        RegistrationHandler.registerCandidate(b);
+        Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'Typed Co']);
     }
 
     @IsTest

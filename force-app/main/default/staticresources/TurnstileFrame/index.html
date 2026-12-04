@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Security check</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+        #w { min-height: 65px; }
+    </style>
+</head>
+<body>
+    <div id="w"></div>
+    <!-- frame.js first: it defines onTurnstileLoad, which Cloudflare's script calls once it has loaded -->
+    <script src="frame.js"></script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
+</body>
+</html>

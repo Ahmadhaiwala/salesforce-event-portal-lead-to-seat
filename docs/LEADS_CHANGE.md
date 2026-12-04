@@ -58,7 +58,7 @@ No new object was created. (An Event Interest object was tried and removed again
 
 What happens when someone joins the list:
 1. **Contacts are checked first.** If the email already belongs to a Contact, no Lead is created. The interest is kept on a **Closed Lost opportunity** linked to that Contact.
-2. **Not a Contact:** their open Lead is reused, or a new Lead is created with everything they typed: first and last name, email, phone, job title, company (or "<Last name> (Individual)" if blank), qualification and years of experience. Status "Open - Not Contacted", source Web.
+2. **Not a Contact:** their open Lead is reused, or a new Lead is created with everything they typed: first and last name, email, phone, job title, company (for someone who chose "Individual", or left it blank: "<First> <Last> (Individual)", a personal Account of their own), qualification and years of experience. Status "Open - Not Contacted", source Web.
 3. The Lead is **not converted**, so the person is **not** a Contact. It stays a Lead until someone follows up.
 4. The **interest list is kept in the Lead's Description**, one line per event: `Interested in: <event name>`. Joining the same event twice adds nothing. Joining another full event adds another line to the **same** Lead.
 5. A Closed Lost opportunity is still created (once per person per event), so the lost demand stays in the numbers.

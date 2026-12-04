@@ -100,7 +100,7 @@ Three groups. Attendees (the public, or a Normal User), Event Organizers who run
 6. **Find or create the person:**
    - a Contact with that email → reuse it;
    - else an unconverted Lead with that email → convert it;
-   - else create a Lead (company defaults to `<LastName> (Individual)`), then **convert** it with `Database.LeadConvert`, `setDoNotCreateOpportunity(true)` and the org's converted lead status. That creates the Account and Contact.
+   - else create a Lead (the wizard asks "Individual or Company"; Individual gives a personal Account named `<First> <Last> (Individual)` that is never shared, Company uses the typed company and reuses an existing Account of that name), then **convert** it with `Database.LeadConvert`, `setDoNotCreateOpportunity(true)` and the org's converted lead status. That creates the Account and Contact.
 7. **Already registered?** If this Contact already has a registration for this event in Confirmed, Pending Approval or Approved, return `ALREADY` and do nothing. A **Rejected** one does not block a new request.
 8. **Update the Contact** with the latest phone, title, qualification and years of experience.
 9. **Always create an Opportunity:** name `<Person> - <Event>`, `CloseDate` = event date, `StageName` = Closed Lost if turned away, otherwise Prospecting. Then an **Opportunity Contact Role** (Role = Attendee, primary).

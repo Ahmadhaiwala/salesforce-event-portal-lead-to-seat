@@ -147,7 +147,7 @@ private class EventPricingTest {
     @IsTest
     static void eventListShowsTheTicketPrice() {
         Map<String, Decimal> priceOf = new Map<String, Decimal>();
-        for (EventController.EventOption o : EventController.getOpenEvents()) {
+        for (EventController.EventOption o : EventController.getOpenEvents(null)) {
             priceOf.put(o.name, o.ticketPrice);
         }
         Assert.areEqual(49.50, priceOf.get('Priced Event'));

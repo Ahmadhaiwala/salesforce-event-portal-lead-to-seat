@@ -138,6 +138,7 @@ private class PaymentServiceTest {
         i.email = email;
         i.eventId = eventId(eventName);
         i.seatCount = seats;
+        i.turnstileToken = 'one-time-token';
         return i;
     }
 
@@ -170,6 +171,7 @@ private class PaymentServiceTest {
         Assert.areEqual(3, p.Seat_Count__c);
         Assert.areEqual('ravi@pay.test', p.Email__c);
         Assert.areEqual('plink_NEW1', p.Razorpay_Link_Id__c);
+        Assert.isFalse(p.Request_JSON__c.contains('one-time-token'), 'the security token is never kept');
         Assert.isTrue(p.Request_JSON__c.contains('Ravi'));
         Assert.areEqual(0, [SELECT COUNT() FROM Opportunity WHERE Attendee__r.Email = 'ravi@pay.test'], 'nothing is booked until the money arrives');
     }
@@ -191,9 +193,12 @@ private class PaymentServiceTest {
         // more seats than are left (the tiny event is already taken)
         try { PaymentService.createPayment(formFor('Tiny Event', 'd@pay.test', 1)); Assert.fail('full'); }
         catch (PaymentService.PaymentException e) { Assert.isTrue(e.getMessage().contains('full')); }
-        // already registered
-        try { PaymentService.createPayment(formFor('Priced Event', 'already@pay.test', 1)); Assert.fail('already'); }
-        catch (PaymentService.PaymentException e) { Assert.isTrue(e.getMessage().contains('already registered')); }
+        // already registered: nothing is started, the answer says what they hold so the page can offer more seats
+        PaymentService.PaymentStart already = PaymentService.createPayment(formFor('Priced Event', 'already@pay.test', 1));
+        Assert.isTrue(already.alreadyRegistered);
+        Assert.areEqual(1, already.existingSeats);
+        Assert.isNull(already.payUrl);
+        Assert.areEqual(0, [SELECT COUNT() FROM Payment__c WHERE Email__c = 'already@pay.test' AND Status__c = 'Created' AND Razorpay_Link_Id__c LIKE 'plink_NEW%']);
         // seat count out of range
         try { PaymentService.createPayment(formFor('Priced Event', 'e@pay.test', 6)); Assert.fail('too many'); }
         catch (PaymentService.PaymentException e) { Assert.isTrue(e.getMessage().contains('between 1 and')); }

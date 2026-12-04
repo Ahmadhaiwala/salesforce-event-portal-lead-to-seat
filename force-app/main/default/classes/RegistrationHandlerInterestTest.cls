@@ -62,7 +62,16 @@ private class RegistrationHandlerInterestTest {
         RegistrationHandler.CandidateInput i = input('blank@interest.test', eventId('Interest Full'));
         i.company = '';
         RegistrationHandler.registerCandidate(i);
-        Assert.areEqual('Interest (Individual)', [SELECT Company FROM Lead WHERE Email = 'blank@interest.test'].Company);
+        Assert.areEqual('Ira Interest (Individual)', [SELECT Company FROM Lead WHERE Email = 'blank@interest.test'].Company);
+    }
+
+    @IsTest
+    static void individualIgnoresTheCompanyText() {
+        makeFull('Interest Full');
+        RegistrationHandler.CandidateInput i = input('indiv@interest.test', eventId('Interest Full'));
+        i.accountType = 'Individual';   // company is still 'Acme Labs' from input()
+        RegistrationHandler.registerCandidate(i);
+        Assert.areEqual('Ira Interest (Individual)', [SELECT Company FROM Lead WHERE Email = 'indiv@interest.test'].Company);
     }
 
     @IsTest

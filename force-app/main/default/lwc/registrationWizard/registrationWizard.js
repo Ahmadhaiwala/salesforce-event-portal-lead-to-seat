@@ -5,6 +5,8 @@ import getOpenEvents from '@salesforce/apex/EventController.getOpenEvents';
 import DM_SANS from '@salesforce/resourceUrl/DMSans';
 import SPACE_GROTESK from '@salesforce/resourceUrl/SpaceGrotesk';
 import registerCandidate from '@salesforce/apex/RegistrationHandler.registerCandidate';
+import getTurnstileSettings from '@salesforce/apex/RegistrationHandler.getTurnstileSettings';
+import startVisit from '@salesforce/apex/RegistrationHandler.startVisit';
 import getPaymentSettings from '@salesforce/apex/PaymentController.getPaymentSettings';
 import startPayment from '@salesforce/apex/PaymentController.startPayment';
 import completePayment from '@salesforce/apex/PaymentController.completePayment';
@@ -16,6 +18,7 @@ const EMPTY_FORM = {
     phone: '',
     jobTitle: '',
     qualification: '',
+    accountType: '',   // 'Individual' or 'Company'
     company: '',
     yearsOfExperience: null
 };
@@ -41,6 +44,8 @@ const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, 
 const EVENTS_KEY = 'eventWizardEvents';  // sessionStorage: last event list, shown instantly while fresh data loads
 const EVENTS_MAX_AGE_MS = 10 * 60 * 1000;
 const PROGRESS_KEY = 'eventWizardStep';  // sessionStorage: where they are in this visit
+const VISIT_KEY = 'eventWizardVisit';    // sessionStorage: the pass earned by the first security check
+const VISIT_MAX_AGE_MS = 55 * 60 * 1000; // the server pass lasts 60 minutes
 const PAY_KEY = 'eventWizardPay';        // sessionStorage: the event being paid for while the visitor is at Razorpay
 
 // Screens: 3 = event page (landing), 1 = your details, 2 = your work, 4 = how many seats, 5 = result
@@ -75,17 +80,90 @@ export default class RegistrationWizard extends LightningElement {
     calYear = 0;
     calMonthIdx = 0;
     scrollChipIntoView = false;
+    // Turnstile security check: shown only when it is switched on in the org. The token is the
+    // one-time proof that the visitor passed; it is sent with the booking and checked by Apex.
+    turnstileEnabled = false;
+    turnstileSiteKey = '';
+    turnstileToken = '';
+
+    // First-visit check: nobody sees the event list until they pass it (and the server refuses the list
+    // to anyone without the pass it hands out). visitPass stays undefined until the list may be loaded.
+    visitPass;
+    settingsLoaded = false;
+    gateBusy = false;
+    gateError = '';
 
     // Online payment (Razorpay): on only when the org has switched it on. A priced booking then goes to Razorpay
     // to be paid, and the seats are booked when the visitor comes back with the payment confirmed.
     paymentEnabled = false;
     confirming = false;      // true while we ask the server whether the visitor's payment arrived
     payLinkId = '';          // the Razorpay link the visitor came back from
+    // Set when the visitor already holds seats for the chosen event: the seat step then offers to add more
+    // ({ existing: seats held, ref: reference of the first booking }). The extra seats are one more booking.
+    addSeatsInfo = null;
 
     @wire(getPaymentSettings)
     wiredPayment({ data, error }) {
         // if the settings cannot be read, payment simply stays off (the server still enforces its own rules)
         this.paymentEnabled = !error && !!data && data.enabled === true;
+    }
+
+    @wire(getTurnstileSettings)
+    wiredTurnstile({ data, error }) {
+        if (error) {
+            // settings could not be read: carry on without the check (the server still enforces it)
+            this.settingsLoaded = true;
+            this.visitPass = 'open';
+        } else if (data) {
+            this.turnstileEnabled = data.enabled === true;
+            this.turnstileSiteKey = data.siteKey || '';
+            this.settingsLoaded = true;
+            if (!this.showTurnstile) {
+                this.visitPass = 'open';   // check is off: the list loads straight away
+            } else {
+                const saved = this.readStore('session', VISIT_KEY);
+                if (saved && saved.pass && Date.now() - saved.at < VISIT_MAX_AGE_MS) {
+                    this.visitPass = saved.pass;
+                }
+            }
+        }
+    }
+
+    get showGate() { return this.settingsLoaded && this.showTurnstile && !this.visitPass && this.step !== 5; }
+    get showHome() { return this.step === 3 && this.settingsLoaded && !this.showGate; }
+
+    // the visitor passed the first check: trade the one-time token for the pass that unlocks the list
+    async handleGateToken(event) {
+        const token = event.detail.token;
+        if (!token || this.gateBusy) return;
+        this.gateBusy = true;
+        this.gateError = '';
+        try {
+            const pass = await startVisit({ turnstileToken: token });
+            this.store('session', VISIT_KEY, { pass, at: Date.now() });
+            this.visitPass = pass;
+        } catch (error) {
+            this.gateError = this.errorMessage(error);
+            const widget = this.template.querySelector('c-turnstile-check');
+            if (widget) widget.reset();
+        } finally {
+            this.gateBusy = false;
+        }
+    }
+
+    get showTurnstile() { return this.turnstileEnabled && !!this.turnstileSiteKey; }
+    // nothing to wait for when the check is off
+    get checkPending() { return this.showTurnstile && !this.turnstileToken; }
+
+    handleTurnstile(event) {
+        this.turnstileToken = event.detail.token || '';
+    }
+
+    // a token works once, so every attempt (even a failed one) needs a fresh check
+    resetTurnstile() {
+        this.turnstileToken = '';
+        const widget = this.template.querySelector('c-turnstile-check');
+        if (widget) widget.reset();
     }
 
 
@@ -146,6 +224,10 @@ export default class RegistrationWizard extends LightningElement {
         const saved = this.readStore('local', FORM_KEY);
         if (saved && typeof saved === 'object') {
             this.form = { ...EMPTY_FORM, ...saved };
+            // Details saved before the Individual/Company question existed: a typed company means Company.
+            if (!this.form.accountType && this.form.company && String(this.form.company).trim()) {
+                this.form.accountType = 'Company';
+            }
             this.restored = !!(saved.firstName || saved.email);
         }
         const prog = this.readStore('session', PROGRESS_KEY);
@@ -230,15 +312,31 @@ export default class RegistrationWizard extends LightningElement {
         const y = f.yearsOfExperience;
         return !!(f.firstName && f.firstName.trim() && f.lastName && f.lastName.trim()
             && f.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())
-            && f.jobTitle && f.qualification && f.company && f.company.trim()
+            && f.jobTitle && f.qualification
+            && (f.accountType === 'Individual' || (f.accountType === 'Company' && f.company && f.company.trim()))
             && y !== null && y !== undefined && !Number.isNaN(y) && y >= 0 && y <= 60);
     }
 
     get hasProfile() { return !!(this.form.firstName && this.form.email); }
     get whoName() { return ((this.form.firstName || '') + ' ' + (this.form.lastName || '')).trim(); }
     get whoEmail() { return (this.form.email || '').trim(); }
-    // "Software Developer · BlueOrbit Systems", whichever of the two the visitor gave
-    get whoRole() { return [this.form.jobTitle, this.form.company].filter((t) => t && String(t).trim()).join(' · '); }
+    // "Software Developer · BlueOrbit Systems", whichever of the two the visitor gave (no company for an individual)
+    get whoRole() { return [this.form.jobTitle, this.isCompany ? this.form.company : ''].filter((t) => t && String(t).trim()).join(' · '); }
+
+    // ---------- Individual or Company ----------
+    get isIndividual() { return this.form.accountType === 'Individual'; }
+    get isCompany() { return this.form.accountType === 'Company'; }
+    get segIndividualClass() { return this.isIndividual ? 'seg-btn seg-on' : 'seg-btn'; }
+    get segCompanyClass() { return this.isCompany ? 'seg-btn seg-on' : 'seg-btn'; }
+    handleAccountType(event) {
+        const value = event.currentTarget.dataset.value;
+        if (value !== 'Individual' && value !== 'Company') return;
+        this.form = { ...this.form, accountType: value };
+        this.saveForm();
+        if (this.errors.accountType || this.errors.company) {
+            this.errors = { ...this.errors, accountType: '', company: '' };
+        }
+    }
 
     // ---------- profile menu (the avatar and name at the top right) ----------
     profileMenuOpen = false;
@@ -301,7 +399,7 @@ export default class RegistrationWizard extends LightningElement {
         this.store('session', PROGRESS_KEY, null);
     }
 
-    @wire(getOpenEvents)
+    @wire(getOpenEvents, { visitPass: '$visitPass' })
     wiredEvents(value) {
         this.wiredEventsResult = value;
         if (value.data) {
@@ -309,7 +407,18 @@ export default class RegistrationWizard extends LightningElement {
             this.eventsLoaded = true;
             this.store('session', EVENTS_KEY, { at: Date.now(), events: value.data });
         } else if (value.error) {
-            this.showError('Could not load events', value.error);
+            if (this.errorMessage(value.error).includes('security check')) {
+                // the pass ran out (or was refused): ask for the check again
+                this.store('session', VISIT_KEY, null);
+                this.store('session', EVENTS_KEY, null);
+                this.events = [];
+                this.eventsLoaded = false;
+                this.selectedEventId = null;
+                this.step = 3;
+                this.visitPass = undefined;
+            } else {
+                this.showError('Could not load events', value.error);
+            }
         }
     }
     // On the event-choosing step the page itself does not scroll: only the list of events does.
@@ -398,6 +507,11 @@ export default class RegistrationWizard extends LightningElement {
             timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
             totalText: e.maxSeats > 0 ? e.maxSeats + ' seats in total' : '',
             priceText: this.priceLabel(e),
+            // the dashed price tag shown on the phone version of the banner
+            hasPrice: priceParts(e.ticketPrice).has,
+            priceFree: priceParts(e.ticketPrice).free,
+            priceNotFree: priceParts(e.ticketPrice).has && !priceParts(e.ticketPrice).free,
+            priceNum: priceParts(e.ticketPrice).num,
             statusChipClass: 'chip chip-' + this.statusOf(e)
         };
     }
@@ -406,6 +520,7 @@ export default class RegistrationWizard extends LightningElement {
     handleChangeEvent() {
         this.errors = {};
         this.errorText = '';
+        this.addSeatsInfo = null;
         this.step = 3;
         this.saveProgress();
     }
@@ -452,7 +567,7 @@ export default class RegistrationWizard extends LightningElement {
     get canGoNext() { return this.step === 1 || this.step === 2; }
     get selectedEvent() { return this.events.find((e) => e.id === this.selectedEventId); }
     // Step 4: the visitor chooses how many seats (1 to 5, and never more than are left).
-    get submitDisabled() { return this.isSubmitting || !this.selectedEventId; }
+    get submitDisabled() { return this.isSubmitting || !this.selectedEventId || this.checkPending; }
     get isRequest() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
     // One chair card for each of 1 to 5. On an open event the cards above the seats left are greyed out and cannot be picked.
     get qtyOptions() {
@@ -502,8 +617,13 @@ export default class RegistrationWizard extends LightningElement {
     get pickedList() { return [this.seatsText + (this.isRequest ? ' requested' : '')]; }
     get seatSubmitLabel() {
         const p = this.priceSummary;
+        const n = this.seatQty;
+        const more = this.addSeatsInfo ? n + ' more ' + (n === 1 ? 'seat' : 'seats') : this.seatsText;
         if (this.payNow && p && p.showTotal) {
-            return 'Pay ' + p.total + ' for ' + this.seatsText;
+            return 'Pay ' + p.total + ' for ' + more;
+        }
+        if (this.addSeatsInfo && !this.payNow) {
+            return (this.isRequest ? 'Ask for ' : 'Add ') + more;
         }
         const total = p && p.showTotal && !this.isRequest ? ' · ' + p.total : '';
         return (this.isRequest ? 'Send request for ' : 'Book ') + this.seatsText + total;
@@ -842,7 +962,10 @@ export default class RegistrationWizard extends LightningElement {
         const e = this.events.find((x) => x.id === this.detailsId);
         if (!e) return null;
         const d = e.startDate ? new Date(e.startDate) : null;
+        const s = this.statusOf(e);
         return {
+            id: e.id,
+            ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s],
             name: e.name,
             tagline: e.tagline || '',
             description: e.description || 'No description has been added for this event yet.',
@@ -871,6 +994,12 @@ export default class RegistrationWizard extends LightningElement {
         this.detailsId = event.currentTarget.dataset.id;
     }
     closeDetails() { this.detailsId = null; }
+    // the pinned button on the details sheet: close it and start the booking for that event
+    handleDetailsAction(event) {
+        const id = event.currentTarget.dataset.id;
+        this.detailsId = null;
+        return this.handleSelect({ currentTarget: { dataset: { id } } });
+    }
     stopClick(event) { event.stopPropagation(); }
 
     // ---------- result screen ----------
@@ -886,6 +1015,8 @@ export default class RegistrationWizard extends LightningElement {
     get resultClass() { return 'result ' + this.resultKind; }
     // "Check again" shows when we came back from Razorpay and the payment has not arrived yet
     get canRecheck() { return this.resultKind === 'waiting' && !!this.payLinkId; }
+    // seats were added to an earlier booking: the answer says how many the visitor holds in all
+    get hasMoreSeats() { return Number(this.result.totalSeats) > Number(this.result.seatCount); }
     get resultIcon() {
         return { booked: '✓', pending: '⏱', waiting: '⏱', failed: '!', interest: '🔔', info: 'i' }[this.resultKind];
     }
@@ -901,7 +1032,9 @@ export default class RegistrationWizard extends LightningElement {
     }
     get resultSub() {
         return {
-            booked: 'A confirmation email is on its way.',
+            booked: this.hasMoreSeats
+                ? 'Your extra seats are booked. You now hold ' + this.result.totalSeats + ' seats for this event.'
+                : 'A confirmation email is on its way.',
             pending: "The event is full, so a person will decide. We'll email you.",
             interest: "We'll tell you if a seat opens up.",
             waiting: this.result.message,
@@ -926,7 +1059,8 @@ export default class RegistrationWizard extends LightningElement {
         const kind = this.resultKind;
         if (kind === 'booked' && this.result.registrationName) {
             rows.push({ k: 'Reference', v: this.result.registrationName });
-            if (this.result.seatCount) rows.push({ k: 'Seats', v: String(this.result.seatCount) });
+            if (this.result.seatCount) rows.push({ k: this.hasMoreSeats ? 'Seats added' : 'Seats', v: String(this.result.seatCount) });
+            if (this.hasMoreSeats) rows.push({ k: 'All your seats', v: String(this.result.totalSeats) });
             if (this.result.totalPrice) rows.push({ k: 'Total', v: formatPrice(this.result.totalPrice) });
         } else if (kind === 'pending') {
             if (this.result.seatCount) rows.push({ k: 'Seats asked', v: String(this.result.seatCount) });
@@ -987,8 +1121,13 @@ export default class RegistrationWizard extends LightningElement {
             this.interestEventId = id;
             this.modalError = '';
             this.errors = {};
+            this.turnstileToken = '';
             if (this.isProfileComplete()) {
-                await this.submitInterest();
+                if (this.showTurnstile) {
+                    this.modalState = 'verify';   // one click after the security check
+                } else {
+                    await this.submitInterest();
+                }
             } else {
                 this.modalState = 'form';
             }
@@ -1008,6 +1147,7 @@ export default class RegistrationWizard extends LightningElement {
     // ---------- interest-list popup ----------
     get showInterest() { return !!this.interestEventId; }
     get modalIsForm() { return this.modalState === 'form'; }
+    get modalIsVerify() { return this.modalState === 'verify'; }
     get modalIsBusy() { return this.modalState === 'busy'; }
     get modalIsDone() { return this.modalState === 'done'; }
     get interestEvent() {
@@ -1041,7 +1181,11 @@ export default class RegistrationWizard extends LightningElement {
         }
         if (!f.jobTitle) errors.jobTitle = 'Select your job title.';
         if (!f.qualification) errors.qualification = 'Select your qualification.';
-        if (!f.company || !f.company.trim()) errors.company = 'Enter your company.';
+        if (f.accountType !== 'Individual' && f.accountType !== 'Company') {
+            errors.accountType = 'Choose Individual or Company.';
+        } else if (f.accountType === 'Company' && (!f.company || !f.company.trim())) {
+            errors.company = 'Enter your company.';
+        }
         const y = f.yearsOfExperience;
         if (y === null || y === undefined || Number.isNaN(y)) {
             errors.yearsOfExperience = 'Enter your years of experience.';
@@ -1052,7 +1196,13 @@ export default class RegistrationWizard extends LightningElement {
         return Object.keys(errors).length === 0;
     }
 
+    handleVerifiedJoin() {
+        if (this.checkPending) return;
+        this.submitInterest();
+    }
+
     handleInterestSubmit() {
+        if (this.checkPending) return;
         if (!this.validateProfile()) return;
         this.saveForm();
         this.submitInterest();
@@ -1062,7 +1212,7 @@ export default class RegistrationWizard extends LightningElement {
         this.modalState = 'busy';
         this.modalError = '';
         try {
-            const res = await registerCandidate({ input: { ...this.form, eventId: this.interestEventId } });
+            const res = await registerCandidate({ input: { ...this.form, eventId: this.interestEventId, turnstileToken: this.turnstileToken } });
             await refreshApex(this.wiredEventsResult);
             this.interestResult = res;
             if ((res.outcome === 'FULL' && res.interestRecorded) || res.outcome === 'ALREADY') {
@@ -1074,10 +1224,13 @@ export default class RegistrationWizard extends LightningElement {
         } catch (error) {
             this.modalError = this.errorMessage(error);
             this.modalState = 'form';
+        } finally {
+            this.resetTurnstile();
         }
     }
 
     closeInterest() {
+        this.turnstileToken = '';
         this.interestEventId = null;
         this.modalState = '';
         this.modalError = '';
@@ -1105,7 +1258,11 @@ export default class RegistrationWizard extends LightningElement {
         } else if (this.step === 2) {
             if (!f.jobTitle) errors.jobTitle = 'Select your job title.';
             if (!f.qualification) errors.qualification = 'Select your qualification.';
-            if (!f.company || !f.company.trim()) errors.company = 'Enter your company.';
+            if (f.accountType !== 'Individual' && f.accountType !== 'Company') {
+                errors.accountType = 'Choose Individual or Company.';
+            } else if (f.accountType === 'Company' && (!f.company || !f.company.trim())) {
+                errors.company = 'Enter your company.';
+            }
             const y = f.yearsOfExperience;
             if (y === null || y === undefined || Number.isNaN(y)) {
                 errors.yearsOfExperience = 'Enter your years of experience.';
@@ -1127,7 +1284,15 @@ export default class RegistrationWizard extends LightningElement {
             if (this.selectedEventId) {
                 this.cameFromForm = true;
                 if (this.selectedIsFull) {
-                    await this.handleSubmit();   // interest list: no confirm screen
+                    // the event filled up while they were typing: the interest-list popup takes over
+                    this.interestEventId = this.selectedEventId;
+                    this.selectedEventId = null;
+                    this.modalError = '';
+                    this.turnstileToken = '';
+                    this.step = 3;
+                    this.saveProgress();
+                    this.modalState = this.showTurnstile ? 'verify' : 'busy';
+                    if (!this.showTurnstile) await this.submitInterest();
                 } else {
                     this.handleToSeats();
                 }
@@ -1142,6 +1307,7 @@ export default class RegistrationWizard extends LightningElement {
         this.errors = {};
         if (this.step === 4) {
             this.errorText = '';
+            this.addSeatsInfo = null;
             this.step = this.cameFromForm ? 2 : 3;
         } else if (this.step === 2) {
             this.step = 1;
@@ -1156,6 +1322,8 @@ export default class RegistrationWizard extends LightningElement {
         if (!this.selectedEventId) return;
         this.errorText = '';
         this.seatQty = 1;
+        this.addSeatsInfo = null;
+        this.turnstileToken = '';
         this.step = 4;
         this.saveProgress();
     }
@@ -1170,13 +1338,21 @@ export default class RegistrationWizard extends LightningElement {
         this.errorText = '';
         const chosen = this.events.find((e) => e.id === this.selectedEventId);
         try {
-            const input = { ...this.form, eventId: this.selectedEventId };
+            const input = { ...this.form, eventId: this.selectedEventId, turnstileToken: this.turnstileToken };
             if (this.step === 4) {
                 input.seatCount = this.seatQty;
+                if (this.addSeatsInfo) {
+                    input.addSeats = true;
+                }
             }
             if (this.payNow) {
                 // Pay first, then book: the server makes the payment link and we send the visitor there.
                 const start = await startPayment({ input });
+                if (start && start.alreadyRegistered) {
+                    // they already hold seats: offer to add more instead of failing
+                    this.offerMoreSeats(start.existingSeats, start.registrationRef);
+                    return;
+                }
                 if (!start || !/^https:\/\//i.test(start.payUrl || '')) {
                     throw new Error('We could not start the payment. Please try again.');
                 }
@@ -1185,6 +1361,10 @@ export default class RegistrationWizard extends LightningElement {
                 return;   // the browser is now leaving for Razorpay
             }
             const res = await registerCandidate({ input });
+            if (res.outcome === 'ALREADY' && this.step === 4 && !this.addSeatsInfo) {
+                this.offerMoreSeats(res.existingSeats, res.registrationName);
+                return;
+            }
             await refreshApex(this.wiredEventsResult);
             if (res.outcome === 'FULL' && !res.interestRecorded) {
                 this.warning = res.message;
@@ -1202,7 +1382,28 @@ export default class RegistrationWizard extends LightningElement {
             this.showError('Registration failed', error);
         } finally {
             this.isSubmitting = false;
+            this.resetTurnstile();
         }
+    }
+
+    // The visitor already holds seats for this event: stay on the seat step and offer to add more.
+    offerMoreSeats(existing, ref) {
+        this.addSeatsInfo = { existing: Number(existing) || 1, ref: ref || '' };
+        this.seatQty = 1;
+        this.errorText = '';
+    }
+
+    get addNoteTitle() {
+        const i = this.addSeatsInfo;
+        if (!i) return '';
+        return 'You already have ' + i.existing + (i.existing === 1 ? ' seat' : ' seats') + ' for this event' + (i.ref ? ' (' + i.ref + ')' : '') + '.';
+    }
+    get addNoteSub() {
+        return this.payNow
+            ? 'Choose how many more seats to add. You only pay for the extra seats.'
+            : this.isRequest
+                ? 'Choose how many more seats to ask for. A person will decide on the extra seats.'
+                : 'Choose how many more seats to add.';
     }
 
     // "Register for another event": keep the person's details and go straight back to choosing an event.

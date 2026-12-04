@@ -103,6 +103,9 @@
 .sbcard { background: var(--card); border-radius: 30px; padding: 24px 26px; display: flex; flex-direction: column; justify-content: center; }
 .sbcard h1 { margin: 0; font-size: 24px; }
 .sbcard .sub { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.addnote { margin: 12px 0 2px; padding: 10px 14px; border: 1.5px dashed #111; border-radius: 14px; background: #fff; display: flex; flex-direction: column; gap: 2px; }
+.addnote b { font-size: 14px; font-weight: 800; }
+.addnote span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .chairs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 18px 0 14px; flex: 0 0 auto; }
 .qc { border: 0; background: var(--grey); border-radius: 22px; padding: 16px 6px 14px; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--ink); transition: background .15s, transform .15s; }
 .qc svg { width: 46px; height: 46px; margin-bottom: 8px; }
@@ -217,6 +220,13 @@
 .input { height: 46px; border: 1.5px solid transparent; background: #F4F4F4; color: var(--ink); border-radius: 16px; padding: 0 16px; font-size: 14.5px; width: 100%; }
 .input:focus { outline: 0; border-color: var(--ink); background: #fff; }
 .input-bad { border-color: var(--red); }
+.span2 { grid-column: 1 / -1; }
+.seg { display: inline-flex; gap: 4px; padding: 4px; background: #F4F4F4; border-radius: 999px; align-self: flex-start; }
+.seg-btn { border: 0; background: transparent; color: #4a4a4a; font: inherit; font-size: 14px; font-weight: 800; padding: 9px 22px; border-radius: 999px; cursor: pointer; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.seg-on { background: var(--ink); color: #fff; }
+.seg-on:hover { color: #fff; }
 .err { min-height: 14px; font-size: 12px; color: var(--red); }
 .fbtns { display: flex; justify-content: space-between; margin-top: 8px; }
 .ar { font-size: 16px; }
@@ -510,3 +520,83 @@
     .tbtns { width: 100%; }
     .tbtns .btn { width: 100%; }
 }
+
+/* phone-only pieces: hidden everywhere else */
+.srchcal, .dact, .sbtag { display: none; }
+.mhi { font-weight: 800; }
+
+/* ================= PHONES, round two: greeting, sheets, pinned pay bar ================= */
+@media (max-width: 640px) {
+    /* ---- home ---- */
+    .msub { display: flex; flex-direction: column; gap: 2px; margin: 4px 2px 12px; }
+    .mhi { font-size: 26px; line-height: 1.1; letter-spacing: -.7px; color: var(--ink); }
+    .msub > span { font-size: 13px; color: var(--muted); }
+    .mhi .hiname { font-size: inherit; color: var(--blue); }
+    .srch { position: relative; padding: 0 5px 0 16px; margin-bottom: 0; }
+    .srch input { flex: 1; min-width: 0; width: auto; }
+    .srchcal { display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: #fff; }
+    .srchcal[disabled] { opacity: .35; cursor: not-allowed; }
+    .strip .calbtn { display: none; }
+    .ptag { top: 10px; right: 12px; padding: 3px 9px; border-radius: 10px; }
+    .ptag small { display: none; }
+    .ptag b { font-size: 15px; }
+    .b2.priced h3, .b2.priced .bd > p { margin-right: 64px; }
+
+    /* ---- every sheet: a grab handle on top ---- */
+    .modal { position: relative; }
+    .modal::before { content: ""; position: absolute; top: 8px; left: 50%; margin-left: -20px; width: 40px; height: 4px; border-radius: 2px; background: rgba(110, 110, 110, .4); z-index: 3; }
+    .calmodal { padding: 22px 16px 16px; }
+
+    /* ---- details sheet: the action stays pinned to the bottom ---- */
+    .dmodal .mphoto { height: 150px; }
+    .dmodal .mbody { padding: 24px 18px 0; gap: 6px; }
+    .dmodal .mphoto + .mbody { padding-top: 16px; }
+    .dmodal .mdesc { margin: 6px 0 4px; font-size: 13.5px; }
+    .dclose { display: none; }
+    .dact { display: flex; gap: 10px; position: sticky; bottom: 0; width: 100%; background: #fff; padding: 12px 0 16px; margin-top: auto; }
+    .dact .btn:first-child { flex: 1; }
+    .dact .btn:last-child { flex: 1.6; }
+
+    /* ---- seat step: slim banner with a price tag, pinned pay bar ---- */
+    .seat2 { gap: 10px; padding: 2px 0 0; }
+    .sbanner { position: relative; padding: 12px; gap: 12px; align-items: center; }
+    .sbstub { width: 52px; align-self: stretch; padding: 6px 0; }
+    .sbstub b { font-size: 21px; }
+    .sbdesc, .sbfp { display: none; }
+    .sbtop h2 { font-size: 17px; padding-right: 74px; }
+    .sbtop .link { font-size: 12px; padding: 0; align-self: flex-start; }
+    .sbfacts { margin-top: 8px; gap: 6px; }
+    .sbtag { display: block; position: absolute; top: 12px; right: 12px; }
+    .sbrow { display: contents; }
+    .sbcard { padding: 16px; }
+    .sbcard h1 { font-size: 19px; }
+    .check { margin: 12px 0 0; }
+    .sbact { position: sticky; bottom: 0; z-index: 4; gap: 8px; margin: auto -2px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 24px 24px 0 0; box-shadow: 0 -10px 26px rgba(11, 11, 11, .1); }
+    .sbact .sbsum { display: none; }
+    .sbact .sbprice { margin: 0; padding: 0; background: none; border-radius: 0; }
+    .sbact .sbprice .pr:not(.tot):not(:only-child) { display: none; }
+    .sbact .sbprice .tot { border-top: 0; padding-top: 0; margin-top: 0; }
+    .sbbook { height: 52px; font-size: 14px; }
+    .sbact .link { padding: 2px; font-size: 13px; }
+    .sbwho { font-size: 11px; }
+
+    /* ---- ticket: notches where the stub tears off ---- */
+    .ticket { border-radius: 28px; }
+    .tr { position: relative; }
+    .tr::before, .tr::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); }
+    .tr::before { left: -10px; }
+    .tr::after { right: -10px; }
+    .refn { font-size: 24px; }
+    .tgrid { gap: 12px 16px; }
+
+    /* ---- interest sheet ---- */
+    .ihead { padding: 24px 16px 12px; }
+    .ibell { width: 46px; height: 46px; font-size: 20px; }
+    .ihead h2 { font-size: 21px; }
+}
+
+/* Turnstile security check (shown only when it is switched on in the org) */
+.check { display: flex; justify-content: center; margin: 10px 0; min-height: 70px; }
+.gate { display: flex; justify-content: center; align-items: center; min-height: 60vh; padding: 24px 16px; }
+.gatebox { background: #fff; border: 1px solid var(--line, #e5e7eb); border-radius: 20px; padding: 32px 28px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.06); }
+.gatebox h1 { margin: 0 0 6px; font-size: 24px; }
