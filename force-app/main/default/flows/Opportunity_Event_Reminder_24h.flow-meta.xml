@@ -5,55 +5,31 @@
         <label>Send Email B</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>emailSimple</actionName>
-        <actionType>emailSimple</actionType>
+        <actionName>EmailRelay</actionName>
+        <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>emailAddresses</name>
+            <name>toAddress</name>
             <value>
                 <elementReference>$Record.Attendee__r.Email</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>emailSubject</name>
+            <name>subject</name>
             <value>
                 <elementReference>fxSubject</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>emailBody</name>
+            <name>body</name>
             <value>
                 <elementReference>ttEmailB</elementReference>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>relatedRecordId</name>
-            <value>
-                <elementReference>$Record.Id</elementReference>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>logEmailOnSend</name>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderType</name>
-            <value>
-                <stringValue>OrgWideEmailAddress</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderAddress</name>
-            <value>
-                <stringValue>ahmadhaiwala3@gmail.com</stringValue>
-            </value>
-        </inputParameters>
-        <nameSegment>emailSimple</nameSegment>
+        <nameSegment>EmailRelay</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <apiVersion>62.0</apiVersion>

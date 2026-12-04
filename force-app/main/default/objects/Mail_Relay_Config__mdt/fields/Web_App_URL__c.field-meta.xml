@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Web_App_URL__c</fullName>
+    <label>Web App URL</label>
+    <description>The Apps Script web app URL (ends in /exec) from Deploy, Manage deployments. Enter it in the org (Setup, Custom Metadata Types, Manage Records).</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>
