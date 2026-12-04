@@ -200,11 +200,15 @@ public without sharing class PaymentService {
         }
         RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
         if (info.status == 'expired' || info.status == 'cancelled') {
-            List<Payment__c> rows = [SELECT Id, Status__c FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId AND Status__c = 'Created'];
+            List<Payment__c> rows = [
+                SELECT Id, Status__c, Event__c, Seat_Count__c, Email__c, Request_JSON__c
+                FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId AND Status__c = 'Created'
+            ];
             for (Payment__c r : rows) {
                 r.Status__c = info.status == 'expired' ? 'Expired' : 'Cancelled';
             }
             update rows;
+            recordAbandoned(rows);
             res.outcome = 'NOT_PAID';
             res.message = 'The payment was not completed, so nothing was booked. You can try again.';
         } else {
@@ -212,6 +216,60 @@ public without sharing class PaymentService {
             res.message = 'We have not received your payment yet.';
         }
         return res;
+    }
+
+    // A payment link that ran out (or was cancelled) is a booking nobody finished. No booking exists yet, so one
+    // Closed Lost opportunity is written for it: Loss Reason Abandoned, so the lost demand shows in the reports.
+    // Never throws: a problem here must not stop the payment row from being closed.
+    private static void recordAbandoned(List<Payment__c> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        Set<Id> eventIds = new Set<Id>();
+        Set<String> emails = new Set<String>();
+        for (Payment__c r : rows) {
+            eventIds.add(r.Event__c);
+            emails.add(r.Email__c);
+        }
+        Map<Id, Product2> events = new Map<Id, Product2>([SELECT Id, Name, Start_Date__c FROM Product2 WHERE Id IN :eventIds]);
+        Map<String, Contact> people = new Map<String, Contact>();
+        for (Contact c : [SELECT Id, AccountId, Email FROM Contact WHERE Email IN :emails]) {
+            people.put(c.Email.toLowerCase(), c);
+        }
+        List<Opportunity> lost = new List<Opportunity>();
+        for (Payment__c r : rows) {
+            Product2 ev = events.get(r.Event__c);
+            if (ev == null) {
+                continue;
+            }
+            String who = r.Email__c;
+            try {
+                RegistrationHandler.CandidateInput input =
+                    (RegistrationHandler.CandidateInput) JSON.deserialize(r.Request_JSON__c, RegistrationHandler.CandidateInput.class);
+                who = (input.firstName + ' ' + input.lastName).trim();
+            } catch (Exception e) {
+                // keep the email as the name
+            }
+            Contact c = people.get(r.Email__c == null ? '' : r.Email__c.toLowerCase());
+            lost.add(new Opportunity(
+                Name = (who + ' - ' + ev.Name).left(120),
+                AccountId = c == null ? null : c.AccountId,
+                Attendee__c = c == null ? null : c.Id,
+                CloseDate = Date.today(),
+                StageName = 'Closed Lost',
+                Event__c = ev.Id,
+                Seat_Count__c = r.Seat_Count__c,
+                Registration_Status__c = 'Abandoned',
+                Loss_Reason__c = 'Abandoned',
+                Payment_Status__c = 'Unpaid',
+                Description = 'The payment link ran out before the visitor paid.'
+            ));
+        }
+        for (Database.SaveResult sr : Database.insert(lost, false)) {
+            if (!sr.isSuccess()) {
+                System.debug(LoggingLevel.ERROR, 'PaymentService: could not record an abandoned booking: ' + sr.getErrors()[0].getMessage());
+            }
+        }
     }
 
     // ---------- 3. money arrived: make the booking ----------

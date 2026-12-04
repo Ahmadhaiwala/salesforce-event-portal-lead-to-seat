@@ -6,6 +6,7 @@
     ISNEW(),
     NOT(ISBLANK(Event__c)),
     NOT(ISPICKVAL(Registration_Status__c, &apos;Interest List&apos;)),
+    NOT(ISPICKVAL(Registration_Status__c, &apos;Abandoned&apos;)),
     OR(ISBLANK(Seat_Count__c), Seat_Count__c &lt; 1, Seat_Count__c &gt; 5)
 )</errorConditionFormula>
     <errorMessage>A booking must hold between 1 and 5 seats.</errorMessage>

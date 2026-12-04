@@ -118,7 +118,7 @@ private class RegistrationHandlerSeatTest {
         Opportunity o = [SELECT Seat_Count__c, Registration_Status__c, StageName FROM Opportunity WHERE Event__c = :e.Id];
         Assert.areEqual(3, o.Seat_Count__c);
         Assert.areEqual('Pending Approval', o.Registration_Status__c);
-        Assert.areEqual('Prospecting', o.StageName);
+        Assert.areEqual('Pending Special Approval', o.StageName);
         Assert.areEqual(0, ev('Counted VIP').Remaining_Seats__c, 'seats are only taken when it is approved');
     }
 

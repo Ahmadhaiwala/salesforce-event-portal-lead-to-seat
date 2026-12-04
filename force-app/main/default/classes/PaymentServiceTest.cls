@@ -411,6 +411,19 @@ private class PaymentServiceTest {
         Test.stopTest();
         Assert.areEqual('NOT_PAID', r.outcome);
         Assert.areEqual('Expired', reload('plink_EXP1').Status__c);
+
+        // nobody finished the booking: one Closed Lost opportunity records the lost demand
+        List<Opportunity> lost = [
+            SELECT Name, StageName, Registration_Status__c, Loss_Reason__c, Seat_Count__c, Payment_Status__c, Event__c
+            FROM Opportunity WHERE Loss_Reason__c = 'Abandoned'
+        ];
+        Assert.areEqual(1, lost.size());
+        Assert.areEqual('Closed Lost', lost[0].StageName);
+        Assert.areEqual('Abandoned', lost[0].Registration_Status__c);
+        Assert.areEqual('Unpaid', lost[0].Payment_Status__c);
+        Assert.areEqual(1, lost[0].Seat_Count__c);
+        Assert.areEqual([SELECT Id FROM Product2 WHERE Name = 'Priced Event'].Id, lost[0].Event__c);
+        Assert.isTrue(lost[0].Name.startsWith('Eve Expired'), lost[0].Name);
     }
 
     // ---------- the "pay first" rule ----------

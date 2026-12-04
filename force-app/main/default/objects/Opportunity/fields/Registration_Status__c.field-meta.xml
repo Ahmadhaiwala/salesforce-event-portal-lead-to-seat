@@ -36,6 +36,11 @@
                 <default>false</default>
                 <label>Interest List</label>
             </value>
+            <value>
+                <fullName>Abandoned</fullName>
+                <default>false</default>
+                <label>Abandoned</label>
+            </value>
         </valueSetDefinition>
     </valueSet>
 </CustomField>

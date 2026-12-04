@@ -13,22 +13,49 @@ public without sharing class EventPricing {
 
     public static final String PRICEBOOK_NAME = 'Event Tickets';
 
-    // The ticket price entries for these events (event Product2 Id -> entry). Events with no active
-    // price in the Event Tickets price book are simply missing from the map.
+    // The "Early Bird" price book holds a cheaper price for some events. It applies to a booking made at least
+    // EARLY_BIRD_DAYS days before the event starts; later bookings pay the Event Tickets price. An event with no
+    // Early Bird entry always pays the Event Tickets price.
+    public static final String EARLY_BIRD_NAME = 'Early Bird';
+    @TestVisible private static final Integer EARLY_BIRD_DAYS = 14;
+
+    // The ticket price entries for these events (event Product2 Id -> entry): the Early Bird entry while the
+    // early bird window is open and the event has one, otherwise the Event Tickets entry. Events with no active
+    // price are simply missing from the map.
     public static Map<Id, PricebookEntry> entriesFor(Set<Id> eventIds) {
         Map<Id, PricebookEntry> result = new Map<Id, PricebookEntry>();
         if (eventIds == null || eventIds.isEmpty()) {
             return result;
         }
+        Map<Id, PricebookEntry> standard = new Map<Id, PricebookEntry>();
+        Map<Id, PricebookEntry> early = new Map<Id, PricebookEntry>();
         for (PricebookEntry pbe : [
-            SELECT Id, Product2Id, Pricebook2Id, UnitPrice
+            SELECT Id, Product2Id, Pricebook2Id, UnitPrice, Pricebook2.Name
             FROM PricebookEntry
-            WHERE Product2Id IN :eventIds AND Pricebook2.Name = :PRICEBOOK_NAME
+            WHERE Product2Id IN :eventIds AND Pricebook2.Name IN (:PRICEBOOK_NAME, :EARLY_BIRD_NAME)
               AND Pricebook2.IsActive = true AND IsActive = true
         ]) {
-            result.put(pbe.Product2Id, pbe);
+            if (pbe.Pricebook2.Name == EARLY_BIRD_NAME) {
+                early.put(pbe.Product2Id, pbe);
+            } else {
+                standard.put(pbe.Product2Id, pbe);
+            }
+        }
+        Datetime earlyUntil = Datetime.now().addDays(EARLY_BIRD_DAYS);
+        for (Product2 ev : [SELECT Id, Start_Date__c FROM Product2 WHERE Id IN :eventIds]) {
+            PricebookEntry e = early.get(ev.Id);
+            Boolean earlyOpen = isPriced(e) && ev.Start_Date__c != null && ev.Start_Date__c >= earlyUntil;
+            PricebookEntry pick = earlyOpen ? e : standard.get(ev.Id);
+            if (pick != null) {
+                result.put(ev.Id, pick);
+            }
         }
         return result;
+    }
+
+    // True when this entry is the Early Bird price.
+    public static Boolean isEarlyBird(PricebookEntry pbe) {
+        return pbe != null && pbe.Pricebook2 != null && pbe.Pricebook2.Name == EARLY_BIRD_NAME;
     }
 
     // True when this entry is worth putting on a booking (a real, above-zero price).

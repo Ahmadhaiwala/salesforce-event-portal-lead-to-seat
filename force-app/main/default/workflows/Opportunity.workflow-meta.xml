@@ -12,6 +12,17 @@
         <reevaluateOnChange>false</reevaluateOnChange>
     </fieldUpdates>
     <fieldUpdates>
+        <fullName>Set_Opp_Loss_Rejected</fullName>
+        <description>Event request rejected: the Loss Reason is Rejected.</description>
+        <field>Loss_Reason__c</field>
+        <literalValue>Rejected</literalValue>
+        <name>Set Opp Loss Reason Rejected</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+        <reevaluateOnChange>false</reevaluateOnChange>
+    </fieldUpdates>
+    <fieldUpdates>
         <fullName>Set_Opp_Rejected</fullName>
         <description>Event request rejected: Registration Status becomes Rejected.</description>
         <field>Registration_Status__c</field>

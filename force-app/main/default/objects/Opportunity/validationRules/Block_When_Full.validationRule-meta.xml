@@ -6,6 +6,7 @@
     ISNEW(),
     NOT(ISBLANK(Event__c)),
     NOT(ISPICKVAL(Registration_Status__c, &apos;Interest List&apos;)),
+    NOT(ISPICKVAL(Registration_Status__c, &apos;Abandoned&apos;)),
     Event__r.Remaining_Seats__c &lt;= 0,
     Event__r.Allow_Special_Requests__c = FALSE
 )</errorConditionFormula>

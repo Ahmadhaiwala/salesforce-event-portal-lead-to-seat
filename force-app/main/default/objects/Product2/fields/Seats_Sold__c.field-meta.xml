@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Seats_Sold__c</fullName>
+    <label>Seats Sold</label>
+    <description>Seats taken so far: Max Seats minus Remaining Seats. A formula, so it can never drift from the seat count the booking flows keep up to date.</description>
+    <formula>IF(ISBLANK(Max_Seats__c), 0, Max_Seats__c - BLANKVALUE(Remaining_Seats__c, Max_Seats__c))</formula>
+    <formulaTreatBlanksAs>BlankAsZero</formulaTreatBlanksAs>
+    <precision>18</precision>
+    <scale>0</scale>
+    <type>Number</type>
+</CustomField>

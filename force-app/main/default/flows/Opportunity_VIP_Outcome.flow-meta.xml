@@ -1,59 +1,56 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
+        <description>Approved: creates and activates the Order (the ticket) for this booking. Does nothing for a free event.</description>
+        <name>Issue_Ticket</name>
+        <label>Issue Ticket</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>TicketService</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Has_Attendee_Email</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>bookingIds</name>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>TicketService</nameSegment>
+        <offset>0</offset>
+    </actionCalls>
+    <actionCalls>
         <name>Send_Email_C</name>
         <label>Send Email C</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>emailSimple</actionName>
-        <actionType>emailSimple</actionType>
+        <actionName>EmailRelay</actionName>
+        <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>emailAddresses</name>
+            <name>toAddress</name>
             <value>
                 <elementReference>$Record.Attendee__r.Email</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>emailSubject</name>
+            <name>subject</name>
             <value>
                 <stringValue>Your special request is approved!</stringValue>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>emailBody</name>
+            <name>body</name>
             <value>
                 <elementReference>ttEmailC</elementReference>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>relatedRecordId</name>
-            <value>
-                <elementReference>$Record.Id</elementReference>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>logEmailOnSend</name>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderType</name>
-            <value>
-                <stringValue>OrgWideEmailAddress</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderAddress</name>
-            <value>
-                <stringValue>ahmadhaiwala3@gmail.com</stringValue>
-            </value>
-        </inputParameters>
-        <nameSegment>emailSimple</nameSegment>
+        <nameSegment>EmailRelay</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <actionCalls>
@@ -61,55 +58,31 @@
         <label>Send Email D</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>emailSimple</actionName>
-        <actionType>emailSimple</actionType>
+        <actionName>EmailRelay</actionName>
+        <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>emailAddresses</name>
+            <name>toAddress</name>
             <value>
                 <elementReference>$Record.Attendee__r.Email</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>emailSubject</name>
+            <name>subject</name>
             <value>
                 <stringValue>About your special request</stringValue>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>emailBody</name>
+            <name>body</name>
             <value>
                 <elementReference>ttEmailD</elementReference>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>relatedRecordId</name>
-            <value>
-                <elementReference>$Record.Id</elementReference>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>logEmailOnSend</name>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderType</name>
-            <value>
-                <stringValue>OrgWideEmailAddress</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderAddress</name>
-            <value>
-                <stringValue>ahmadhaiwala3@gmail.com</stringValue>
-            </value>
-        </inputParameters>
-        <nameSegment>emailSimple</nameSegment>
+        <nameSegment>EmailRelay</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <apiVersion>62.0</apiVersion>
@@ -173,7 +146,7 @@
             <label>Approved</label>
         </rules>
     </decisions>
-    <description>After the Event Request Approval decides a booking. Approved: take the seats off the event (never below 0), close the attendee's open Leads, send Email C. Rejected: send Email D. The approval process itself sets Registration Status and the Opportunity Stage.</description>
+    <description>After the Event Request Approval decides a booking. Approved: take the seats off the event (never below 0), close the attendee's open Leads, issue the ticket (an Order), send Email C. Rejected: send Email D. The approval process itself sets Registration Status and the Opportunity Stage.</description>
     <environments>Default</environments>
     <formulas>
         <name>fxNewSeats</name>
@@ -241,7 +214,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Has_Attendee_Email</targetReference>
+            <targetReference>Issue_Ticket</targetReference>
         </connector>
         <filterLogic>and</filterLogic>
         <filters>

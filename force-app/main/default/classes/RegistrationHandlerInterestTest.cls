@@ -50,8 +50,9 @@ private class RegistrationHandlerInterestTest {
         Assert.areEqual('Ira', l.FirstName);
         Assert.areEqual('Open - Not Contacted', l.Status);
         Assert.isTrue(l.Description.contains('Interested in: Interest Full'));
-        Opportunity o = [SELECT StageName, Registration_Status__c, Event__c FROM Opportunity WHERE Id = :r.opportunityId];
+        Opportunity o = [SELECT StageName, Registration_Status__c, Event__c, Loss_Reason__c FROM Opportunity WHERE Id = :r.opportunityId];
         Assert.areEqual('Closed Lost', o.StageName);
+        Assert.areEqual('Event Full', o.Loss_Reason__c);
         Assert.areEqual('Interest List', o.Registration_Status__c);
         Assert.areEqual(eventId('Interest Full'), o.Event__c);
     }

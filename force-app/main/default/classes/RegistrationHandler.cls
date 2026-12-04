@@ -10,6 +10,10 @@
 //   Pending Approval -> Opportunity_VIP_Prep + Opportunity_VIP_Auto_Submit send it to the approval process
 //   Approved/Rejected-> Opportunity_VIP_Outcome (after the approval decides)
 // Price: right after the Opportunity is created, EventPricing adds the ticket (event price x seats) and a Quote.
+// Stages of a booking: Event Selected -> Quote Sent (a priced event) -> Closed Won - Paid (paid online) or
+//   Closed Won (seats confirmed without an online payment). A full event with special requests waits in
+//   Pending Special Approval; a rejection or a payment link that ran out is Closed Lost with a Loss Reason.
+// Ticket: a confirmed booking with a price gets an activated Order (see TicketService).
 public without sharing class RegistrationHandler {
 
     // Properties need { get; set; } so Salesforce can fill them from the LWC's
@@ -258,7 +262,7 @@ public without sharing class RegistrationHandler {
             Name = (input.firstName.trim() + ' ' + input.lastName.trim() + ' - ' + ev.Name + (dup != null ? ' (more seats)' : '')).left(120),
             AccountId = accountId,
             CloseDate = ev.Start_Date__c == null ? Date.today() : ev.Start_Date__c.date(),
-            StageName = seatFree ? 'Closed Won' : 'Prospecting',
+            StageName = seatFree ? 'Event Selected' : 'Pending Special Approval',
             Event__c = ev.Id,
             Attendee__c = contactId,
             Seat_Count__c = wanted,
@@ -268,15 +272,26 @@ public without sharing class RegistrationHandler {
         insert opp;
         // 8b. price it: the ticket (seats x event price from the Event Tickets price book) on the booking, plus a Quote.
         //     Free events and events without a price are left as they are. Never undoes the booking.
-        EventPricing.priceBookings(new List<Opportunity>{ opp });
-        if (paid != null) {
-            // paid in full: the Quote for these seats is accepted
-            List<Quote> quotes = [SELECT Id FROM Quote WHERE OpportunityId = :opp.Id];
-            for (Quote q : quotes) {
-                q.Status = 'Accepted';
+        Boolean priced = EventPricing.priceBookings(new List<Opportunity>{ opp }) > 0;
+        if (seatFree) {
+            if (priced) {
+                // the Quote exists and is waiting to be paid
+                update new Opportunity(Id = opp.Id, StageName = 'Quote Sent');
             }
-            if (!quotes.isEmpty()) {
-                update quotes;
+            if (paid != null) {
+                // paid in full: the Quote for these seats is accepted
+                List<Quote> quotes = [SELECT Id FROM Quote WHERE OpportunityId = :opp.Id];
+                for (Quote q : quotes) {
+                    q.Status = 'Accepted';
+                }
+                if (!quotes.isEmpty()) {
+                    update quotes;
+                }
+            }
+            update new Opportunity(Id = opp.Id, StageName = paid != null ? 'Closed Won - Paid' : 'Closed Won');
+            // the ticket: an activated Order with the seats on it
+            if (priced) {
+                TicketService.issue(new Set<Id>{ opp.Id });
             }
         }
 
@@ -403,6 +418,7 @@ public without sharing class RegistrationHandler {
             Event__c = ev.Id,
             Attendee__c = contactId,
             Registration_Status__c = INTEREST,
+            Loss_Reason__c = 'Event Full',
             Description = interestLine + ' (event full, special requests off)'
         );
         insert opp;
