@@ -5,6 +5,9 @@ import getOpenEvents from '@salesforce/apex/EventController.getOpenEvents';
 import DM_SANS from '@salesforce/resourceUrl/DMSans';
 import SPACE_GROTESK from '@salesforce/resourceUrl/SpaceGrotesk';
 import registerCandidate from '@salesforce/apex/RegistrationHandler.registerCandidate';
+import getPaymentSettings from '@salesforce/apex/PaymentController.getPaymentSettings';
+import startPayment from '@salesforce/apex/PaymentController.startPayment';
+import completePayment from '@salesforce/apex/PaymentController.completePayment';
 
 const EMPTY_FORM = {
     firstName: '',
@@ -38,6 +41,7 @@ const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, 
 const EVENTS_KEY = 'eventWizardEvents';  // sessionStorage: last event list, shown instantly while fresh data loads
 const EVENTS_MAX_AGE_MS = 10 * 60 * 1000;
 const PROGRESS_KEY = 'eventWizardStep';  // sessionStorage: where they are in this visit
+const PAY_KEY = 'eventWizardPay';        // sessionStorage: the event being paid for while the visitor is at Razorpay
 
 // Screens: 3 = event page (landing), 1 = your details, 2 = your work, 4 = how many seats, 5 = result
 export default class RegistrationWizard extends LightningElement {
@@ -71,6 +75,18 @@ export default class RegistrationWizard extends LightningElement {
     calYear = 0;
     calMonthIdx = 0;
     scrollChipIntoView = false;
+
+    // Online payment (Razorpay): on only when the org has switched it on. A priced booking then goes to Razorpay
+    // to be paid, and the seats are booked when the visitor comes back with the payment confirmed.
+    paymentEnabled = false;
+    confirming = false;      // true while we ask the server whether the visitor's payment arrived
+    payLinkId = '';          // the Razorpay link the visitor came back from
+
+    @wire(getPaymentSettings)
+    wiredPayment({ data, error }) {
+        // if the settings cannot be read, payment simply stays off (the server still enforces its own rules)
+        this.paymentEnabled = !error && !!data && data.enabled === true;
+    }
 
 
     renderedCallback() {
@@ -139,6 +155,58 @@ export default class RegistrationWizard extends LightningElement {
             this.selectedEventId = prog.selectedEventId || undefined;
             this.cameFromForm = prog.cameFromForm !== false;
         }
+        this.checkReturnFromPayment();
+    }
+
+    // Razorpay sends the visitor back here with the payment link in the address. We never trust the address for
+    // "did they pay": the server asks Razorpay itself, and only then books the seats.
+    checkReturnFromPayment() {
+        let linkId = null;
+        try {
+            linkId = new URLSearchParams(window.location.search).get('razorpay_payment_link_id');
+        } catch (e) {
+            linkId = null;
+        }
+        if (!linkId) return;
+        try {
+            // clean the address so a refresh does not start this again
+            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+        } catch (e) {
+            // not important
+        }
+        const pay = this.readStore('session', PAY_KEY);
+        this.resultEvent = pay && pay.event ? pay.event : null;
+        this.payLinkId = linkId;
+        this.step = 5;
+        this.confirmPayment();
+    }
+
+    async confirmPayment() {
+        this.confirming = true;
+        this.errorText = '';
+        try {
+            this.result = await completePayment({ linkId: this.payLinkId });
+            if (this.result.outcome === 'BOOKED' || this.result.outcome === 'REFUND') {
+                this.store('session', PAY_KEY, null);
+            }
+        } catch (error) {
+            this.result = { outcome: 'PENDING_PAYMENT', message: 'We could not check your payment just now. Please try again.' };
+        } finally {
+            this.confirming = false;
+        }
+    }
+
+    handleRecheckPayment() {
+        if (!this.confirming && this.payLinkId) {
+            this.confirmPayment();
+        }
+    }
+
+    // A priced seat booking goes through payment when payment is on. A request for a full event (no seat is held yet)
+    // and a free event do not: the server decides the same way and refuses a free booking of a priced event.
+    get payNow() {
+        const e = this.selectedEvent;
+        return this.step === 4 && this.paymentEnabled && !!e && e.state === 'OPEN' && Number(e.ticketPrice) > 0;
     }
 
     // DM Sans is stored in the org (static resource) because the site does not allow fonts from other websites.
@@ -434,6 +502,9 @@ export default class RegistrationWizard extends LightningElement {
     get pickedList() { return [this.seatsText + (this.isRequest ? ' requested' : '')]; }
     get seatSubmitLabel() {
         const p = this.priceSummary;
+        if (this.payNow && p && p.showTotal) {
+            return 'Pay ' + p.total + ' for ' + this.seatsText;
+        }
         const total = p && p.showTotal && !this.isRequest ? ' · ' + p.total : '';
         return (this.isRequest ? 'Send request for ' : 'Book ') + this.seatsText + total;
     }
@@ -808,17 +879,23 @@ export default class RegistrationWizard extends LightningElement {
         if (o === 'BOOKED') return 'booked';
         if (o === 'PENDING') return 'pending';
         if (o === 'FULL') return 'interest';
+        if (o === 'PENDING_PAYMENT') return 'waiting';
+        if (o === 'NOT_PAID' || o === 'REFUND' || o === 'SOLD_OUT') return 'failed';
         return 'info';
     }
     get resultClass() { return 'result ' + this.resultKind; }
+    // "Check again" shows when we came back from Razorpay and the payment has not arrived yet
+    get canRecheck() { return this.resultKind === 'waiting' && !!this.payLinkId; }
     get resultIcon() {
-        return { booked: '✓', pending: '⏱', interest: '🔔', info: 'i' }[this.resultKind];
+        return { booked: '✓', pending: '⏱', waiting: '⏱', failed: '!', interest: '🔔', info: 'i' }[this.resultKind];
     }
     get resultTitle() {
         return {
             booked: "You're booked!",
             pending: 'Request sent',
             interest: "You're on the interest list",
+            waiting: 'Waiting for your payment',
+            failed: 'Not booked',
             info: 'Already done'
         }[this.resultKind];
     }
@@ -827,6 +904,8 @@ export default class RegistrationWizard extends LightningElement {
             booked: 'A confirmation email is on its way.',
             pending: "The event is full, so a person will decide. We'll email you.",
             interest: "We'll tell you if a seat opens up.",
+            waiting: this.result.message,
+            failed: this.result.message,
             info: this.result.message
         }[this.resultKind];
     }
@@ -861,7 +940,7 @@ export default class RegistrationWizard extends LightningElement {
 
     // ---------- ticket (result) ----------
     get ticketClass() {
-        return 'ticket ' + { booked: 't-mint', pending: 't-but', interest: 't-lav', info: 't-pink' }[this.resultKind];
+        return 'ticket ' + { booked: 't-mint', pending: 't-but', waiting: 't-but', failed: 't-pink', interest: 't-lav', info: 't-pink' }[this.resultKind];
     }
     get ticketName() { return this.resultEvent ? this.resultEvent.name : ''; }
     get ticketRows() { return this.resultRows.filter((r) => !['Event', 'Reference'].includes(r.k)); }
@@ -871,6 +950,8 @@ export default class RegistrationWizard extends LightningElement {
             booked: 'Show this at the door. A confirmation email is on its way.',
             pending: 'We will email you as soon as a person has decided.',
             interest: 'We will email you if a seat opens up.',
+            waiting: 'Payments can take a minute to show up. If you have paid, press Check again.',
+            failed: '',
             info: ''
         }[this.resultKind];
     }
@@ -1092,6 +1173,16 @@ export default class RegistrationWizard extends LightningElement {
             const input = { ...this.form, eventId: this.selectedEventId };
             if (this.step === 4) {
                 input.seatCount = this.seatQty;
+            }
+            if (this.payNow) {
+                // Pay first, then book: the server makes the payment link and we send the visitor there.
+                const start = await startPayment({ input });
+                if (!start || !/^https:\/\//i.test(start.payUrl || '')) {
+                    throw new Error('We could not start the payment. Please try again.');
+                }
+                this.store('session', PAY_KEY, { event: chosen || null, at: Date.now() });
+                window.location.assign(start.payUrl);
+                return;   // the browser is now leaving for Razorpay
             }
             const res = await registerCandidate({ input });
             await refreshApex(this.wiredEventsResult);

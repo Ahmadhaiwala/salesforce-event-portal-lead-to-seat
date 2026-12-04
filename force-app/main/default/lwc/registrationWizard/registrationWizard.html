@@ -455,6 +455,10 @@
         <!-- ================= RESULT: ticket ================= -->
         <template lwc:if={isStep5}>
             <section class="ticketwrap">
+                <template lwc:if={confirming}>
+                    <div class="confirming">Confirming your payment with Razorpay...</div>
+                </template>
+                <template lwc:else>
                 <div class={ticketClass}>
                     <div class="tl">
                         <span class="pill">{resultIcon} {resultTitle}</span>
@@ -466,6 +470,9 @@
                             </template>
                         </div>
                         <div class="tbtns">
+                            <template lwc:if={canRecheck}>
+                                <button type="button" class="btn blk" onclick={handleRecheckPayment}>Check again</button>
+                            </template>
                             <button type="button" class="btn blk" onclick={handleRegisterAnother}>Register for another event</button>
                         </div>
                     </div>
@@ -476,6 +483,7 @@
                     </div>
                 </div>
                 <button type="button" class="link" onclick={handleReset}>Not you? Start over</button>
+                </template>
             </section>
         </template>
     </div>

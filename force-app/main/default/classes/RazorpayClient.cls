@@ -1,7 +1,7 @@
 // Talks to the Razorpay REST API (Payment Links, status, refunds) and checks webhook signatures.
 //
-// Calls go through the Named Credential "Razorpay_API" (endpoint https://api.razorpay.com, key id and key
-// secret stored in Setup, never in the repo). Amounts are in paise (rupees x 100), as Razorpay expects.
+// Calls go to https://api.razorpay.com (allowed by the Remote Site Setting "Razorpay_API") with the Key ID and
+// Key Secret from the Razorpay_Config__mdt record, entered in Setup and never kept in the repo. Amounts are in paise (rupees x 100), as Razorpay expects.
 // This class never touches the database, so it can be called before any DML in a transaction
 // (Salesforce does not allow a callout after a save).
 // API version is pinned to 62.0 like the other classes the guest user reaches.
@@ -19,7 +19,7 @@ public without sharing class RazorpayClient {
         public String paymentId;
     }
 
-    @TestVisible private static final String BASE = 'callout:Razorpay_API/v1';
+    @TestVisible private static final String BASE = 'https://api.razorpay.com/v1';
     @TestVisible private static final Integer TIMEOUT_MS = 20000;
 
     // A payment link the visitor opens to pay. reference is our own unique id (Payment__c.Reference__c).
@@ -84,12 +84,22 @@ public without sharing class RazorpayClient {
         return (rupees * 100).round(System.RoundingMode.HALF_UP);
     }
 
+    // Razorpay uses HTTP Basic: Key ID as the user name, Key Secret as the password.
+    @TestVisible private static String authHeader() {
+        PaymentService.Config cfg = PaymentService.config();
+        if (String.isBlank(cfg.keyId) || String.isBlank(cfg.keySecret)) {
+            throw new RazorpayException('Razorpay keys are not set up yet.');
+        }
+        return 'Basic ' + EncodingUtil.base64Encode(Blob.valueOf(cfg.keyId + ':' + cfg.keySecret));
+    }
+
     private static Map<String, Object> send(String method, String path, String body) {
         HttpRequest req = new HttpRequest();
         req.setEndpoint(BASE + path);
         req.setMethod(method);
         req.setTimeout(TIMEOUT_MS);
-        req.setHeader('Content-Type', 'application/reply');
+        req.setHeader('Authorization', authHeader());
+        req.setHeader('Content-Type', 'application/json');
         if (body != null) {
             req.setBody(body);
         }

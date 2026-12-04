@@ -59,6 +59,8 @@ private class PaymentServiceTest {
     private static PaymentService.Config paymentsOn() {
         PaymentService.Config c = new PaymentService.Config();
         c.enabled = true;
+        c.keyId = 'rzp_test_key';
+        c.keySecret = 'test_secret';
         c.returnUrl = 'https://site.example.com/';
         c.webhookSecret = 'whsec_test';
         return c;
@@ -159,6 +161,8 @@ private class PaymentServiceTest {
         Assert.areEqual('https://rzp.io/i/new1', s.payUrl);
         Assert.isTrue(mock.lastCreate.getBody().contains('"amount":14850'), 'Razorpay is sent paise: ' + mock.lastCreate.getBody());
         Assert.isTrue(mock.lastCreate.getBody().contains('"currency":"INR"'));
+        Assert.areEqual('Basic ' + EncodingUtil.base64Encode(Blob.valueOf('rzp_test_key:test_secret')), mock.lastCreate.getHeader('Authorization'), 'the call is signed with the keys from the config');
+        Assert.areEqual('application/json', mock.lastCreate.getHeader('Content-Type'));
         Assert.isTrue(mock.lastCreate.getBody().contains('https://site.example.com/'), 'the return page is passed on');
 
         Payment__c p = [SELECT Status__c, Amount__c, Seat_Count__c, Email__c, Razorpay_Link_Id__c, Request_JSON__c, Reference__c FROM Payment__c WHERE Id = :s.paymentId];
@@ -216,6 +220,71 @@ private class PaymentServiceTest {
         Assert.areEqual(before, [SELECT COUNT() FROM Payment__c]);
     }
 
+    // ---------- seats held while someone pays ----------
+    // The Priced Event has 10 seats and 1 booking, so 9 are free. The waiting payments made in setup hold 5 of them
+    // (2 + 1 + 1 + 1), so a new visitor can start a payment for 4 seats but not 5.
+    @IsTest
+    static void seatsOthersArePayingForAreHeldBackFromNewPayments() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Assert.areEqual(5, PaymentService.heldSeats(eventId('Priced Event'), 'nobody@pay.test'));
+
+        Test.startTest();
+        try {
+            PaymentService.createPayment(formFor('Priced Event', 'new1@pay.test', 5));
+            Assert.fail('4 are free: 5 would take seats someone is paying for');
+        } catch (PaymentService.PaymentException e) {
+            Assert.isTrue(e.getMessage().contains('Only 4 seats are free'), e.getMessage());
+        }
+        PaymentService.PaymentStart ok = PaymentService.createPayment(formFor('Priced Event', 'new1@pay.test', 4));
+        Test.stopTest();
+        Assert.isNotNull(ok.paymentId);
+
+        // now every free seat is held: the next visitor is told to wait, not sold a seat that may be needed
+        try {
+            PaymentService.createPayment(formFor('Priced Event', 'new2@pay.test', 1));
+            Assert.fail('all free seats are held');
+        } catch (PaymentService.PaymentException e) {
+            Assert.isTrue(e.getMessage().contains('being held'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void aVisitorStartingAgainDoesNotHoldSeatsAgainstThemselves() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        // pay1@pay.test already holds 2 seats; the other holds are 3, so 9 - 3 = 6 are free to them
+        Assert.areEqual(3, PaymentService.heldSeats(eventId('Priced Event'), 'pay1@pay.test'));
+        Test.startTest();
+        PaymentService.PaymentStart s = PaymentService.createPayment(formFor('Priced Event', 'pay1@pay.test', 5));
+        Test.stopTest();
+        Assert.isNotNull(s.paymentId);
+    }
+
+    @IsTest
+    static void aHoldEndsWhenItsPaymentLinkRunsOut() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        for (Payment__c p : [SELECT Id FROM Payment__c WHERE Status__c = 'Created']) {
+            Test.setCreatedDate(p.Id, Datetime.now().addMinutes(-(PaymentService.LINK_MINUTES + 5)));
+        }
+        Assert.areEqual(0, PaymentService.heldSeats(eventId('Priced Event'), 'nobody@pay.test'), 'old waiting payments hold nothing');
+        Test.startTest();
+        PaymentService.PaymentStart s = PaymentService.createPayment(formFor('Priced Event', 'new3@pay.test', 5));
+        Test.stopTest();
+        Assert.isNotNull(s.paymentId);
+    }
+
+    @IsTest
+    static void aPaymentThatIsDoneNoLongerHoldsSeats() {
+        PaymentService.testConfig = paymentsOn();
+        Integer before = PaymentService.heldSeats(eventId('Priced Event'), 'nobody@pay.test');
+        Test.startTest();
+        PaymentService.markPaid('plink_PAID1', 'pay_ABC');   // its 2 seats are now a real booking, not a hold
+        Test.stopTest();
+        Assert.areEqual(before - 2, PaymentService.heldSeats(eventId('Priced Event'), 'nobody@pay.test'));
+    }
+
     // ---------- money arrives ----------
     @IsTest
     static void aPaidPaymentBecomesAConfirmedPaidBookingWithAnAcceptedQuote() {
@@ -256,6 +325,7 @@ private class PaymentServiceTest {
 
     @IsTest
     static void whenTheSeatsWentBeforePaymentTheMoneyIsRefunded() {
+        PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         RzpMock mock = new RzpMock();
         Test.setMock(HttpCalloutMock.class, mock);
 
@@ -277,6 +347,7 @@ private class PaymentServiceTest {
 
     @IsTest
     static void payingForSomethingYouAlreadyHaveIsRefundedToo() {
+        PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         Test.setMock(HttpCalloutMock.class, new RzpMock());
         Test.startTest();
         RegistrationHandler.RegistrationResult r = PaymentService.markPaid('plink_DUP1', 'pay_DUP');
@@ -288,6 +359,7 @@ private class PaymentServiceTest {
 
     @IsTest
     static void aFailedRefundStaysFlaggedForSomeoneToDoByHand() {
+        PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         // no mock for the refund call: the queued job's callout fails
         Test.setMock(HttpCalloutMock.class, new DownMock());
         Test.startTest();
@@ -301,6 +373,7 @@ private class PaymentServiceTest {
     // ---------- the visitor comes back ----------
     @IsTest
     static void comingBackAfterPayingBooksTheSeats() {
+        PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         linkStatus = 'paid';
         Test.setMock(HttpCalloutMock.class, new RzpMock());
         Test.startTest();
@@ -312,6 +385,7 @@ private class PaymentServiceTest {
 
     @IsTest
     static void comingBackBeforePayingBooksNothing() {
+        PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         linkStatus = 'created';
         Test.setMock(HttpCalloutMock.class, new RzpMock());
         Test.startTest();
@@ -324,6 +398,7 @@ private class PaymentServiceTest {
 
     @IsTest
     static void anExpiredLinkIsMarkedExpired() {
+        PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         linkStatus = 'expired';
         Test.setMock(HttpCalloutMock.class, new RzpMock());
         Test.startTest();

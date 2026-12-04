@@ -17,6 +17,8 @@ public without sharing class PaymentService {
 
     public class Config {
         public Boolean enabled = false;
+        public String keyId;
+        public String keySecret;
         public String webhookSecret;
         public String returnUrl;
     }
@@ -46,6 +48,8 @@ public without sharing class PaymentService {
         Razorpay_Config__mdt rec = Razorpay_Config__mdt.getInstance('Default');
         if (rec != null) {
             c.enabled = rec.Enabled__c == true;
+            c.keyId = rec.Key_Id__c;
+            c.keySecret = rec.Key_Secret__c;
             c.webhookSecret = rec.Webhook_Secret__c;
             c.returnUrl = rec.Return_Url__c;
         }
@@ -77,8 +81,11 @@ public without sharing class PaymentService {
         }
         String email = input.email.trim().toLowerCase();
 
+        // The event row is locked until this transaction ends, which is after the hold below is saved. Two people
+        // starting a payment for the last seat are therefore handled one after the other: the second one sees the
+        // first one's hold and is turned away.
         List<Product2> events = [
-            SELECT Id, Name, Status__c, IsActive, Remaining_Seats__c FROM Product2 WHERE Id = :input.eventId
+            SELECT Id, Name, Status__c, IsActive, Remaining_Seats__c FROM Product2 WHERE Id = :input.eventId FOR UPDATE
         ];
         if (events.isEmpty()) {
             throw new PaymentException('Event not found.');
@@ -87,10 +94,19 @@ public without sharing class PaymentService {
         if (ev.Status__c != 'Open' || ev.IsActive != true) {
             throw new PaymentException('This event is no longer open.');
         }
-        if (ev.Remaining_Seats__c == null || ev.Remaining_Seats__c < seats) {
-            throw new PaymentException(ev.Remaining_Seats__c != null && ev.Remaining_Seats__c > 0
-                ? 'Only ' + Integer.valueOf(ev.Remaining_Seats__c) + ' seats are left. Please choose fewer seats.'
-                : 'This event is full.');
+        if (ev.Remaining_Seats__c == null || ev.Remaining_Seats__c <= 0) {
+            throw new PaymentException('This event is full.');
+        }
+        // Seats other people are paying for right now are held for them until their payment link runs out.
+        Integer held = heldSeats(ev.Id, email);
+        Integer free = Integer.valueOf(ev.Remaining_Seats__c) - held;
+        if (free < seats) {
+            if (held > 0) {
+                throw new PaymentException(free > 0
+                    ? 'Only ' + free + ' seats are free right now, because others are paying for the rest. Please choose fewer seats, or try again in a few minutes.'
+                    : 'The last seats are being held for people who are paying right now. Please try again in a few minutes, in case one is not completed.');
+            }
+            throw new PaymentException('Only ' + Integer.valueOf(ev.Remaining_Seats__c) + ' seats are left. Please choose fewer seats.');
         }
         PricebookEntry price = EventPricing.entriesFor(new Set<Id>{ ev.Id }).get(ev.Id);
         if (!EventPricing.isPriced(price)) {
@@ -128,6 +144,22 @@ public without sharing class PaymentService {
         start.payUrl = link.shortUrl;
         start.amount = amount;
         return start;
+    }
+
+    // Seats held for payments that are still open: started within the link's lifetime and not finished yet.
+    // The same person starting again does not hold seats against themselves. A hold ends by itself when the link
+    // runs out, so a visitor who walks away frees their seats without anyone having to clean up.
+    @TestVisible
+    private static Integer heldSeats(Id eventId, String exceptEmail) {
+        Datetime since = Datetime.now().addMinutes(-LINK_MINUTES);
+        Decimal total = 0;
+        for (AggregateResult r : [
+            SELECT SUM(Seat_Count__c) seats FROM Payment__c
+            WHERE Event__c = :eventId AND Status__c = 'Created' AND CreatedDate > :since AND Email__c != :exceptEmail
+        ]) {
+            total = (Decimal) r.get('seats');
+        }
+        return total == null ? 0 : Integer.valueOf(total);
     }
 
     // ---------- 2. the visitor came back ----------
