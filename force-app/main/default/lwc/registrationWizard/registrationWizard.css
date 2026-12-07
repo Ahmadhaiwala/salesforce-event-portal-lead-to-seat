@@ -210,17 +210,14 @@
 .chip-almost { color: #B07A00; }
 .chip-approval { color: var(--red); }
 .chip-interest { color: var(--blue); }
-.info { background: none; border: 0; padding: 2px; color: var(--muted); display: grid; place-items: center; border-radius: 50%; }
-.info:hover { color: var(--ink); }
 /* seats left on an event card: a big number (amber when nearly full); a full event shows the SOLD OUT stamp instead */
-.bleft { display: flex; align-items: baseline; gap: 6px; color: var(--green); white-space: nowrap; }
-.bleft.almost { color: #B07A00; }
-.bleft b { font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
-.bleft span { font-size: 12.5px; font-weight: 800; color: var(--ink); }
-.bsold { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
-.bsold small { font-size: 12px; color: #4A3F3F; white-space: nowrap; }
+.bstat { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.bnote { font-size: 12px; color: #4A3F3F; white-space: nowrap; }
+.bnt::after { content: " \00B7 "; }
+.blink { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; font-weight: 800; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.bstamp.open { color: var(--green); border-color: var(--green); }
+.bstamp.almost { color: #B07A00; border-color: #B07A00; }
 .bstamp { font-size: 12px; padding: 1px 8px; border-width: 2px; }
-.info svg { width: 18px; height: 18px; }
 .cta { background: var(--ink); color: #fff; border-radius: 999px; padding: 9px 16px; font-size: 12.5px; font-weight: 700; white-space: nowrap; flex: none; }
 .skel { background: linear-gradient(90deg, #E8E8E8 25%, #F4F4F4 50%, #E8E8E8 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -518,9 +515,8 @@
     .b2 p { font-size: 11.5px; }
     .b2 .bt { margin-top: 8px; }
     .chip { font-size: 12px; padding: 3px 9px 3px 7px; }
-    .bleft b { font-size: 24px; }
-    .bleft span { font-size: 11.5px; }
-    .bsold small { display: none; }
+    .bstat.approval .bnt, .bstat.interest .bnt { display: none; }
+    .bnote, .blink { font-size: 11.5px; }
     .bstamp { font-size: 11px; }
     .cta { padding: 8px 13px; font-size: 12px; }
     .b2:hover { transform: none; }
