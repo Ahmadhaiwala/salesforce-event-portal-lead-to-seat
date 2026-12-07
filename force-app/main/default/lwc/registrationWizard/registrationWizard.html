@@ -164,12 +164,12 @@
                             <div class="bd">
                                 <div class="prow"><span class="pill">&#9719; {ev.pillText}</span></div>
                                 <h3>{ev.name}</h3>
-                                <p>{ev.tagline}</p>
+                                <p><span class="tgt">{ev.tagline}</span><button type="button" class="blink more" data-id={ev.id} onclick={openDetails}>More &rsaquo;</button></p>
                                 <div class="bt">
                                     <div class="bl">
                                         <div class={ev.statusClass} title={ev.chipTitle}>
                                             <span class={ev.stampClass}>{ev.stampText}</span>
-                                            <small class="bnote"><span class="bnt">{ev.noteText}</span><button type="button" class="blink" data-id={ev.id} onclick={openDetails}>Details</button></small>
+                                            <small class="bnote"><span class="bnt">{ev.noteText}</span></small>
                                         </div>
                                     </div>
                                     <span class="cta">{ev.ctaLabel}</span>

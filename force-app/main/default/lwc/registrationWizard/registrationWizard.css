@@ -198,7 +198,9 @@
 .b2 .bd { display: flex; flex-direction: column; flex: 1; min-width: 0; padding-right: 0; }
 .b2 .bd .pill { font-size: 11px; padding: 4px 11px; }
 .b2 h3 { margin: 8px 0 0; font-size: 15.5px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.b2 p { margin: 2px 0 0; font-size: 12px; color: #4a4a4a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
+.b2 p { margin: 2px 0 0; font-size: 12px; color: #4a4a4a; display: flex; align-items: baseline; gap: 6px; min-height: 15px; }
+.b2 .tgt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b2 .more { flex: none; white-space: nowrap; }
 .prow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .prow .pill { white-space: nowrap; }
 /* bottom row of an event card: status chip + info icon on the left, the action button on the right */
@@ -213,7 +215,6 @@
 /* seats left on an event card: a big number (amber when nearly full); a full event shows the SOLD OUT stamp instead */
 .bstat { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
 .bnote { font-size: 12px; color: #4A3F3F; white-space: nowrap; }
-.bnt::after { content: " \00B7 "; }
 .blink { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; font-weight: 800; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .bstamp.open { color: var(--green); border-color: var(--green); }
 .bstamp.almost { color: #B07A00; border-color: #B07A00; }
