@@ -90,6 +90,24 @@ private class PaymentControllerTest {
     }
 
     @IsTest
+    static void startPaymentWithTheVisitPassNeedsNoSecondCheck() {
+        PaymentService.testConfig = paymentsOn();
+        TurnstileVerifier.Config t = new TurnstileVerifier.Config();
+        t.enabled = true;
+        t.siteKey = 'site';
+        t.secret = 'secret';
+        TurnstileVerifier.testConfig = t;
+        RzpMock mock = new RzpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        RegistrationHandler.CandidateInput input = form();
+        input.visitPass = TurnstileVerifier.makeVisitPass();
+        Test.startTest();
+        PaymentService.PaymentStart s = PaymentController.startPayment(input);
+        Test.stopTest();
+        Assert.areEqual('https://rzp.io/i/ctrl1', s.payUrl);
+    }
+
+    @IsTest
     static void startPaymentTurnsProblemsIntoAMessageForThePage() {
         // payments are off
         try {

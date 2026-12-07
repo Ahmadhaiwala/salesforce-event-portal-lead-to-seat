@@ -39,8 +39,9 @@ public without sharing class RegistrationHandler {
         // as one more booking under their name (with its own reference, price and payment); without this flag a
         // second booking for the same event is refused with the ALREADY answer.
         @AuraEnabled public Boolean addSeats { get; set; }
-        // One-time token from the Turnstile security check on the page (see TurnstileVerifier).
-        @AuraEnabled public String turnstileToken { get; set; }
+        // The visit pass the visitor earned from the security check when they opened the site (see TurnstileVerifier).
+        // The check is made once per visit; bookings, interest-list requests and payments show the pass.
+        @AuraEnabled public String visitPass { get; set; }
     }
 
     // What the page needs to draw the security check. The site key is public; the secret never leaves Apex.
@@ -102,8 +103,8 @@ public without sharing class RegistrationHandler {
     @AuraEnabled
     public static RegistrationResult registerCandidate(CandidateInput input) {
         try {
-            // First, before anything is saved: the security check (a callout cannot follow a save).
-            String problem = TurnstileVerifier.check(input == null ? null : input.turnstileToken);
+            // First, before anything is saved: the visit pass from the security check made when the site was opened.
+            String problem = TurnstileVerifier.checkVisit(input == null ? null : input.visitPass);
             if (problem != null) {
                 throw fail(problem);
             }

@@ -80,11 +80,11 @@ export default class RegistrationWizard extends LightningElement {
     calYear = 0;
     calMonthIdx = 0;
     scrollChipIntoView = false;
-    // Turnstile security check: shown only when it is switched on in the org. The token is the
-    // one-time proof that the visitor passed; it is sent with the booking and checked by Apex.
+    // Turnstile security check: shown only when it is switched on in the org, once, when the site is opened.
+    // Passing it earns the visit pass (visitPass below), which is all a booking, an interest-list request or a
+    // payment shows later: the visitor is not checked again until the pass runs out.
     turnstileEnabled = false;
     turnstileSiteKey = '';
-    turnstileToken = '';
 
     // First-visit check: nobody sees the event list until they pass it (and the server refuses the list
     // to anyone without the pass it hands out). visitPass stays undefined until the list may be loaded.
@@ -152,18 +152,21 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     get showTurnstile() { return this.turnstileEnabled && !!this.turnstileSiteKey; }
-    // nothing to wait for when the check is off
-    get checkPending() { return this.showTurnstile && !this.turnstileToken; }
 
-    handleTurnstile(event) {
-        this.turnstileToken = event.detail.token || '';
-    }
-
-    // a token works once, so every attempt (even a failed one) needs a fresh check
-    resetTurnstile() {
-        this.turnstileToken = '';
-        const widget = this.template.querySelector('c-turnstile-check');
-        if (widget) widget.reset();
+    // The visit pass ran out (the server says so): go back to the entrance check, once. Returns true when that is
+    // what the error was, so the caller does not also show it as a failure.
+    passExpired(error) {
+        if (!this.showTurnstile || !this.errorMessage(error).includes('security check')) return false;
+        this.store('session', VISIT_KEY, null);
+        this.store('session', EVENTS_KEY, null);
+        this.events = [];
+        this.eventsLoaded = false;
+        this.selectedEventId = null;
+        this.interestEventId = null;
+        this.modalState = '';
+        this.step = 3;
+        this.visitPass = undefined;
+        return true;
     }
 
 
@@ -407,15 +410,8 @@ export default class RegistrationWizard extends LightningElement {
             this.eventsLoaded = true;
             this.store('session', EVENTS_KEY, { at: Date.now(), events: value.data });
         } else if (value.error) {
-            if (this.errorMessage(value.error).includes('security check')) {
-                // the pass ran out (or was refused): ask for the check again
-                this.store('session', VISIT_KEY, null);
-                this.store('session', EVENTS_KEY, null);
-                this.events = [];
-                this.eventsLoaded = false;
-                this.selectedEventId = null;
-                this.step = 3;
-                this.visitPass = undefined;
+            if (this.passExpired(value.error)) {
+                // the pass ran out (or was refused): the check is asked for again
             } else {
                 this.showError('Could not load events', value.error);
             }
@@ -567,7 +563,7 @@ export default class RegistrationWizard extends LightningElement {
     get canGoNext() { return this.step === 1 || this.step === 2; }
     get selectedEvent() { return this.events.find((e) => e.id === this.selectedEventId); }
     // Step 4: the visitor chooses how many seats (1 to 5, and never more than are left).
-    get submitDisabled() { return this.isSubmitting || !this.selectedEventId || this.checkPending; }
+    get submitDisabled() { return this.isSubmitting || !this.selectedEventId; }
     get isRequest() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
     // One chair card for each of 1 to 5. On an open event the cards above the seats left are greyed out and cannot be picked.
     get qtyOptions() {
@@ -1121,13 +1117,8 @@ export default class RegistrationWizard extends LightningElement {
             this.interestEventId = id;
             this.modalError = '';
             this.errors = {};
-            this.turnstileToken = '';
             if (this.isProfileComplete()) {
-                if (this.showTurnstile) {
-                    this.modalState = 'verify';   // one click after the security check
-                } else {
-                    await this.submitInterest();
-                }
+                await this.submitInterest();
             } else {
                 this.modalState = 'form';
             }
@@ -1147,7 +1138,6 @@ export default class RegistrationWizard extends LightningElement {
     // ---------- interest-list popup ----------
     get showInterest() { return !!this.interestEventId; }
     get modalIsForm() { return this.modalState === 'form'; }
-    get modalIsVerify() { return this.modalState === 'verify'; }
     get modalIsBusy() { return this.modalState === 'busy'; }
     get modalIsDone() { return this.modalState === 'done'; }
     get interestEvent() {
@@ -1196,13 +1186,7 @@ export default class RegistrationWizard extends LightningElement {
         return Object.keys(errors).length === 0;
     }
 
-    handleVerifiedJoin() {
-        if (this.checkPending) return;
-        this.submitInterest();
-    }
-
     handleInterestSubmit() {
-        if (this.checkPending) return;
         if (!this.validateProfile()) return;
         this.saveForm();
         this.submitInterest();
@@ -1212,7 +1196,7 @@ export default class RegistrationWizard extends LightningElement {
         this.modalState = 'busy';
         this.modalError = '';
         try {
-            const res = await registerCandidate({ input: { ...this.form, eventId: this.interestEventId, turnstileToken: this.turnstileToken } });
+            const res = await registerCandidate({ input: { ...this.form, eventId: this.interestEventId, visitPass: this.visitPass } });
             await refreshApex(this.wiredEventsResult);
             this.interestResult = res;
             if ((res.outcome === 'FULL' && res.interestRecorded) || res.outcome === 'ALREADY') {
@@ -1222,15 +1206,14 @@ export default class RegistrationWizard extends LightningElement {
                 this.modalState = 'form';
             }
         } catch (error) {
-            this.modalError = this.errorMessage(error);
-            this.modalState = 'form';
-        } finally {
-            this.resetTurnstile();
+            if (!this.passExpired(error)) {
+                this.modalError = this.errorMessage(error);
+                this.modalState = 'form';
+            }
         }
     }
 
     closeInterest() {
-        this.turnstileToken = '';
         this.interestEventId = null;
         this.modalState = '';
         this.modalError = '';
@@ -1288,11 +1271,9 @@ export default class RegistrationWizard extends LightningElement {
                     this.interestEventId = this.selectedEventId;
                     this.selectedEventId = null;
                     this.modalError = '';
-                    this.turnstileToken = '';
                     this.step = 3;
                     this.saveProgress();
-                    this.modalState = this.showTurnstile ? 'verify' : 'busy';
-                    if (!this.showTurnstile) await this.submitInterest();
+                    await this.submitInterest();
                 } else {
                     this.handleToSeats();
                 }
@@ -1323,7 +1304,6 @@ export default class RegistrationWizard extends LightningElement {
         this.errorText = '';
         this.seatQty = 1;
         this.addSeatsInfo = null;
-        this.turnstileToken = '';
         this.step = 4;
         this.saveProgress();
     }
@@ -1338,7 +1318,7 @@ export default class RegistrationWizard extends LightningElement {
         this.errorText = '';
         const chosen = this.events.find((e) => e.id === this.selectedEventId);
         try {
-            const input = { ...this.form, eventId: this.selectedEventId, turnstileToken: this.turnstileToken };
+            const input = { ...this.form, eventId: this.selectedEventId, visitPass: this.visitPass };
             if (this.step === 4) {
                 input.seatCount = this.seatQty;
                 if (this.addSeatsInfo) {
@@ -1379,10 +1359,11 @@ export default class RegistrationWizard extends LightningElement {
                 this.saveProgress();
             }
         } catch (error) {
-            this.showError('Registration failed', error);
+            if (!this.passExpired(error)) {
+                this.showError('Registration failed', error);
+            }
         } finally {
             this.isSubmitting = false;
-            this.resetTurnstile();
         }
     }
 

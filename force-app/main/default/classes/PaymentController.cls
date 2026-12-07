@@ -19,9 +19,9 @@ public without sharing class PaymentController {
     @AuraEnabled
     public static PaymentService.PaymentStart startPayment(RegistrationHandler.CandidateInput input) {
         try {
-            // Every payment link costs a call to Razorpay and a saved row, so it needs the same one-time
-            // human check as a booking. The check is a callout, so it comes first.
-            String problem = TurnstileVerifier.check(input == null ? null : input.turnstileToken);
+            // Every payment link costs a call to Razorpay and a saved row, so it needs the visit pass earned
+            // from the security check when the site was opened (the check is not asked again here).
+            String problem = TurnstileVerifier.checkVisit(input == null ? null : input.visitPass);
             if (problem != null) {
                 throw fail(problem);
             }

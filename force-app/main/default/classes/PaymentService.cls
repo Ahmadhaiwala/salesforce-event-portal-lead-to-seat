@@ -135,9 +135,9 @@ public without sharing class PaymentService {
             (input.firstName.trim() + ' ' + input.lastName.trim()).left(100), email,
             cfg.returnUrl, LINK_MINUTES);
 
-        // keep the form, but never the one-time security token
+        // keep the form, but not the visit pass (it expires, and the booking made after payment does not need it)
         RegistrationHandler.CandidateInput saved = input;
-        saved.turnstileToken = null;
+        saved.visitPass = null;
         Payment__c p = new Payment__c(
             Status__c = 'Created',
             Event__c = ev.Id,

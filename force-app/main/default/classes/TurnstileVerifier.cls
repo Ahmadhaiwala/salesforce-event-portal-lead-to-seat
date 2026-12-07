@@ -38,10 +38,10 @@ public without sharing class TurnstileVerifier {
     }
 
     // ---------- visit pass ----------
-    // The first check (when someone opens the site) earns a "visit pass": the expiry time plus an HMAC of it,
-    // made with the secret key. It needs no storage, cannot be forged without the secret, and lets the
-    // event list refuse anyone who skipped the check (a scraper calling Apex directly). It is not used for
-    // bookings: every booking still needs its own one-time check.
+    // The one check (when someone opens the site) earns a "visit pass": the expiry time plus an HMAC of it,
+    // made with the secret key. It needs no storage, cannot be forged without the secret, and lets the event
+    // list, bookings, interest-list requests and payments refuse anyone who skipped the check (a script calling
+    // Apex directly). Nobody is asked to check again during the visit; when the pass runs out the page asks once more.
     @TestVisible private static final Integer VISIT_MINUTES = 60;
 
     public static String makeVisitPass() {
@@ -77,7 +77,24 @@ public without sharing class TurnstileVerifier {
         return EncodingUtil.convertToHex(mac);
     }
 
+    // For a booking, an interest-list request or a payment: returns null when the visitor holds a genuine visit
+    // pass (or the check is off), or the message to show them when not. No callout, so it can run any time.
+    public static String checkVisit(String pass) {
+        Config c = config();
+        if (!c.enabled) {
+            return null;
+        }
+        if (String.isBlank(c.secret)) {
+            return 'The security check is turned on but not set up yet. Please contact the organiser.';
+        }
+        if (isVisitPassValid(pass)) {
+            return null;
+        }
+        return 'Your security check has run out. Please complete the security check again.';
+    }
+
     // Returns null when the visitor may go on, or the message to show them when not.
+    // Used once per visit, when the site is opened (RegistrationHandler.startVisit).
     // Must run before any DML: Salesforce does not allow a callout after uncommitted changes.
     public static String check(String token) {
         Config c = config();

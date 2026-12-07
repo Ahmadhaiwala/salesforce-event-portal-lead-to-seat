@@ -289,21 +289,9 @@
                                             <input class={cls.yearsOfExperience} type="number" name="yearsOfExperience" min="0" max="60" step="1" value={form.yearsOfExperience} onchange={handleChange}/>
                                             <span class="err">{errors.yearsOfExperience}</span></label>
                                     </div>
-                                    <template lwc:if={showTurnstile}>
-                                        <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleTurnstile}></c-turnstile-check></div>
-                                    </template>
                                     <div class="mbtns">
                                         <button type="button" class="btn ghost" onclick={closeInterest}>Cancel</button>
-                                        <button type="button" class="btn blk" onclick={handleInterestSubmit} disabled={checkPending}>Join the list</button>
-                                    </div>
-                                </template>
-
-                                <template lwc:if={modalIsVerify}>
-                                    <p class="sub">This event is full and takes no special requests. Confirm below and we will add {form.firstName} to the interest list and let you know if a seat opens up.</p>
-                                    <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleTurnstile}></c-turnstile-check></div>
-                                    <div class="mbtns">
-                                        <button type="button" class="btn ghost" onclick={closeInterest}>Cancel</button>
-                                        <button type="button" class="btn blk" onclick={handleVerifiedJoin} disabled={checkPending}>Join the list</button>
+                                        <button type="button" class="btn blk" onclick={handleInterestSubmit}>Join the list</button>
                                     </div>
                                 </template>
                             </div>
@@ -498,9 +486,6 @@
                             </template>
                         </div>
                         <p class="sub">{qtyHint}</p>
-                        <template lwc:if={showTurnstile}>
-                            <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleTurnstile}></c-turnstile-check></div>
-                        </template>
                     </div>
                     <div class="sbcard sbact">
                         <div class="sbsum"><b>{summaryTitle}</b><span>{summarySub}</span></div>

@@ -48,14 +48,14 @@ private class TurnstileVerifierTest {
         return ev;
     }
 
-    private static RegistrationHandler.CandidateInput makeInput(Id eventId, String token) {
+    private static RegistrationHandler.CandidateInput makeInput(Id eventId, String pass) {
         RegistrationHandler.CandidateInput i = new RegistrationHandler.CandidateInput();
         i.firstName = 'Tara';
         i.lastName = 'Stile';
         i.email = 'tara.stile@turnstile.test';
         i.eventId = eventId;
         i.seatCount = 1;
-        i.turnstileToken = token;
+        i.visitPass = pass;
         return i;
     }
 
@@ -179,38 +179,50 @@ private class TurnstileVerifierTest {
     }
 
     @IsTest
-    static void register_failedCheck_savesNothing() {
+    static void register_withoutAValidPass_savesNothing() {
         Product2 ev = makeEvent();
         turnOn();
-        Test.setMock(HttpCalloutMock.class, new CloudflareMock(200, '{"success":false}'));
-        Test.startTest();
-        try {
-            RegistrationHandler.registerCandidate(makeInput(ev.Id, 'bad-token'));
-            System.assert(false, 'should have been refused');
-        } catch (AuraHandledException e) {
-            System.assertEquals('The security check did not pass. Please try again.', e.getMessage());
+        CloudflareMock cf = new CloudflareMock(200, '{"success":true}');
+        Test.setMock(HttpCalloutMock.class, cf);
+        String forged = String.valueOf(Datetime.now().addMinutes(30).getTime()) + '.deadbeef';
+        for (String pass : new List<String>{ null, '', 'open', forged }) {
+            try {
+                RegistrationHandler.registerCandidate(makeInput(ev.Id, pass));
+                System.assert(false, 'should have been refused: ' + pass);
+            } catch (AuraHandledException e) {
+                System.assertEquals('Your security check has run out. Please complete the security check again.', e.getMessage());
+            }
         }
-        try {
-            RegistrationHandler.registerCandidate(makeInput(ev.Id, null));
-            System.assert(false, 'should have been refused');
-        } catch (AuraHandledException e) {
-            System.assertEquals('Please complete the security check.', e.getMessage());
-        }
-        Test.stopTest();
+        System.assertEquals(0, cf.calls, 'a pass is checked here, Cloudflare is not asked');
         System.assertEquals(0, [SELECT COUNT() FROM Opportunity WHERE Event__c = :ev.Id]);
         System.assertEquals(0, [SELECT COUNT() FROM Contact WHERE Email = 'tara.stile@turnstile.test']);
         System.assertEquals(0, [SELECT COUNT() FROM Lead WHERE Email = 'tara.stile@turnstile.test']);
     }
 
     @IsTest
-    static void register_passedCheck_books() {
+    static void register_withThePass_books_andTheSamePassWorksAgain() {
         Product2 ev = makeEvent();
+        Product2 ev2 = makeEvent();
         turnOn();
-        Test.setMock(HttpCalloutMock.class, new CloudflareMock(200, '{"success":true}'));
+        CloudflareMock cf = new CloudflareMock(200, '{"success":true}');
+        Test.setMock(HttpCalloutMock.class, cf);
+        String pass = TurnstileVerifier.makeVisitPass();
         Test.startTest();
-        RegistrationHandler.RegistrationResult res = RegistrationHandler.registerCandidate(makeInput(ev.Id, 'good-token'));
+        RegistrationHandler.RegistrationResult first = RegistrationHandler.registerCandidate(makeInput(ev.Id, pass));
+        RegistrationHandler.RegistrationResult second = RegistrationHandler.registerCandidate(makeInput(ev2.Id, pass));
         Test.stopTest();
-        System.assertNotEquals(null, res.opportunityId);
-        System.assertEquals(1, [SELECT COUNT() FROM Opportunity WHERE Event__c = :ev.Id]);
+        System.assertNotEquals(null, first.opportunityId);
+        System.assertNotEquals(null, second.opportunityId);
+        System.assertEquals(0, cf.calls, 'no second check during the visit');
+    }
+
+    @IsTest
+    static void checkVisit_offMeansAnyone_onNeedsAGenuinePass() {
+        System.assertEquals(null, TurnstileVerifier.checkVisit(null));
+        turnOn();
+        System.assertNotEquals(null, TurnstileVerifier.checkVisit(null));
+        System.assertEquals(null, TurnstileVerifier.checkVisit(TurnstileVerifier.makeVisitPass()));
+        TurnstileVerifier.testConfig.secret = null;
+        System.assert(TurnstileVerifier.checkVisit('x').contains('not set up'));
     }
 }

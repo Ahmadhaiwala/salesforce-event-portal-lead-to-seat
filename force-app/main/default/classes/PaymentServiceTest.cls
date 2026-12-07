@@ -138,7 +138,7 @@ private class PaymentServiceTest {
         i.email = email;
         i.eventId = eventId(eventName);
         i.seatCount = seats;
-        i.turnstileToken = 'one-time-token';
+        i.visitPass = 'a-visit-pass';
         return i;
     }
 
