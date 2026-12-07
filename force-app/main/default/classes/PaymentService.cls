@@ -195,7 +195,18 @@ public without sharing class PaymentService {
 
     // ---------- 2. the visitor came back ----------
     // Asks Razorpay (not the browser) whether the link was paid. The callout comes first, before any save.
+    // One shortcut: a payment already marked Booked was confirmed by Razorpay itself (the webhook or an earlier
+    // visit), so the answer is known and the round trip to Razorpay is skipped.
     public static RegistrationHandler.RegistrationResult complete(String linkId) {
+        if (String.isNotBlank(linkId)) {
+            List<Payment__c> done = [
+                SELECT Id, Status__c, Amount__c, Opportunity__c FROM Payment__c
+                WHERE Razorpay_Link_Id__c = :linkId AND Status__c = 'Booked' LIMIT 1
+            ];
+            if (!done.isEmpty() && done[0].Opportunity__c != null) {
+                return bookedResult(done[0]);
+            }
+        }
         RazorpayClient.PaymentLink info = RazorpayClient.getPaymentLink(linkId);
         if (info.status == 'paid') {
             return markPaid(linkId, info.paymentId);

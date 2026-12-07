@@ -389,6 +389,21 @@ private class PaymentServiceTest {
     }
 
     @IsTest
+    static void aPaymentAlreadyBookedIsAnsweredWithoutAskingRazorpay() {
+        PaymentService.testConfig = paymentsOn();
+        linkStatus = 'paid';
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Test.startTest();
+        Assert.areEqual('BOOKED', PaymentService.complete('plink_PAID1').outcome);
+        // Razorpay goes down: the second visit still shows the booking, and no call to Razorpay is made
+        Test.setMock(HttpCalloutMock.class, new DownMock());
+        RegistrationHandler.RegistrationResult again = PaymentService.complete('plink_PAID1');
+        Test.stopTest();
+        Assert.areEqual('BOOKED', again.outcome);
+        Assert.isNotNull(again.registrationName);
+    }
+
+    @IsTest
     static void comingBackBeforePayingBooksNothing() {
         PaymentService.testConfig = paymentsOn();   // the keys the calls are signed with
         linkStatus = 'created';
