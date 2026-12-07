@@ -443,23 +443,23 @@
                 <template lwc:if={eventBar}>
                     <div class={eventBar.bannerClass}>
                         <div class="sbstub"><small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i></div>
+                        <div class="sbperf" aria-hidden="true"></div>
                         <div class="sbtext">
-                            <div class="sbtop">
-                                <h2>{eventBar.name}</h2>
-                                <button type="button" class="link inline" onclick={handleChangeEvent}>Change event</button>
+                            <div class="sbhead">
+                                <template lwc:if={eventBar.soldOut}>
+                                    <div class="sbstatus"><span class="sbstamp">SOLD OUT</span><span class="sbnote">{eventBar.soldOutNote}</span></div>
+                                </template>
+                                <template lwc:else>
+                                    <span class={eventBar.statusChipClass}>{eventBar.seats}</span>
+                                </template>
+                                <button type="button" class="sbchange" onclick={handleChangeEvent}>Change event</button>
                             </div>
-                            <template lwc:if={eventBar.hasPrice}>
-                                <div class="ptag sbtag" title="Price of one ticket">
-                                    <template lwc:if={eventBar.priceFree}><b>FREE</b></template>
-                                    <template lwc:if={eventBar.priceNotFree}><small>PER TICKET</small><b><i>&#8377;</i>{eventBar.priceNum}</b></template>
-                                </div>
-                            </template>
+                            <h2>{eventBar.name}</h2>
                             <template lwc:if={eventBar.description}><p class="sbdesc">{eventBar.description}</p></template>
-                            <div class="sbfacts">
-                                <span>{eventBar.timeText}</span>
-                                <template lwc:if={eventBar.totalText}><span>{eventBar.totalText}</span></template>
-                                <template lwc:if={eventBar.priceText}><span class="sbfp">{eventBar.priceText}</span></template>
-                                <span class={eventBar.statusChipClass}>{eventBar.seats}</span>
+                            <div class="sbcols">
+                                <div><small>TIME</small><b>{eventBar.timeText}</b></div>
+                                <template lwc:if={eventBar.seatsTotalText}><div><small>SEATS</small><b>{eventBar.seatsTotalText}</b></div></template>
+                                <template lwc:if={eventBar.ticketText}><div><small>TICKET</small><b>{eventBar.ticketText}</b></div></template>
                             </div>
                         </div>
                     </div>

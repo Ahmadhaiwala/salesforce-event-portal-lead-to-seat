@@ -501,13 +501,12 @@ export default class RegistrationWizard extends LightningElement {
             day: d ? String(d.getDate()).padStart(2, '0') : '--',
             mon: d ? MONTHS[d.getMonth()] : '',
             timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
-            totalText: e.maxSeats > 0 ? e.maxSeats + ' seats in total' : '',
-            priceText: this.priceLabel(e),
-            // the dashed price tag shown on the phone version of the banner
-            hasPrice: priceParts(e.ticketPrice).has,
-            priceFree: priceParts(e.ticketPrice).free,
-            priceNotFree: priceParts(e.ticketPrice).has && !priceParts(e.ticketPrice).free,
-            priceNum: priceParts(e.ticketPrice).num,
+            // the three columns under the description: time, seats in total, price of one ticket
+            seatsTotalText: e.maxSeats > 0 ? e.maxSeats + ' in total' : '',
+            ticketText: formatPrice(e.ticketPrice),
+            // a full event shows a SOLD OUT stamp (and says what can still be done) instead of the seats-left chip
+            soldOut: e.state !== 'OPEN',
+            soldOutNote: e.state === 'REQUEST' ? 'Ask for a spot and a person will decide' : 'Join the interest list',
             statusChipClass: 'chip chip-' + this.statusOf(e)
         };
     }
