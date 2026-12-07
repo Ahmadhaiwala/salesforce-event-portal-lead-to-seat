@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <DashboardFolder xmlns="http://soap.sforce.com/2006/04/metadata">
-    <accessType>Public</accessType>
+    <accessType>Shared</accessType>
+    <folderShares>
+        <accessLevel>View</accessLevel>
+        <sharedTo>Event_Organizer</sharedTo>
+        <sharedToType>Role</sharedToType>
+    </folderShares>
+    <folderShares>
+        <accessLevel>Manage</accessLevel>
+        <sharedTo>ahmadhaiwala3.444b68bcd0e5@agentforce.com</sharedTo>
+        <sharedToType>User</sharedToType>
+    </folderShares>
     <name>Event Registration Dashboards</name>
-    <publicFolderAccess>ReadOnly</publicFolderAccess>
 </DashboardFolder>
