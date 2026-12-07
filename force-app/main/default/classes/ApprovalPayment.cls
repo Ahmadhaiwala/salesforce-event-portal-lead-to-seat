@@ -104,17 +104,11 @@ public without sharing class ApprovalPayment {
                 Razorpay_Link_Id__c = link.id, Pay_Url__c = link.shortUrl
             );
 
-            EmailRelay.Request mail = new EmailRelay.Request();
-            mail.toAddress = o.Attendee__r.Email;
-            mail.subject = 'Your request is approved: please pay to confirm your seats';
-            mail.body = 'Hi ' + o.Attendee__r.FirstName + ',\n\n'
-                + 'Good news! Your special request for ' + o.Event__r.Name + ' has been approved, and ' + seats
-                + (seats == 1 ? ' seat is' : ' seats are') + ' reserved for you.\n\n'
-                + 'To confirm ' + (seats == 1 ? 'it' : 'them') + ', please pay Rs ' + o.Amount.setScale(2) + ' here:\n' + link.shortUrl + '\n\n'
-                + 'This link works until ' + Datetime.now().addMinutes(minutes).format('d MMM yyyy, h:mm a z')
-                + '. If it runs out, the seats are given back.\n\n'
-                + 'Registration No: ' + o.Registration_Ref__c + '\n\nEvent Team';
-            EmailRelay.send(new List<EmailRelay.Request>{ mail });
+            // the designed "approved, please pay" mail (EmailTemplates.payRequest)
+            EmailTemplates.Data mailData = BookingEmails.data(BookingEmails.load(new Set<Id>{ o.Id }).get(o.Id));
+            mailData.payUrl = link.shortUrl;
+            mailData.linkExpiresAt = Datetime.now().addMinutes(minutes);
+            BookingEmails.deliver(o.Attendee__r.Email, EmailTemplates.payRequest(mailData));
         }
     }
 
@@ -169,15 +163,12 @@ public without sharing class ApprovalPayment {
                 if (!openLeads.isEmpty()) {
                     update openLeads;
                 }
-                EmailRelay.Request mail = new EmailRelay.Request();
-                mail.toAddress = o.Attendee__r.Email;
-                mail.subject = 'Payment received: you are booked!';
-                mail.body = 'Hi ' + o.Attendee__r.FirstName + ',\n\n'
-                    + 'Thank you, we have received your payment and your seats are confirmed.\n\n'
-                    + 'Event: ' + o.Event__r.Name + '\nDate: ' + (o.Event__r.Start_Date__c == null ? '' : o.Event__r.Start_Date__c.format('d MMM yyyy, h:mm a z'))
-                    + '\nSeats: ' + (o.Seat_Count__c == null ? 1 : Integer.valueOf(o.Seat_Count__c))
-                    + '\nRegistration No: ' + o.Registration_Ref__c + '\n\nPlease keep this registration number for check-in.\n\nSee you there!\nEvent Team';
-                EmailRelay.send(new List<EmailRelay.Request>{ mail });
+                // the designed "payment received" mail with the ticket (EmailTemplates.paymentReceived)
+                EmailTemplates.Data mailData = BookingEmails.data(BookingEmails.load(new Set<Id>{ o.Id }).get(o.Id));
+                mailData.paid = true;
+                mailData.paymentId = p.Razorpay_Payment_Id__c;
+                mailData.paidOn = Datetime.now();
+                BookingEmails.deliver(o.Attendee__r.Email, EmailTemplates.paymentReceived(mailData));
             }
         }
         res.outcome = 'BOOKED';

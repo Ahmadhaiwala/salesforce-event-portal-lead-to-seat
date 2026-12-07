@@ -27,6 +27,7 @@ public without sharing class EmailRelay implements Queueable, Database.AllowsCal
         public String toAddress;
         public String subject;
         public String body;
+        public String htmlBody;
     }
 
     public class Request {
@@ -36,6 +37,9 @@ public without sharing class EmailRelay implements Queueable, Database.AllowsCal
         public String subject;
         @InvocableVariable(label='Body' required=true)
         public String body;
+        // Optional designed version of the same mail (see EmailTemplates). The plain body stays as the fallback.
+        @InvocableVariable(label='HTML body' required=false)
+        public String htmlBody;
     }
 
     public class EmailRelayException extends Exception {}
@@ -83,6 +87,7 @@ public without sharing class EmailRelay implements Queueable, Database.AllowsCal
             m.toAddress = r.toAddress.trim();
             m.subject = r.subject;
             m.body = r.body;
+            m.htmlBody = r.htmlBody;
             messages.add(m);
         }
         if (messages.isEmpty()) {
@@ -114,6 +119,9 @@ public without sharing class EmailRelay implements Queueable, Database.AllowsCal
             mail.setToAddresses(new List<String>{ m.toAddress });
             mail.setSubject(m.subject);
             mail.setPlainTextBody(m.body);
+            if (!String.isBlank(m.htmlBody)) {
+                mail.setHtmlBody(m.htmlBody);
+            }
             mail.setSaveAsActivity(false);
             if (orgWideId != null) {
                 mail.setOrgWideEmailAddressId(orgWideId);
@@ -143,7 +151,8 @@ public without sharing class EmailRelay implements Queueable, Database.AllowsCal
             items.add(new Map<String, String>{
                 'to' => m.toAddress,
                 'subject' => m.subject,
-                'body' => m.body
+                'body' => m.body,
+                'html' => m.htmlBody
             });
         }
         HttpRequest req = new HttpRequest();

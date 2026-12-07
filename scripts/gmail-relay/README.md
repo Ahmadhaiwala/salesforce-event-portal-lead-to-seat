@@ -50,4 +50,7 @@ Setup > **Apex Jobs**: a failed `EmailRelay` job shows the reason.
 
 If you change `Code.gs` later, use **Deploy > Manage deployments > Edit > New version**. The URL stays the same.
 
+The designed (HTML) emails need the current `Code.gs`: it passes each mail's `html` to Gmail. If you set the relay up
+before that change, paste the new `Code.gs` and publish a New version, otherwise the mails arrive as plain text.
+
 To go back to the normal Salesforce sending, clear **Enabled** on the Mail Relay Config record.

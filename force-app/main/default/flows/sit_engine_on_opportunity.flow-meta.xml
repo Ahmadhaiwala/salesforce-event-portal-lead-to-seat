@@ -5,31 +5,25 @@
         <label>Send Email Action 1</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>EmailRelay</actionName>
+        <actionName>BookingEmails</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>toAddress</name>
+            <name>bookingId</name>
             <value>
-                <elementReference>$Record.Attendee__r.Email</elementReference>
+                <elementReference>$Record.Id</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>subject</name>
+            <name>kind</name>
             <value>
-                <stringValue>You&apos;re booked!</stringValue>
+                <stringValue>BOOKED</stringValue>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>body</name>
-            <value>
-                <elementReference>ttEmailBody</elementReference>
-            </value>
-        </inputParameters>
-        <nameSegment>EmailRelay</nameSegment>
+        <nameSegment>BookingEmails</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <apiVersion>68.0</apiVersion>
@@ -124,23 +118,6 @@
         <triggerType>RecordAfterSave</triggerType>
     </start>
     <status>Active</status>
-    <textTemplates>
-        <name>ttEmailBody</name>
-        <isViewedAsPlainText>true</isViewedAsPlainText>
-        <text>Hi {!$Record.Attendee__r.FirstName},
-
-Great news! Your seat is confirmed.
-
-Event: {!$Record.Event__r.Name}
-Date: {!$Record.Event__r.Start_Date__c}
-Seats: {!$Record.Seat_Count__c}
-Registration No: {!$Record.Registration_Ref__c}
-
-Please keep this registration number for check-in.
-
-See you there!
-Event Team</text>
-    </textTemplates>
     <variables>
         <name>varEmailError</name>
         <dataType>String</dataType>

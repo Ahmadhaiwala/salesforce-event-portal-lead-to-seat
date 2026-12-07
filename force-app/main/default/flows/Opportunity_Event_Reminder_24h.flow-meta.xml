@@ -5,31 +5,25 @@
         <label>Send Email B</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>EmailRelay</actionName>
+        <actionName>BookingEmails</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>toAddress</name>
+            <name>bookingId</name>
             <value>
-                <elementReference>$Record.Attendee__r.Email</elementReference>
+                <elementReference>$Record.Id</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>subject</name>
+            <name>kind</name>
             <value>
-                <elementReference>fxSubject</elementReference>
+                <stringValue>REMINDER</stringValue>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>body</name>
-            <value>
-                <elementReference>ttEmailB</elementReference>
-            </value>
-        </inputParameters>
-        <nameSegment>EmailRelay</nameSegment>
+        <nameSegment>BookingEmails</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <apiVersion>62.0</apiVersion>
@@ -88,11 +82,6 @@
         <name>fxEventDate</name>
         <dataType>Date</dataType>
         <expression>DATEVALUE({!$Record.Event__r.Start_Date__c})</expression>
-    </formulas>
-    <formulas>
-        <name>fxSubject</name>
-        <dataType>String</dataType>
-        <expression>&apos;Reminder: &apos; &amp; {!$Record.Event__r.Name} &amp; &apos; is tomorrow&apos;</expression>
     </formulas>
     <formulas>
         <name>fxTomorrow</name>
@@ -158,21 +147,6 @@
         <triggerType>Scheduled</triggerType>
     </start>
     <status>Active</status>
-    <textTemplates>
-        <name>ttEmailB</name>
-        <isViewedAsPlainText>true</isViewedAsPlainText>
-        <text>Hi {!$Record.Attendee__r.FirstName},
-
-Just a reminder: {!$Record.Event__r.Name} is tomorrow!
-
-Starts: {!$Record.Event__r.Start_Date__c}
-Registration No: {!$Record.Registration_Ref__c}
-
-Please bring your registration number for check-in.
-
-See you tomorrow!
-Event Team</text>
-    </textTemplates>
     <variables>
         <name>varEmailError</name>
         <dataType>String</dataType>

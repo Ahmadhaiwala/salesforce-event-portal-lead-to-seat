@@ -51,31 +51,25 @@
         <label>Send Email C</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>EmailRelay</actionName>
+        <actionName>BookingEmails</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>toAddress</name>
+            <name>bookingId</name>
             <value>
-                <elementReference>$Record.Attendee__r.Email</elementReference>
+                <elementReference>$Record.Id</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>subject</name>
+            <name>kind</name>
             <value>
-                <stringValue>Your special request is approved!</stringValue>
+                <stringValue>APPROVED</stringValue>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>body</name>
-            <value>
-                <elementReference>ttEmailC</elementReference>
-            </value>
-        </inputParameters>
-        <nameSegment>EmailRelay</nameSegment>
+        <nameSegment>BookingEmails</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <actionCalls>
@@ -83,31 +77,25 @@
         <label>Send Email D</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>EmailRelay</actionName>
+        <actionName>BookingEmails</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Log_Email_Failure</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
-            <name>toAddress</name>
+            <name>bookingId</name>
             <value>
-                <elementReference>$Record.Attendee__r.Email</elementReference>
+                <elementReference>$Record.Id</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
-            <name>subject</name>
+            <name>kind</name>
             <value>
-                <stringValue>About your special request</stringValue>
+                <stringValue>REJECTED</stringValue>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>body</name>
-            <value>
-                <elementReference>ttEmailD</elementReference>
-            </value>
-        </inputParameters>
-        <nameSegment>EmailRelay</nameSegment>
+        <nameSegment>BookingEmails</nameSegment>
         <offset>0</offset>
     </actionCalls>
     <apiVersion>62.0</apiVersion>
@@ -291,36 +279,6 @@
         <triggerType>RecordAfterSave</triggerType>
     </start>
     <status>Active</status>
-    <textTemplates>
-        <name>ttEmailC</name>
-        <isViewedAsPlainText>true</isViewedAsPlainText>
-        <text>Hi {!$Record.Attendee__r.FirstName},
-
-Good news! Your special request has been approved, and your seats are reserved for you.
-
-Event: {!$Record.Event__r.Name}
-Date: {!$Record.Event__r.Start_Date__c}
-Seats: {!$Record.Seat_Count__c}
-Registration No: {!$Record.Registration_Ref__c}
-
-Please keep this registration number for check-in.
-
-See you there!
-Event Team</text>
-    </textTemplates>
-    <textTemplates>
-        <name>ttEmailD</name>
-        <isViewedAsPlainText>true</isViewedAsPlainText>
-        <text>Hi {!$Record.Attendee__r.FirstName},
-
-Thank you for your interest in {!$Record.Event__r.Name}.
-
-Unfortunately the event is full and we could not approve your special request this time.
-We will let you know about our upcoming events.
-
-Best regards,
-Event Team</text>
-    </textTemplates>
     <variables>
         <name>varNeedsPayment</name>
         <dataType>Boolean</dataType>

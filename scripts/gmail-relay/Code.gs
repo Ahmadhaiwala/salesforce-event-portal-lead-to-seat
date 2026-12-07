@@ -8,7 +8,7 @@
 // Salesforce (the EmailRelay Apex class) POSTs a JSON body here; this script sends each message from the
 // Google account that deployed it. See README.md in this folder for the setup steps.
 //
-// Request:  { "secret": "...", "messages": [ { "to": "a@b.com", "subject": "...", "body": "..." } ] }
+// Request:  { "secret": "...", "messages": [ { "to": "a@b.com", "subject": "...", "body": "...", "html": "..." } ] }  (html is optional)
 // Response: { "ok": true, "sent": 2, "failed": [] }   (or { "ok": false, "error": "..." })
 
 var SENDER_NAME = 'Event Team';
@@ -42,12 +42,17 @@ function doPost(e) {
         if (!m.to || !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(m.to)) {
           throw new Error('bad address');
         }
-        MailApp.sendEmail({
+        var options = {
           to: m.to,
           subject: String(m.subject || '').substring(0, 250),
           body: String(m.body || ''),
           name: SENDER_NAME
-        });
+        };
+        // the designed version; the plain body above stays as the fallback for mail apps that do not show HTML
+        if (m.html) {
+          options.htmlBody = String(m.html);
+        }
+        MailApp.sendEmail(options);
         sent++;
       } catch (err) {
         failed.push({ to: m.to, error: String(err) });
