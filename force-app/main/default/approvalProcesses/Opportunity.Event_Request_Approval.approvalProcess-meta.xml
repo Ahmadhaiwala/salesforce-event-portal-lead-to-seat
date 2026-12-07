@@ -20,12 +20,16 @@
                 <name>demo.approver.c2b5685374@example.com</name>
                 <type>user</type>
             </approver>
+            <approver>
+                <name>ahmadhaiwala3.444b68bcd0e5@agentforce.com</name>
+                <type>user</type>
+            </approver>
             <whenMultipleApprovers>FirstResponse</whenMultipleApprovers>
         </assignedApprover>
         <label>Event Request Approval</label>
         <name>Event_Request_Approval</name>
     </approvalStep>
-    <description>A booking asks for seats on a full event (Registration Status = Pending Approval). The demo approver approves or rejects; the final actions set Registration Status and Stage.</description>
+    <description>A booking asks for seats on a full event (Registration Status = Pending Approval). The demo approver or the admin approves or rejects (first response wins); the final actions set Registration Status and Stage.</description>
     <enableMobileDeviceAccess>true</enableMobileDeviceAccess>
     <entryCriteria>
         <criteriaItems>
