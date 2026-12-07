@@ -15,6 +15,8 @@
 public without sharing class PaymentReconciler implements Schedulable {
 
     @TestVisible private static final Integer LOOK_BACK_HOURS = 3;
+    // links for approved requests last up to 72 hours, so they are watched for longer
+    @TestVisible private static final Integer APPROVAL_LOOK_BACK_HOURS = 24 * 4;
     @TestVisible private static final Integer LEAVE_ALONE_SECONDS = 60;   // the visitor's own return gets first go
     @TestVisible private static final Integer MAX_PER_RUN = 40;
     private static final String JOB_PREFIX = 'Razorpay payment check :';
@@ -30,10 +32,12 @@ public without sharing class PaymentReconciler implements Schedulable {
             return 0;
         }
         Datetime oldest = Datetime.now().addHours(-LOOK_BACK_HOURS);
+        Datetime oldestApproval = Datetime.now().addHours(-APPROVAL_LOOK_BACK_HOURS);
         Datetime until = Datetime.now().addSeconds(-LEAVE_ALONE_SECONDS);
         List<Payment__c> open = [
             SELECT Razorpay_Link_Id__c FROM Payment__c
-            WHERE Status__c = 'Created' AND Razorpay_Link_Id__c != null AND CreatedDate > :oldest AND CreatedDate < :until
+            WHERE Status__c = 'Created' AND Razorpay_Link_Id__c != null AND CreatedDate < :until
+              AND (CreatedDate > :oldest OR (Opportunity__c != null AND CreatedDate > :oldestApproval))
             ORDER BY CreatedDate LIMIT :MAX_PER_RUN
         ];
         for (Payment__c p : open) {

@@ -43,10 +43,6 @@
             <name>Set_Opp_Approved</name>
             <type>FieldUpdate</type>
         </action>
-        <action>
-            <name>Set_Opp_Stage_Won</name>
-            <type>FieldUpdate</type>
-        </action>
     </finalApprovalActions>
     <finalApprovalRecordLock>false</finalApprovalRecordLock>
     <finalRejectionActions>

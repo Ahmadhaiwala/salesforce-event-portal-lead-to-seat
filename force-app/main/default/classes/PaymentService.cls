@@ -186,6 +186,7 @@ public without sharing class PaymentService {
         for (AggregateResult r : [
             SELECT SUM(Seat_Count__c) seats FROM Payment__c
             WHERE Event__c = :eventId AND Status__c = 'Created' AND CreatedDate > :since AND Email__c != :exceptEmail
+              AND Opportunity__c = null
         ]) {
             total = (Decimal) r.get('seats');
         }
@@ -202,14 +203,26 @@ public without sharing class PaymentService {
         RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
         if (info.status == 'expired' || info.status == 'cancelled') {
             List<Payment__c> rows = [
-                SELECT Id, Status__c, Event__c, Seat_Count__c, Email__c, Request_JSON__c
+                SELECT Id, Status__c, Event__c, Seat_Count__c, Email__c, Request_JSON__c, Opportunity__c
                 FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId AND Status__c = 'Created'
             ];
             for (Payment__c r : rows) {
                 r.Status__c = info.status == 'expired' ? 'Expired' : 'Cancelled';
             }
             update rows;
-            recordAbandoned(rows);
+            // a link for an approved request: close that booking and give its seats back; any other link was a
+            // visitor who never finished, and no booking exists, so one Abandoned opportunity is written for it
+            List<Payment__c> forApproved = new List<Payment__c>();
+            List<Payment__c> forVisitors = new List<Payment__c>();
+            for (Payment__c r : rows) {
+                if (r.Opportunity__c != null) {
+                    forApproved.add(r);
+                } else {
+                    forVisitors.add(r);
+                }
+            }
+            recordAbandoned(forVisitors);
+            ApprovalPayment.expire(forApproved);
             res.outcome = 'NOT_PAID';
             res.message = 'The payment was not completed, so nothing was booked. You can try again.';
         } else {
@@ -295,13 +308,21 @@ public without sharing class PaymentService {
         RegistrationHandler.RegistrationResult res;
         String problem;
         try {
-            RegistrationHandler.CandidateInput input =
-                (RegistrationHandler.CandidateInput) JSON.deserialize(p.Request_JSON__c, RegistrationHandler.CandidateInput.class);
-            res = RegistrationHandler.registerPaid(input, p);
-            if (res.outcome == 'SOLD_OUT') {
-                problem = 'The seats were taken before the payment arrived.';
-            } else if (res.outcome != 'BOOKED') {
-                problem = 'You are already registered for this event.';
+            if (p.Opportunity__c != null && String.isBlank(p.Request_JSON__c)) {
+                // payment after approval: the booking exists already
+                res = ApprovalPayment.settle(p);
+                if (res.outcome != 'BOOKED') {
+                    problem = String.isNotBlank(res.message) ? res.message : 'The seats were given back before the payment arrived.';
+                }
+            } else {
+                RegistrationHandler.CandidateInput input =
+                    (RegistrationHandler.CandidateInput) JSON.deserialize(p.Request_JSON__c, RegistrationHandler.CandidateInput.class);
+                res = RegistrationHandler.registerPaid(input, p);
+                if (res.outcome == 'SOLD_OUT') {
+                    problem = 'The seats were taken before the payment arrived.';
+                } else if (res.outcome != 'BOOKED') {
+                    problem = 'You are already registered for this event.';
+                }
             }
         } catch (Exception e) {
             problem = 'The booking could not be made: ' + e.getMessage();
@@ -309,7 +330,7 @@ public without sharing class PaymentService {
 
         if (problem == null) {
             p.Status__c = 'Booked';
-            p.Opportunity__c = res.opportunityId;
+            p.Opportunity__c = res.opportunityId == null ? p.Opportunity__c : res.opportunityId;
             update p;
             return bookedResult(p, res);
         }

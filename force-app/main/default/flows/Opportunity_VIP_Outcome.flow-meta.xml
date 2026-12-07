@@ -1,6 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
+        <description>Approved: with payments on and a price, the booking waits for payment and a payment link is emailed (the ticket comes after payment). Otherwise the booking is Closed Won.</description>
+        <name>Approved_Payment_Check</name>
+        <label>Approved: Payment Check</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>ApprovalPayment</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Needs_Payment</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>bookingIds</name>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>ApprovalPayment</nameSegment>
+        <outputParameters>
+            <assignToReference>varNeedsPayment</assignToReference>
+            <name>needsPayment</name>
+        </outputParameters>
+        <offset>0</offset>
+    </actionCalls>
+    <actionCalls>
         <description>Approved: creates and activates the Order (the ticket) for this booking. Does nothing for a free event.</description>
         <name>Issue_Ticket</name>
         <label>Issue Ticket</label>
@@ -122,6 +147,28 @@
         </rules>
     </decisions>
     <decisions>
+        <name>Needs_Payment</name>
+        <label>Needs Payment?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Issue_Ticket</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No payment</defaultConnectorLabel>
+        <rules>
+            <name>Pay_First</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>varNeedsPayment</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <label>Payment needed (the payment mail is sent by the Apex action)</label>
+        </rules>
+    </decisions>
+    <decisions>
         <name>Which_Decision</name>
         <label>Which Decision?</label>
         <locationX>0</locationX>
@@ -146,7 +193,7 @@
             <label>Approved</label>
         </rules>
     </decisions>
-    <description>After the Event Request Approval decides a booking. Approved: take the seats off the event (never below 0), close the attendee's open Leads, issue the ticket (an Order), send Email C. Rejected: send Email D. The approval process itself sets Registration Status and the Opportunity Stage.</description>
+    <description>After the Event Request Approval decides a booking. Approved: take the seats off the event (never below 0), then ApprovalPayment decides: with payments on and a price, the booking moves to Quote Sent and a payment link is emailed (the ticket is issued when it is paid); otherwise close the attendee's open Leads, issue the ticket (an Order) and send Email C. Rejected: send Email D. The approval process sets the Registration Status; ApprovalPayment sets the Opportunity Stage.</description>
     <environments>Default</environments>
     <formulas>
         <name>fxNewSeats</name>
@@ -214,7 +261,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Issue_Ticket</targetReference>
+            <targetReference>Approved_Payment_Check</targetReference>
         </connector>
         <filterLogic>and</filterLogic>
         <filters>
@@ -274,6 +321,13 @@ We will let you know about our upcoming events.
 Best regards,
 Event Team</text>
     </textTemplates>
+    <variables>
+        <name>varNeedsPayment</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
     <variables>
         <name>varEmailError</name>
         <dataType>String</dataType>

@@ -120,7 +120,7 @@
         <connector>
             <targetReference>Is_Event_Tomorrow</targetReference>
         </connector>
-        <filterLogic>(1 OR 2) AND 3</filterLogic>
+        <filterLogic>(1 OR 2) AND 3 AND 4</filterLogic>
         <filters>
             <field>Registration_Status__c</field>
             <operator>EqualTo</operator>
@@ -140,6 +140,13 @@
             <operator>IsNull</operator>
             <value>
                 <booleanValue>false</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>StageName</field>
+            <operator>NotEqualTo</operator>
+            <value>
+                <stringValue>Quote Sent</stringValue>
             </value>
         </filters>
         <object>Opportunity</object>
