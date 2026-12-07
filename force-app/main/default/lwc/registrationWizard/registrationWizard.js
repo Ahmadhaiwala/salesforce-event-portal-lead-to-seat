@@ -964,30 +964,39 @@ export default class RegistrationWizard extends LightningElement {
         if (!e) return null;
         const d = e.startDate ? new Date(e.startDate) : null;
         const s = this.statusOf(e);
+        const left = e.seatsLeft || 0;
+        const price = priceParts(e.ticketPrice);
         return {
             id: e.id,
             ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s],
             name: e.name,
-            tagline: e.tagline || '',
-            description: e.description || 'No description has been added for this event yet.',
-            when: d
-                ? d.toLocaleDateString([], { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) + ', ' +
-                  d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            // the tagline is only a shorter version of the description, so one text is shown
+            description: e.description || e.tagline || 'No description has been added for this event yet.',
+            // "WED \u00B7 9 DEC 2026 \u00B7 10:00 AM" above the title
+            whenLine: d
+                ? [d.toLocaleDateString([], { weekday: 'short' }), d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }),
+                    d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].join(' \u00B7 ').toUpperCase()
                 : '',
-            seats: e.state === 'OPEN'
-                ? e.seatsLeft + (e.seatsLeft === 1 ? ' seat left' : ' seats left')
-                : e.state === 'REQUEST' ? 'Full \u00B7 you can request a spot' : 'Full \u00B7 join the interest list',
-            priceText: this.priceLabel(e),
+            heroClass: 'dhero ' + this.pastelOf(e.name) + (price.has ? ' priced' : ''),
+            hasPrice: price.has,
+            priceFree: price.free,
+            priceNotFree: price.has && !price.free,
+            priceNum: price.num,
+            // a full event shows the SOLD OUT stamp; an open one shows how many seats are left
+            soldOut: e.state !== 'OPEN',
+            chipClass: 'chip chip-' + s,
+            seats: left + (left === 1 ? ' seat left' : ' seats left'),
+            note: e.state === 'OPEN'
+                ? (e.maxSeats > 0 ? left + ' of ' + e.maxSeats + ' seats left. ' : '') + 'Your seats are held as soon as you book.'
+                : e.state === 'REQUEST'
+                    ? 'This event is full, but you can ask for a spot. A person will decide on your request.'
+                    : 'This event is full. Join the interest list and we will email you if a seat opens up.',
+            noteClass: 'dnote ' + (e.state === 'OPEN' ? 'open' : e.state === 'REQUEST' ? 'req' : 'int'),
             hasPhoto: !!e.imageUrl,
             photoStyle: e.imageUrl
                 ? 'background-image:url("' + String(e.imageUrl).replace(/"/g, '%22') + '")'
                 : ''
         };
-    }
-    // "₹499 per ticket" (or "Free"); empty when the event has no price
-    priceLabel(e) {
-        const p = formatPrice(e.ticketPrice);
-        return p === '' || p === 'Free' ? p : p + ' per ticket';
     }
     get hasDetails() { return !!this.detailsId; }
     openDetails(event) {

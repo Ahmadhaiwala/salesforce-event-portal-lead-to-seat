@@ -211,18 +211,25 @@
                     <div class="overlay" onclick={closeDetails}>
                         <div class="modal dmodal" onclick={stopClick}>
                             <template lwc:if={detailsEvent.hasPhoto}><div class="mphoto" style={detailsEvent.photoStyle}></div></template>
-                            <div class="mbody">
+                            <div class={detailsEvent.heroClass}>
+                                <template lwc:if={detailsEvent.hasPrice}>
+                                    <div class="ptag dtag" title="Price of one ticket">
+                                        <template lwc:if={detailsEvent.priceFree}><b>FREE</b></template>
+                                        <template lwc:if={detailsEvent.priceNotFree}><small>PER TICKET</small><b><i>&#8377;</i>{detailsEvent.priceNum}</b></template>
+                                    </div>
+                                </template>
+                                <p class="dwhen">{detailsEvent.whenLine}</p>
                                 <h2>{detailsEvent.name}</h2>
-                                <template lwc:if={detailsEvent.tagline}><p class="mtag">{detailsEvent.tagline}</p></template>
-                                <p class="mwhen">{detailsEvent.when}</p>
-                                <p class="mseats">{detailsEvent.seats}</p>
-                                <template lwc:if={detailsEvent.priceText}><p class="mprice">{detailsEvent.priceText}</p></template>
+                                <template lwc:if={detailsEvent.soldOut}><span class="sbstamp">SOLD OUT</span></template>
+                                <template lwc:else><span class={detailsEvent.chipClass}>{detailsEvent.seats}</span></template>
+                            </div>
+                            <div class="mbody">
                                 <p class="mdesc">{detailsEvent.description}</p>
-                                <button type="button" class="btn blk dclose" onclick={closeDetails}>Close</button>
-                                <div class="dact">
-                                    <button type="button" class="btn ghost" onclick={closeDetails}>Close</button>
-                                    <button type="button" class="btn blk" data-id={detailsEvent.id} onclick={handleDetailsAction}>{detailsEvent.ctaLabel}</button>
-                                </div>
+                                <div class={detailsEvent.noteClass}>{detailsEvent.note}</div>
+                            </div>
+                            <div class="dact">
+                                <button type="button" class="btn ghost" onclick={closeDetails}>Close</button>
+                                <button type="button" class="btn blk" data-id={detailsEvent.id} onclick={handleDetailsAction}>{detailsEvent.ctaLabel}</button>
                             </div>
                         </div>
                     </div>
