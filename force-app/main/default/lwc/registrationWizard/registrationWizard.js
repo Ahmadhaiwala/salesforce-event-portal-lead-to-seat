@@ -573,10 +573,10 @@ export default class RegistrationWizard extends LightningElement {
             const off = n > cap;
             out.push({
                 n,
-                label: n === 1 ? 'seat' : 'seats',
                 disabled: off,
                 title: off ? 'Only ' + cap + ' left' : n + (n === 1 ? ' seat' : ' seats'),
-                cls: 'qc' + (n === this.seatQty ? ' on' : '') + (off ? ' off' : '')
+                // every chair up to the chosen number is filled: picking 3 fills chairs 1, 2 and 3
+                cls: 'qc' + (n <= this.seatQty ? ' on' : '') + (off ? ' off' : '')
             });
         }
         return out;
@@ -608,7 +608,13 @@ export default class RegistrationWizard extends LightningElement {
     }
     get hasPriceSummary() { return !!this.priceSummary; }
     get summaryTitle() { return this.seatsText; }
-    get summarySub() { return this.isRequest ? 'A person will decide on your request' : 'Booked straight away'; }
+    get summaryLabel() { return this.addSeatsInfo ? 'MORE SEATS' : this.isRequest ? 'YOUR REQUEST' : 'YOUR BOOKING'; }
+    // the live line under the chairs: "2 seats · ₹2,998 if approved"
+    get seatLineText() {
+        const p = this.priceSummary;
+        return p && p.showTotal ? ' \u00B7 ' + p.total + (this.isRequest ? ' if approved' : ' in total') : '';
+    }
+    get hintClass() { return 'sbhint ' + (this.isRequest ? 'req' : 'open'); }
     get pickedList() { return [this.seatsText + (this.isRequest ? ' requested' : '')]; }
     get seatSubmitLabel() {
         const p = this.priceSummary;
