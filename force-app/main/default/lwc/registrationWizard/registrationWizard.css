@@ -513,10 +513,14 @@
     .b2 .bd { padding-right: 0; }
     .b2 .prow, .b2.hasimg .prow { display: none; }
     .b2 h3 { margin: 0; font-size: 14.5px; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .b2.priced h3 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .b2 p { font-size: 11.5px; }
     .b2 .bt { margin-top: 8px; }
+    .bl { flex: 1; }
     .chip { font-size: 12px; padding: 3px 9px 3px 7px; }
-    .bstat.approval .bnt, .bstat.interest .bnt { display: none; }
+    .bstat { flex-direction: row; align-items: center; gap: 8px; }
+    .bstat.approval .bnote, .bstat.interest .bnote { display: none; }
+    .bnote { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .bnote, .blink { font-size: 11.5px; }
     .bstamp { font-size: 11px; }
     .cta { padding: 8px 13px; font-size: 12px; }
