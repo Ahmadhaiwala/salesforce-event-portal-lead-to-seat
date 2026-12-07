@@ -4,7 +4,11 @@
         <application>Event_Registration</application>
         <visible>true</visible>
     </applicationVisibilities>
-    <description>Read-only view of bookings (Opportunity), events (Product2) and venues, so an approver can judge a request. No reports or dashboards.</description>
+    <classAccesses>
+        <apexClass>ApprovalDeskController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <description>Read-only view of bookings (Opportunity), events (Product2) and venues, so an approver can judge a request, plus the Approval Desk page to approve or reject the requests assigned to them. No reports or dashboards.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Event Approver Access</label>
     <objectPermissions>
@@ -134,6 +138,10 @@
         <field>Venue__c.Total_Seats__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <tabSettings>
+        <tab>Approval_Desk</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
     <tabSettings>
         <tab>standard-Opportunity</tab>
         <visibility>Visible</visibility>

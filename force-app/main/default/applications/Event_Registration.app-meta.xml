@@ -13,6 +13,7 @@
     <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
     <label>Event Registration</label>
     <navType>Standard</navType>
+    <tabs>Approval_Desk</tabs>
     <tabs>Event__c</tabs>
     <tabs>Registration__c</tabs>
     <tabs>Registration_Wizard</tabs>

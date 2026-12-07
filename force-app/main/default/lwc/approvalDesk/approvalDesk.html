@@ -1,0 +1,95 @@
+<template>
+    <lightning-card title="Approval Desk" icon-name="standard:approval">
+        <lightning-button-icon slot="actions" icon-name="utility:refresh" alternative-text="Refresh" onclick={refresh}></lightning-button-icon>
+
+        <template lwc:if={loading}>
+            <div class="slds-p-around_large slds-is-relative">
+                <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+                <p class="slds-p-vertical_large">&nbsp;</p>
+            </div>
+        </template>
+
+        <template lwc:if={errorText}>
+            <div class="slds-p-horizontal_medium slds-text-color_error">{errorText}</div>
+        </template>
+
+        <template lwc:if={desk}>
+            <div class="tiles slds-p-horizontal_medium slds-p-bottom_small">
+                <div class="tile">
+                    <div class="tile-number">{desk.waitingCount}</div>
+                    <div class="tile-label">Waiting for you</div>
+                </div>
+                <div class="tile" data-late={hasLate}>
+                    <div class="tile-number">{desk.longWaitCount}</div>
+                    <div class="tile-label">Waiting {longWaitDays}+ days</div>
+                </div>
+                <div class="tile">
+                    <div class="tile-number">{desk.approvedCount}</div>
+                    <div class="tile-label">Approved, last {desk.historyDays} days</div>
+                </div>
+                <div class="tile">
+                    <div class="tile-number">{desk.rejectedCount}</div>
+                    <div class="tile-label">Rejected, last {desk.historyDays} days</div>
+                </div>
+            </div>
+
+            <lightning-tabset>
+                <lightning-tab label={waitingLabel}>
+                    <template lwc:if={noWaiting}>
+                        <p class="slds-p-around_medium slds-text-color_weak">Nothing is waiting for you. New special requests show up here.</p>
+                    </template>
+                    <template for:each={waitingRows} for:item="r">
+                        <div key={r.workitemId} class="request slds-m-horizontal_medium slds-m-bottom_small">
+                            <div class="slds-grid slds-wrap slds-grid_align-spread">
+                                <div>
+                                    <a href="#" data-id={r.bookingId} onclick={openBooking} class="slds-text-heading_small">{r.attendee}</a>
+                                    <span class="slds-text-color_weak slds-m-left_x-small">{r.registrationRef}</span>
+                                </div>
+                                <div class={r.waitClass}>{r.waitText}</div>
+                            </div>
+                            <div class="slds-text-body_regular slds-m-top_xx-small">
+                                {r.eventName}<template lwc:if={r.eventStartText}> &middot; {r.eventStartText}</template>
+                            </div>
+                            <div class="slds-text-color_weak slds-m-top_xx-small">
+                                {r.seatsText} &middot; {r.amountText} &middot; {r.email} &middot; {r.seatsLeftText}
+                            </div>
+                            <div class="slds-grid slds-grid_vertical-align-end slds-m-top_small request-actions">
+                                <div class="slds-col slds-grow">
+                                    <lightning-input type="text" label="Comment (optional)" data-id={r.workitemId} onchange={handleComment} disabled={r.busy} maxlength="500"></lightning-input>
+                                </div>
+                                <div class="slds-col slds-no-flex slds-m-left_small">
+                                    <lightning-button variant="brand" label="Approve" data-id={r.workitemId} onclick={approve} disabled={r.busy}></lightning-button>
+                                    <lightning-button variant="destructive-text" class="slds-m-left_x-small" label="Reject" data-id={r.workitemId} onclick={reject} disabled={r.busy}></lightning-button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </lightning-tab>
+
+                <lightning-tab label={decidedLabel}>
+                    <template lwc:if={noDecided}>
+                        <p class="slds-p-around_medium slds-text-color_weak">No decisions in the last {desk.historyDays} days.</p>
+                    </template>
+                    <template for:each={decidedRows} for:item="d">
+                        <div key={d.key} class="request slds-m-horizontal_medium slds-m-bottom_small">
+                            <div class="slds-grid slds-wrap slds-grid_align-spread">
+                                <div>
+                                    <a href="#" data-id={d.bookingId} onclick={openBooking} class="slds-text-heading_small">{d.attendee}</a>
+                                    <span class="slds-text-color_weak slds-m-left_x-small">{d.registrationRef}</span>
+                                </div>
+                                <lightning-badge label={d.outcomeText} class={d.badgeClass}></lightning-badge>
+                            </div>
+                            <div class="slds-m-top_xx-small">{d.eventName}</div>
+                            <div class="slds-text-color_weak slds-m-top_xx-small">
+                                {d.byText}<template lwc:if={d.statusText}> &middot; {d.statusText}</template>
+                            </div>
+                            <template lwc:if={d.comments}>
+                                <div class="slds-m-top_xx-small slds-text-body_small">&ldquo;{d.comments}&rdquo;</div>
+                            </template>
+                        </div>
+                    </template>
+                </lightning-tab>
+            </lightning-tabset>
+        </template>
+    </lightning-card>
+</template>
