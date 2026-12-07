@@ -504,7 +504,14 @@ export default class RegistrationWizard extends LightningElement {
             // the three columns under the description: time, seats in total, price of one ticket
             seatsTotalText: e.maxSeats > 0 ? e.maxSeats + ' in total' : '',
             ticketText: formatPrice(e.ticketPrice),
-            // a full event shows a SOLD OUT stamp (and says what can still be done) instead of the seats-left chip
+            // an open event shows a ring (the share of seats still free) with the count inside; a full one shows a
+            // SOLD OUT stamp (and says what can still be done)
+            ringClass: 'sbring ' + this.statusOf(e),
+            ringStyle: 'stroke-dasharray:94.25;stroke-dashoffset:'
+                + (94.25 * (1 - (e.maxSeats > 0 ? Math.min(1, left / e.maxSeats) : 1))).toFixed(1),
+            leftNum: String(left),
+            leftWord: left === 1 ? 'seat left' : 'seats left',
+            bookedText: e.maxSeats > 0 ? Math.max(0, e.maxSeats - left) + ' of ' + e.maxSeats + ' already booked' : '',
             soldOut: e.state !== 'OPEN',
             soldOutNote: e.state === 'REQUEST' ? 'Ask for a spot and a person will decide' : 'Join the interest list',
             statusChipClass: 'chip chip-' + this.statusOf(e)
