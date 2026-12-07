@@ -167,31 +167,12 @@
                                 <p>{ev.tagline}</p>
                                 <div class="bt">
                                     <div class="bl">
-                                        <span class={ev.chipClass} title={ev.chipTitle}>
-                                            <template lwc:if={ev.iconSeat}>
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <path d="M7 11V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v4"></path>
-                                                    <rect x="4" y="11" width="16" height="6" rx="2"></rect>
-                                                    <path d="M7 17v3"></path>
-                                                    <path d="M17 17v3"></path>
-                                                </svg>
-                                            </template>
-                                            <template lwc:if={ev.iconHourglass}>
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <path d="M6.5 3h11"></path>
-                                                    <path d="M6.5 21h11"></path>
-                                                    <path d="M7 3v3a5 5 0 0 0 2.2 4.1L12 12l2.8-1.9A5 5 0 0 0 17 6V3"></path>
-                                                    <path d="M7 21v-3a5 5 0 0 1 2.2-4.1L12 12l2.8 1.9A5 5 0 0 1 17 18v3"></path>
-                                                </svg>
-                                            </template>
-                                            <template lwc:if={ev.iconBell}>
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6"></path>
-                                                    <path d="M9 17v1a3 3 0 0 0 6 0v-1"></path>
-                                                </svg>
-                                            </template>
-                                            {ev.chipText}
-                                        </span>
+                                        <template lwc:if={ev.soldOut}>
+                                            <div class="bsold" title={ev.chipTitle}><span class="sbstamp bstamp">SOLD OUT</span><small>{ev.soldNote}</small></div>
+                                        </template>
+                                        <template lwc:else>
+                                            <div class={ev.leftClass} title={ev.chipTitle}><b>{ev.leftNum}</b><span>{ev.leftWord}</span></div>
+                                        </template>
                                         <button type="button" class="info" data-id={ev.id} onclick={openDetails} aria-label="Event details" title="Event details">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                 <circle cx="12" cy="12" r="9"></circle>

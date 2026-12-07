@@ -932,13 +932,14 @@ export default class RegistrationWizard extends LightningElement {
                     priceNum: priceParts(e.ticketPrice).num,
                     // the dashed price tag in the top right corner; dimmed on events that are full
                     priceCls: 'ptag' + (priceParts(e.ticketPrice).free ? ' free' : '') + (s === 'approval' || s === 'interest' ? ' dim' : ''),
-                    // the small chip on the card: seats left in green (amber when nearly full), or "Full" in red / blue
-                    chipText: s === 'open' || s === 'almost' ? String(left) : 'Full',
-                    chipClass: 'chip chip-' + s,
+                    // bottom left of the card: the seats left as a big number (green, amber when nearly full), or for a
+                    // full event the SOLD OUT stamp with what can still be done
+                    soldOut: s === 'approval' || s === 'interest',
+                    soldNote: s === 'approval' ? 'You can ask for a spot' : 'Join the interest list',
+                    leftNum: String(left),
+                    leftWord: left === 1 ? 'seat left' : 'seats left',
+                    leftClass: 'bleft ' + s,
                     chipTitle: seatText,
-                    iconSeat: s === 'open' || s === 'almost',
-                    iconHourglass: s === 'approval',
-                    iconBell: s === 'interest',
                     ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s],
                     dotStyle: 'background:' + dot,
                     photoStyle,
