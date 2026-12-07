@@ -158,7 +158,8 @@ public without sharing class PaymentService {
         return start;
     }
 
-    // The visitor's live bookings for an event (oldest first), and the seats in them.
+    // The live bookings made with this email for an event (oldest first), and the seats in them. One booking per
+    // email per event, whoever the person is.
     private static List<Opportunity> liveBookings(String email, Id eventId) {
         return [
             SELECT Registration_Ref__c, Seat_Count__c FROM Opportunity
@@ -226,16 +227,10 @@ public without sharing class PaymentService {
             return;
         }
         Set<Id> eventIds = new Set<Id>();
-        Set<String> emails = new Set<String>();
         for (Payment__c r : rows) {
             eventIds.add(r.Event__c);
-            emails.add(r.Email__c);
         }
         Map<Id, Product2> events = new Map<Id, Product2>([SELECT Id, Name, Start_Date__c FROM Product2 WHERE Id IN :eventIds]);
-        Map<String, Contact> people = new Map<String, Contact>();
-        for (Contact c : [SELECT Id, AccountId, Email FROM Contact WHERE Email IN :emails]) {
-            people.put(c.Email.toLowerCase(), c);
-        }
         List<Opportunity> lost = new List<Opportunity>();
         for (Payment__c r : rows) {
             Product2 ev = events.get(r.Event__c);
@@ -243,14 +238,15 @@ public without sharing class PaymentService {
                 continue;
             }
             String who = r.Email__c;
+            Contact c;
             try {
                 RegistrationHandler.CandidateInput input =
                     (RegistrationHandler.CandidateInput) JSON.deserialize(r.Request_JSON__c, RegistrationHandler.CandidateInput.class);
                 who = (input.firstName + ' ' + input.lastName).trim();
+                c = RegistrationHandler.existingContact(input);
             } catch (Exception e) {
-                // keep the email as the name
+                // keep the email as the name, with no Contact
             }
-            Contact c = people.get(r.Email__c == null ? '' : r.Email__c.toLowerCase());
             lost.add(new Opportunity(
                 Name = (who + ' - ' + ev.Name).left(120),
                 AccountId = c == null ? null : c.AccountId,

@@ -186,22 +186,30 @@ public without sharing class RegistrationHandler {
             throw fail('Only ' + Integer.valueOf(ev.Remaining_Seats__c) + ' seats are left. Please choose fewer seats.');
         }
 
-        // 6. find or create the person
-        Id accountId;
+        // 6. one booking per email per event, whoever the person is. Checked before anything is created, so a
+        //    refused booking leaves no Lead or Contact behind. "Add seats" puts the extra seats on the first booking.
+        RegistrationResult dup = alreadyRegistered(email, ev);
+        Integer seatsBefore = 0;
         Id contactId;
-        List<Contact> contacts = [SELECT Id, AccountId FROM Contact WHERE Email = :email LIMIT 1];
-        if (!contacts.isEmpty()) {
-            contactId = contacts[0].Id;
-            accountId = contacts[0].AccountId;
+        Id accountId;
+        if (dup != null) {
+            if (input.addSeats != true) {
+                return dup;
+            }
+            seatsBefore = dup.existingSeats == null ? 0 : dup.existingSeats;
+            contactId = dup.contactId;
+            accountId = [SELECT AccountId FROM Contact WHERE Id = :contactId].AccountId;
         } else {
-            List<Lead> leads = [
-                SELECT Id, Company FROM Lead WHERE Email = :email AND IsConverted = false LIMIT 1
-            ];
-            Lead lead;
-            if (!leads.isEmpty()) {
-                lead = leads[0];
+            // 6b. find or create the person. A person is one Contact: the same email, first name, last name and
+            //     account. If even one of those differs, a new Contact is made. An existing Contact is never
+            //     changed, and no existing Lead is looked at: the Lead made here is always a new one (merging
+            //     Leads is done by hand).
+            Contact found = existingContact(input);
+            if (found != null) {
+                contactId = found.Id;
+                accountId = found.AccountId;
             } else {
-                lead = new Lead(
+                Lead lead = new Lead(
                     FirstName = input.firstName.trim(),
                     LastName = input.lastName.trim(),
                     Email = email,
@@ -212,50 +220,38 @@ public without sharing class RegistrationHandler {
                     Years_of_Experience__c = input.yearsOfExperience
                 );
                 Database.insert(lead, saveDespiteDuplicates());
-            }
-            Database.LeadConvert lc = new Database.LeadConvert();
-            lc.setLeadId(lead.Id);
-            lc.setDoNotCreateOpportunity(true);
-            // Same company typed again: reuse that Account instead of creating a duplicate.
-            // An individual's personal Account ("<First> <Last> (Individual)") belongs to that one person, so it is never reused.
-            String companyName = lead.Company;
-            if (!isIndividual(input) && String.isNotBlank(companyName) && !companyName.endsWith('(Individual)')) {
-                List<Account> sameCompany = [
-                    SELECT Id FROM Account WHERE Name = :companyName ORDER BY CreatedDate ASC LIMIT 1
-                ];
-                if (!sameCompany.isEmpty()) {
-                    lc.setAccountId(sameCompany[0].Id);
+                Database.LeadConvert lc = new Database.LeadConvert();
+                lc.setLeadId(lead.Id);
+                lc.setDoNotCreateOpportunity(true);
+                // Same company typed again: reuse that Account instead of creating a duplicate.
+                // An individual's personal Account ("<First> <Last> (Individual)") belongs to that one person, so it is never reused.
+                String companyName = lead.Company;
+                if (!isIndividual(input) && String.isNotBlank(companyName) && !companyName.endsWith('(Individual)')) {
+                    List<Account> sameCompany = [
+                        SELECT Id FROM Account WHERE Name = :companyName ORDER BY CreatedDate ASC LIMIT 1
+                    ];
+                    if (!sameCompany.isEmpty()) {
+                        lc.setAccountId(sameCompany[0].Id);
+                    }
                 }
+                lc.setConvertedStatus(
+                    [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = true LIMIT 1].MasterLabel
+                );
+                Database.LeadConvertResult lcr = Database.convertLead(lc, saveDespiteDuplicates());
+                if (!lcr.isSuccess()) {
+                    throw fail('Could not process your details: ' + lcr.getErrors()[0].getMessage());
+                }
+                contactId = lcr.getContactId();
+                accountId = lcr.getAccountId();
+                // 7. the details on the NEW Contact (an existing Contact is left exactly as it is)
+                Contact c = new Contact(Id = contactId);
+                if (!String.isBlank(input.phone)) { c.Phone = input.phone; }
+                if (!String.isBlank(input.jobTitle)) { c.Title = input.jobTitle; }
+                if (!String.isBlank(input.qualification)) { c.Qualification__c = input.qualification; }
+                if (input.yearsOfExperience != null) { c.Years_of_Experience__c = input.yearsOfExperience; }
+                Database.update(c, saveDespiteDuplicates());
             }
-            lc.setConvertedStatus(
-                [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = true LIMIT 1].MasterLabel
-            );
-            Database.LeadConvertResult lcr = Database.convertLead(lc, saveDespiteDuplicates());
-            if (!lcr.isSuccess()) {
-                throw fail('Could not process your details: ' + lcr.getErrors()[0].getMessage());
-            }
-            contactId = lcr.getContactId();
-            accountId = lcr.getAccountId();
         }
-
-        // 6b. already registered for this event? Don't book twice, unless the visitor chose to add seats:
-        //     then the extra seats are one more booking and the answer says how many they hold in all.
-        RegistrationResult dup = alreadyRegistered(contactId, ev);
-        Integer seatsBefore = 0;
-        if (dup != null) {
-            if (input.addSeats != true) {
-                return dup;
-            }
-            seatsBefore = dup.existingSeats == null ? 0 : dup.existingSeats;
-        }
-
-        // 7. update contact with latest details
-        Contact c = new Contact(Id = contactId);
-        if (!String.isBlank(input.phone)) { c.Phone = input.phone; }
-        if (!String.isBlank(input.jobTitle)) { c.Title = input.jobTitle; }
-        if (!String.isBlank(input.qualification)) { c.Qualification__c = input.qualification; }
-        if (input.yearsOfExperience != null) { c.Years_of_Experience__c = input.yearsOfExperience; }
-        Database.update(c, saveDespiteDuplicates());
 
         // 8. the booking: one Opportunity. Inserting it starts the flows (see the note at the top).
         Opportunity opp = new Opportunity(
@@ -308,7 +304,6 @@ public without sharing class RegistrationHandler {
         if (seatFree) {
             res.outcome = 'BOOKED';
             res.message = 'You are booked! Registration ' + res.registrationName + ' | Seats: ' + wanted;
-            closeOpenLeads(email);   // they got a seat: no longer a lead to chase
         } else {
             res.outcome = 'PENDING';
             res.message = 'We will check your special request and email you.';
@@ -326,14 +321,13 @@ public without sharing class RegistrationHandler {
         return r;
     }
 
-    // Already booked (or waiting for approval) for this event? Then return the "ALREADY" answer.
-    private static RegistrationResult alreadyRegistered(Id contactId, Product2 ev) {
-        if (contactId == null) {
-            return null;
-        }
+    // Already booked (or waiting for approval) for this event with this email? Then return the "ALREADY" answer.
+    // One booking per email per event: it does not matter which person or Contact the email belongs to.
+    // The answer's contactId is the first booking's attendee.
+    private static RegistrationResult alreadyRegistered(String email, Product2 ev) {
         List<Opportunity> existing = [
-            SELECT Registration_Ref__c, Registration_Status__c, Seat_Count__c FROM Opportunity
-            WHERE Attendee__c = :contactId AND Event__c = :ev.Id
+            SELECT Registration_Ref__c, Registration_Status__c, Seat_Count__c, Attendee__c FROM Opportunity
+            WHERE Attendee__r.Email = :email AND Event__c = :ev.Id
               AND Registration_Status__c IN (:CONFIRMED, :PENDING, :APPROVED)
             ORDER BY CreatedDate
         ];
@@ -346,7 +340,7 @@ public without sharing class RegistrationHandler {
         }
         RegistrationResult dup = new RegistrationResult();
         dup.outcome = 'ALREADY';
-        dup.contactId = contactId;
+        dup.contactId = existing[0].Attendee__c;
         dup.existingSeats = seats;
         dup.registrationName = existing[0].Registration_Ref__c;
         dup.message = 'You are already registered for ' + ev.Name
@@ -355,50 +349,39 @@ public without sharing class RegistrationHandler {
     }
 
     // Full event, special requests OFF: the person cannot register, but can join the interest list.
-    //  1. Look in Contacts FIRST. A person who is already a Contact must not also become a Lead.
-    //  2. Not a Contact: reuse their open Lead, or create one with every detail filled in. It is NOT
-    //     converted, so they stay a Lead until someone follows up.
-    //  3. The interest list is kept on the Lead: one "Interested in: <event>" line per event.
-    //     (For a Contact, the interest is kept on an Interest List opportunity linked to them.)
-    //  4. A Closed Lost "Interest List" opportunity also keeps the lost demand in the numbers.
+    //  1. One entry per email per event, like a booking.
+    //  2. Their Contact is used if there is an exact match (see existingContact); the interest is kept on a Closed
+    //     Lost "Interest List" opportunity linked to them.
+    //  3. No Contact: a new open Lead holds the details. Existing Leads are never looked at or changed.
     private static RegistrationResult recordInterest(CandidateInput input, String email, Product2 ev) {
-        List<Contact> contacts = [SELECT Id, AccountId FROM Contact WHERE Email = :email LIMIT 1];
-        Id contactId = contacts.isEmpty() ? null : contacts[0].Id;
-        Id accountId = contacts.isEmpty() ? null : contacts[0].AccountId;
-
         // Already registered for this event? Then there is nothing to be interested in.
-        RegistrationResult dup = alreadyRegistered(contactId, ev);
+        RegistrationResult dup = alreadyRegistered(email, ev);
         if (dup != null) {
             return dup;
         }
+        Contact found = existingContact(input);
+        Id contactId = found == null ? null : found.Id;
+        Id accountId = found == null ? null : found.AccountId;
 
         String oppName = (input.firstName.trim() + ' ' + input.lastName.trim() + ' - ' + ev.Name).left(120);
         String interestLine = 'Interested in: ' + ev.Name;
-        Boolean alreadyListed;
-
-        if (contactId == null) {
-            List<Lead> openLeads = [
-                SELECT Id, Description FROM Lead
-                WHERE Email = :email AND IsConverted = false AND Status != 'Closed - Not Converted'
-                LIMIT 1
-            ];
-            if (openLeads.isEmpty()) {
-                Lead lead = newLead(input, email, interestLine);
-                Database.insert(lead, saveDespiteDuplicates());
-                alreadyListed = false;
-            } else {
-                Lead lead = openLeads[0];
-                alreadyListed = lead.Description != null && lead.Description.contains(interestLine);
-                if (!alreadyListed) {
-                    lead.Description = String.isBlank(lead.Description) ? interestLine : lead.Description + '\n' + interestLine;
-                    Database.update(lead, saveDespiteDuplicates());
+        Boolean alreadyListed = [
+            SELECT COUNT() FROM Opportunity
+            WHERE Attendee__r.Email = :email AND Event__c = :ev.Id AND Registration_Status__c = :INTEREST
+        ] > 0;
+        if (!alreadyListed && contactId == null) {
+            // Someone with no Contact is on the list through their Lead. Read only: a repeat press must not make a
+            // second entry, but that Lead is never changed or merged.
+            for (Lead l : [SELECT Description FROM Lead WHERE Email = :email AND IsConverted = false]) {
+                if (l.Description != null && l.Description.contains(interestLine)) {
+                    alreadyListed = true;
                 }
             }
-        } else {
-            alreadyListed = [
-                SELECT COUNT() FROM Opportunity
-                WHERE Attendee__c = :contactId AND Event__c = :ev.Id AND Registration_Status__c = :INTEREST
-            ] > 0;
+        }
+
+        if (contactId == null && !alreadyListed) {
+            Lead lead = newLead(input, email, interestLine);
+            Database.insert(lead, saveDespiteDuplicates());
         }
 
         RegistrationResult res = new RegistrationResult();
@@ -425,6 +408,26 @@ public without sharing class RegistrationHandler {
         res.opportunityId = opp.Id;
         res.message = 'This event is full. You are on the interest list, and we will tell you if a seat opens up.';
         return res;
+    }
+
+    // The Contact this form belongs to, or null when there is none. A Contact is reused only when the email, first
+    // name, last name AND account all match (SOQL text comparison ignores upper/lower case). The account is the
+    // person's own "<First> <Last> (Individual)" account, or the company named in the form. If even one of them
+    // differs, there is no match and the caller makes a new Contact.
+    public static Contact existingContact(CandidateInput input) {
+        if (input == null || String.isBlank(input.email) || String.isBlank(input.firstName) || String.isBlank(input.lastName)) {
+            return null;
+        }
+        String email = input.email.trim().toLowerCase();
+        String first = input.firstName.trim();
+        String last = input.lastName.trim();
+        String accountName = companyFor(input);
+        List<Contact> found = [
+            SELECT Id, AccountId FROM Contact
+            WHERE Email = :email AND FirstName = :first AND LastName = :last AND Account.Name = :accountName
+            ORDER BY CreatedDate LIMIT 1
+        ];
+        return found.isEmpty() ? null : found[0];
     }
 
     // Individual, unless they said Company (or an older caller sent a company without saying which).
@@ -465,42 +468,18 @@ public without sharing class RegistrationHandler {
     }
 
     // Pending requests only: the person is turned into a Contact above (the booking needs one),
-    // and we ALSO keep one OPEN Lead for follow-up.
-    // Never creates a second open lead for the same email.
+    // and we ALSO make an OPEN Lead for follow-up. It is always a new Lead; existing Leads are left alone.
     private static void ensureOpenLead(CandidateInput input, String email, Product2 ev,
                                        String reason, String registrationName) {
-        List<Lead> openLeads = [
-            SELECT Id FROM Lead
-            WHERE Email = :email AND IsConverted = false AND Status != 'Closed - Not Converted'
-            LIMIT 1
-        ];
-        if (!openLeads.isEmpty()) {
-            return;
-        }
         Lead lead = newLead(input, email,
             reason + ': ' + ev.Name + (registrationName == null ? '' : ' (' + registrationName + ')'));
         Database.insert(lead, saveDespiteDuplicates());
     }
 
-    // A person who now has a seat is no longer a lead to chase.
-    private static void closeOpenLeads(String email) {
-        List<Lead> leads = [
-            SELECT Id FROM Lead
-            WHERE Email = :email AND IsConverted = false AND Status != 'Closed - Not Converted'
-        ];
-        if (leads.isEmpty()) {
-            return;
-        }
-        for (Lead l : leads) {
-            l.Status = 'Closed - Not Converted';
-        }
-        Database.update(leads, saveDespiteDuplicates());
-    }
-
     // The org's duplicate rules (e.g. the standard Lead/Contact rules, which match
     // on similar names) are "Allow + Alert". From Apex an alert is treated as an
-    // error unless we say "save anyway". This class already de-duplicates by email,
-    // so a same-name person with a different email is meant to be a new person.
+    // error unless we say "save anyway". A Contact is reused only on an exact match, so a near-match
+    // (a different name or account) is meant to be a new person.
     private static Database.DMLOptions saveDespiteDuplicates() {
         Database.DMLOptions dml = new Database.DMLOptions();
         dml.DuplicateRuleHeader.allowSave = true;

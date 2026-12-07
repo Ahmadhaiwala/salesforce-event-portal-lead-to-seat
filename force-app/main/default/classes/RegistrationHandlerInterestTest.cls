@@ -77,7 +77,10 @@ private class RegistrationHandlerInterestTest {
 
     @IsTest
     static void existingContactGetsNoLead() {
-        Contact c = new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'known@interest.test');
+        // a Contact is matched on email, name AND account: the form says company 'Acme Labs'
+        Account acme = new Account(Name = 'Acme Labs');
+        insert acme;
+        Contact c = new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'known@interest.test', AccountId = acme.Id);
         insert c;
         makeFull('Interest Full');
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('known@interest.test', eventId('Interest Full')));
@@ -101,7 +104,9 @@ private class RegistrationHandlerInterestTest {
 
     @IsTest
     static void aKnownContactTwiceIsListedOnce() {
-        insert new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'again@interest.test');
+        Account acme = new Account(Name = 'Acme Labs');
+        insert acme;
+        insert new Contact(FirstName = 'Ira', LastName = 'Interest', Email = 'again@interest.test', AccountId = acme.Id);
         makeFull('Interest Full');
         RegistrationHandler.registerCandidate(input('again@interest.test', eventId('Interest Full')));
         RegistrationHandler.RegistrationResult second = RegistrationHandler.registerCandidate(input('again@interest.test', eventId('Interest Full')));
@@ -110,15 +115,15 @@ private class RegistrationHandlerInterestTest {
     }
 
     @IsTest
-    static void differentEventsAreAddedToTheSameLead() {
+    static void differentEventsEachMakeTheirOwnLeadAndNothingIsMerged() {
         makeFull('Interest Full');
         makeFull('Interest Full 2');
         RegistrationHandler.registerCandidate(input('multi@interest.test', eventId('Interest Full')));
         RegistrationHandler.registerCandidate(input('multi@interest.test', eventId('Interest Full 2')));
-        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'multi@interest.test'], 'one lead, many interests');
-        String d = [SELECT Description FROM Lead WHERE Email = 'multi@interest.test'].Description;
-        Assert.isTrue(d.contains('Interested in: Interest Full'));
-        Assert.isTrue(d.contains('Interested in: Interest Full 2'));
+        Assert.areEqual(2, [SELECT COUNT() FROM Lead WHERE Email = 'multi@interest.test'], 'a Lead per interest: merging is done by hand');
+        for (Lead l : [SELECT Description FROM Lead WHERE Email = 'multi@interest.test']) {
+            Assert.areEqual(1, l.Description.countMatches('Interested in:'), 'each Lead holds just its own event');
+        }
     }
 
     @IsTest

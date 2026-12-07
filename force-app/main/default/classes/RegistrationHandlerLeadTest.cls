@@ -77,13 +77,13 @@ private class RegistrationHandlerLeadTest {
     }
 
     @IsTest
-    static void gettingASeatClosesTheEarlierOpenLead() {
+    static void gettingASeatLeavesAnEarlierLeadAlone() {
         makeFull('Lead Test Full');
         RegistrationHandler.registerCandidate(input('later@lead.test', eventId('Lead Test Full')));
         Assert.areEqual(1, openLeads('later@lead.test'));
         RegistrationHandler.RegistrationResult r = RegistrationHandler.registerCandidate(input('later@lead.test', eventId('Lead Test Open')));
         Assert.areEqual('BOOKED', r.outcome);
-        Assert.areEqual(0, openLeads('later@lead.test'), 'the lead should be closed once they have a seat');
+        Assert.areEqual(1, openLeads('later@lead.test'), 'the earlier Lead is not touched: Leads are merged by hand');
     }
 
     @IsTest
