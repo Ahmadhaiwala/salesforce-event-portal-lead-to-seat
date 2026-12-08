@@ -371,6 +371,7 @@ export default class RegistrationWizard extends LightningElement {
 
     get hasProfile() { return !!(this.form.firstName && this.form.email); }
     get whoName() { return ((this.form.firstName || '') + ' ' + (this.form.lastName || '')).trim(); }
+    get whoFirstName() { return (this.form.firstName || '').trim(); }
     get whoEmail() { return (this.form.email || '').trim(); }
     // "Software Developer · BlueOrbit Systems", whichever of the two the visitor gave (no company for an individual)
     get whoRole() { return [this.form.jobTitle, this.isCompany ? this.form.company : ''].filter((t) => t && String(t).trim()).join(' · '); }

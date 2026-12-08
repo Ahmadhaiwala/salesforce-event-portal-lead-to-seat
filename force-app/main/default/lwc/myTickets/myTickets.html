@@ -1,74 +1,161 @@
 <template>
     <section class="mt">
-        <div class="head">
-            <div>
-                <h1>My tickets</h1>
-                <p class="sub">Your bookings with their latest status.</p>
-            </div>
-            <button type="button" class="btn blk" onclick={handleBack}>Browse events</button>
-        </div>
 
-        <div class="find">
-            <label class="field"><span class="lbl">Email you booked with</span>
-                <input class="input" type="email" value={typedEmail} onchange={handleEmail} onkeydown={handleKey} autocomplete="email"/></label>
-            <button type="button" class="btn blk go" onclick={handleRefresh} disabled={loading}>Show tickets</button>
-        </div>
-        <template lwc:if={emailError}><div class="err">{emailError}</div></template>
-
-        <template lwc:if={message}><div class="alert" role="alert">{message}</div></template>
-        <template lwc:if={loading}><div class="note">Loading your tickets...</div></template>
-
-        <template lwc:if={hasTickets}>
-            <div class="stats">
-                <template for:each={stats} for:item="s">
-                    <div key={s.k} class="stat"><b>{s.n}</b><span>{s.label}</span></div>
+        <!-- ================= ONE TICKET, FULL PAGE ================= -->
+        <template lwc:if={showDetail}>
+            <div class="bar">
+                <button type="button" class="btn out" onclick={handleCloseTicket}>
+                    <span class="arr" aria-hidden="true">&larr;</span> My tickets
+                </button>
+                <template lwc:if={detail.canAddToCalendar}>
+                    <button type="button" class="btn out" onclick={handleAddToCalendar}>Add to calendar</button>
                 </template>
             </div>
 
-            <div class="tabs" role="tablist">
-                <template for:each={tabs} for:item="t">
-                    <button key={t.id} type="button" role="tab" class={t.cssClass} aria-selected={t.selected} data-tab={t.id} onclick={handleTab}>
-                        {t.label} <em>{t.n}</em>
-                    </button>
-                </template>
-            </div>
-
-            <template lwc:if={hasVisible}>
-                <div class="list">
-                    <template for:each={visibleCards} for:item="c">
-                        <article key={c.ref} class={c.cssClass}>
-                            <div class="date">
-                                <span class="wd">{c.weekday}</span>
-                                <b class="dn">{c.day}</b>
-                                <span class="mo">{c.month} {c.year}</span>
-                            </div>
-                            <div class="body">
-                                <span class="pill">{c.label}</span>
-                                <h2>{c.name}</h2>
-                                <template lwc:if={c.meta}><p class="meta">{c.meta}</p></template>
-                                <div class="chips">
-                                    <template for:each={c.chips} for:item="ch">
-                                        <span key={ch.k} class={ch.cssClass}>{ch.v}</span>
-                                    </template>
-                                </div>
-                                <template lwc:if={c.bookedOn}><p class="foot">{c.bookedOn}</p></template>
-                                <template lwc:if={c.hasBanner}><span class={c.bannerClass}>{c.banner}</span></template>
-                            </div>
-                            <div class="stub">
-                                <span class="sl">REFERENCE</span>
-                                <b class="sr">{c.ref}</b>
-                            </div>
-                        </article>
-                    </template>
+            <article class={detail.cssClass}>
+                <div class="main">
+                    <div class="chips">
+                        <span class="pill">{detail.label}</span>
+                        <template lwc:if={detail.hasCountdown}><span class="chip">{detail.countdown}</span></template>
+                    </div>
+                    <h1 class="dt">{detail.name}</h1>
+                    <p class="dwhen">{detail.when}</p>
+                    <div class="facts">
+                        <template for:each={detail.facts} for:item="f">
+                            <div key={f.k} class="fact"><span class="lbl">{f.label}</span><b class={f.cssClass}>{f.v}</b></div>
+                        </template>
+                    </div>
+                    <template lwc:if={detail.hasBanner}><span class={detail.bannerClass}>{detail.banner}</span></template>
                 </div>
-            </template>
-            <template lwc:else>
-                <div class="empty">{emptyTabText}</div>
-            </template>
+                <div class="side">
+                    <template lwc:if={detail.validAtDoor}>
+                        <svg class="qr" viewBox={qrViewBox} role="img" aria-label="Scan code for this ticket">
+                            <rect x="-2" y="-2" width="100" height="100" fill="#fff"></rect>
+                            <path d={qrD} fill="#0B0B0B"></path>
+                        </svg>
+                    </template>
+                    <template lwc:else>
+                        <p class="novalid">{detail.notValidText}</p>
+                    </template>
+                    <b class="dref">{detail.ref}</b>
+                    <template lwc:if={detail.validAtDoor}><span class="lbl">SHOW THIS AT THE DOOR</span></template>
+                    <template lwc:else><span class="lbl">REFERENCE</span></template>
+                </div>
+            </article>
+
+            <div class="two">
+                <div class="card">
+                    <div class="lbl">STATUS</div>
+                    <div class="track" style={detail.stepsStyle}>
+                        <template for:each={detail.steps} for:item="s">
+                            <div key={s.k} class={s.cssClass}>
+                                <i>{s.mark}</i>
+                                <b>{s.label}</b>
+                                <span>{s.when}</span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="lbl">PAYMENT</div>
+                    <template lwc:if={detail.hasPay}>
+                        <template for:each={detail.payRows} for:item="r">
+                            <div key={r.k} class={r.cssClass}><span>{r.label}</span><span>{r.v}</span></div>
+                        </template>
+                        <template lwc:if={detail.hasPayNote}><p class="pnote">{detail.payNote}</p></template>
+                    </template>
+                    <template lwc:else>
+                        <p class="pnote">No payment for this ticket.</p>
+                    </template>
+                    <p class="pnote">{detail.bookedOn}</p>
+                </div>
+            </div>
         </template>
 
-        <template lwc:if={showEmpty}>
-            <div class="empty">{emptyText}</div>
+        <!-- ================= THE LIST ================= -->
+        <template lwc:else>
+            <div class="head">
+                <div>
+                    <div class="lbl">{hello}</div>
+                    <h1>{summary}</h1>
+                </div>
+                <button type="button" class="btn blk" onclick={handleBack}>Browse events</button>
+            </div>
+
+            <template lwc:if={showEmailLine}>
+                <p class="eml">Showing tickets for <b>{shownFor}</b>. <button type="button" class="link" onclick={handleChangeEmail}>Change</button></p>
+            </template>
+            <template lwc:if={editingEmail}>
+                <div class="find">
+                    <label class="field"><span class="lbl">EMAIL YOU BOOKED WITH</span>
+                        <input class="input" type="email" value={typedEmail} onchange={handleEmail} onkeydown={handleEmailKey} autocomplete="email"/></label>
+                    <button type="button" class="btn blk go" onclick={load} disabled={loading}>Show tickets</button>
+                </div>
+                <template lwc:if={emailError}><div class="err">{emailError}</div></template>
+            </template>
+
+            <template lwc:if={message}><div class="alert" role="alert">{message}</div></template>
+            <template lwc:if={loading}><div class="note">Loading your tickets...</div></template>
+
+            <template lwc:if={showList}>
+                <div class="tabs" role="tablist">
+                    <template for:each={tabs} for:item="t">
+                        <button key={t.id} type="button" role="tab" class={t.cssClass} aria-selected={t.selected} data-tab={t.id} onclick={handleTab}>
+                            {t.label} <em>{t.n}</em>
+                        </button>
+                    </template>
+                </div>
+
+                <template lwc:if={hasSections}>
+                    <template for:each={sections} for:item="sec">
+                        <div key={sec.key} class="sec">
+                            <div class="monrow"><span class={sec.pillClass}>{sec.label}</span></div>
+                            <template for:each={sec.days} for:item="d">
+                                <div key={d.key} class={d.rowClass}>
+                                    <div class={d.railClass}>
+                                        <span class="wd">{d.weekday}</span>
+                                        <b class="dn">{d.day}</b>
+                                        <span class={d.dotClass}></span>
+                                    </div>
+                                    <div class="tix">
+                                        <template for:each={d.tickets} for:item="c">
+                                            <article key={c.ref} class={c.cssClass} role="button" tabindex="0" data-ref={c.ref}
+                                                     onclick={handleOpenTicket} onkeydown={handleTicketKey}>
+                                                <div class="main">
+                                                    <div class="chips">
+                                                        <span class="pill">{c.label}</span>
+                                                        <template lwc:if={c.isNext}><span class="chip chip-next">Next up</span></template>
+                                                        <template lwc:if={c.hasCountdown}><span class={c.countdownClass}>{c.countdown}</span></template>
+                                                    </div>
+                                                    <h2>{c.name}</h2>
+                                                    <p class="meta">{c.time}</p>
+                                                    <div class="chips">
+                                                        <template for:each={c.chips} for:item="ch">
+                                                            <span key={ch.k} class={ch.cssClass}>{ch.v}</span>
+                                                        </template>
+                                                    </div>
+                                                    <template lwc:if={c.hasBanner}><span class={c.bannerClass}>{c.banner}</span></template>
+                                                </div>
+                                                <div class="stub">
+                                                    <span class="sref">{c.ref}</span>
+                                                    <span class="sl">OPEN TICKET</span>
+                                                </div>
+                                            </article>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </template>
+                <template lwc:else>
+                    <div class="empty">{emptyTabText}</div>
+                </template>
+            </template>
+
+            <template lwc:if={showEmpty}>
+                <div class="empty">{emptyText}</div>
+            </template>
         </template>
     </section>
 </template>
