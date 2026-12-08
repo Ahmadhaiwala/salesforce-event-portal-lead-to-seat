@@ -361,9 +361,9 @@ export default class RegistrationWizard extends LightningElement {
     get ticketBadge() { return this.upcomingCount > 9 ? '9+' : String(this.upcomingCount); }
     get hasTicketBadge() { return this.upcomingCount > 0; }
     get ticketsNavLabel() { return this.upcomingCount > 0 ? 'My tickets, ' + this.upcomingCount + ' upcoming' : 'My tickets'; }
-    get bottomEventsClass() { return this.step === 3 ? 'bt on' : 'bt'; }
-    get bottomTicketsClass() { return this.step === 6 ? 'bt on' : 'bt'; }
-    get bottomYouClass() { return this.profileMenuOpen ? 'bt on' : 'bt'; }
+    get bottomEventsClass() { return this.step === 3 ? 'bbtn on' : 'bbtn'; }
+    get bottomTicketsClass() { return this.step === 6 ? 'bbtn on' : 'bbtn'; }
+    get bottomYouClass() { return this.profileMenuOpen ? 'bbtn on' : 'bbtn'; }
     get whoInitials() {
         const a = (this.form.firstName || '').trim().charAt(0);
         const b = (this.form.lastName || '').trim().charAt(0);
@@ -564,6 +564,8 @@ export default class RegistrationWizard extends LightningElement {
     get showTickets() { return this.step === 6 && this.settingsLoaded && !this.showGate; }
     // the top menu shows on the event page and on My tickets
     get showNav() { return this.step === 3 || this.step === 6; }
+    // the bottom bar waits for the security check, like the pages it switches between
+    get showBottomBar() { return this.showNav && this.settingsLoaded && !this.showGate; }
     get eventsNavClass() { return this.step === 3 ? 'sw on' : 'sw'; }
     get ticketsNavClass() { return this.step === 6 ? 'sw on' : 'sw'; }
     get showIllustration() { return this.step === 1 || this.step === 2; }
