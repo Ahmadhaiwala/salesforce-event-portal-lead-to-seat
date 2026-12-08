@@ -10,6 +10,7 @@ import startVisit from '@salesforce/apex/RegistrationHandler.startVisit';
 import getPaymentSettings from '@salesforce/apex/PaymentController.getPaymentSettings';
 import startPayment from '@salesforce/apex/PaymentController.startPayment';
 import completePayment from '@salesforce/apex/PaymentController.completePayment';
+import findTickets from '@salesforce/apex/TicketLookup.findByEmail';
 
 // Letters, digits and . _ % + - before the @; a real domain with a 2+ letter ending after it. Rejects stray
 // characters such as a trailing backslash, which Salesforce would refuse at insert.
@@ -176,6 +177,7 @@ export default class RegistrationWizard extends LightningElement {
 
     renderedCallback() {
         this.fitToWindow();
+        this.refreshTicketCount();
         // after a date is picked on the calendar, bring its chip into view in the date strip
         if (this.scrollChipIntoView) {
             this.scrollChipIntoView = false;
@@ -323,6 +325,49 @@ export default class RegistrationWizard extends LightningElement {
     handleBackToEvents() {
         this.step = 3;
         this.saveProgress();
+    }
+
+    // The little number on the Tickets tab: bookings that are still to come. It is looked up once for each
+    // email (and again after a new booking), and My tickets keeps it up to date while it is open.
+    upcomingCount = 0;
+    countKey = '';
+    refreshTicketCount() {
+        const email = this.whoEmail;
+        if (this.step === 5) {
+            this.countKey = '';   // a booking was just made: count again on the next page
+            return;
+        }
+        if (!this.showNav || !this.hasProfile || !this.visitPass || this.showGate) return;
+        const key = email.toLowerCase() + '|' + this.visitPass;
+        if (key === this.countKey) return;
+        this.countKey = key;
+        findTickets({ email, visitPass: this.visitPass })
+            .then((rows) => {
+                const now = Date.now();
+                this.upcomingCount = (rows || []).filter((t) => t.eventStatus !== 'Cancelled'
+                    && t.eventStart && new Date(t.eventStart).getTime() >= now).length;
+            })
+            .catch(() => { this.upcomingCount = 0; });   // the badge is a nicety, never an error
+    }
+
+    handleTicketCount(event) {
+        const d = event.detail || {};
+        // only the visitor's own email counts, not another one typed into the page
+        if (String(d.email || '').toLowerCase() === this.whoEmail.toLowerCase()) {
+            this.upcomingCount = d.upcoming || 0;
+        }
+    }
+
+    get ticketBadge() { return this.upcomingCount > 9 ? '9+' : String(this.upcomingCount); }
+    get hasTicketBadge() { return this.upcomingCount > 0; }
+    get ticketsNavLabel() { return this.upcomingCount > 0 ? 'My tickets, ' + this.upcomingCount + ' upcoming' : 'My tickets'; }
+    get bottomEventsClass() { return this.step === 3 ? 'bt on' : 'bt'; }
+    get bottomTicketsClass() { return this.step === 6 ? 'bt on' : 'bt'; }
+    get bottomYouClass() { return this.profileMenuOpen ? 'bt on' : 'bt'; }
+    get whoInitials() {
+        const a = (this.form.firstName || '').trim().charAt(0);
+        const b = (this.form.lastName || '').trim().charAt(0);
+        return (a + b).toUpperCase() || '?';
     }
 
     // a server error from My tickets: an expired security check sends the visitor back to the check
@@ -519,8 +564,8 @@ export default class RegistrationWizard extends LightningElement {
     get showTickets() { return this.step === 6 && this.settingsLoaded && !this.showGate; }
     // the top menu shows on the event page and on My tickets
     get showNav() { return this.step === 3 || this.step === 6; }
-    get eventsNavClass() { return this.step === 3 ? 'nvp nvb on' : 'nvp nvb'; }
-    get ticketsNavClass() { return this.step === 6 ? 'nvp nvb nvt on' : 'nvp nvb nvt'; }
+    get eventsNavClass() { return this.step === 3 ? 'sw on' : 'sw'; }
+    get ticketsNavClass() { return this.step === 6 ? 'sw on' : 'sw'; }
     get showIllustration() { return this.step === 1 || this.step === 2; }
     get footClass() { return this.step === 3 || this.step === 4 ? 'foot' : 'foot narrow'; }
     get showSides() { return this.step === 1 || this.step === 2; }

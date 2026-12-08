@@ -129,6 +129,7 @@ export default class MyTickets extends LightningElement {
             this.tickets = (await findByEmail({ email, visitPass: this.visitPass })) || [];
             this.shownFor = email;
             this.editingEmail = false;
+            this.dispatchEvent(new CustomEvent('count', { detail: { upcoming: this.upcomingCards.length, email } }));
             // show the tab that has something in it
             if (this.tab === 'upcoming' && !this.upcomingCards.length && this.pastCards.length) {
                 this.tab = 'past';
