@@ -1,5 +1,7 @@
 import { LightningElement, api } from 'lwc';
 import findByEmail from '@salesforce/apex/TicketLookup.findByEmail';
+import startTicketPayment from '@salesforce/apex/TicketLookup.startPayment';
+import completePayment from '@salesforce/apex/PaymentController.completePayment';
 import { qrPath } from 'c/qrCode';
 
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -84,6 +86,11 @@ export default class MyTickets extends LightningElement {
     editingEmail = false;
     tab = 'upcoming';
     openRef = '';
+    // paying for an approved request from here
+    paying = false;
+    payOrderId = '';
+    payMessage = '';
+    payOk = '';
 
     connectedCallback() {
         this.typedEmail = this.email || '';
@@ -155,6 +162,8 @@ export default class MyTickets extends LightningElement {
     // ---------- opening one ticket ----------
     handleOpenTicket(event) {
         this.openRef = event.currentTarget.dataset.ref;
+        this.payMessage = '';
+        this.payOk = '';
         this.scrollToTop();
     }
 
@@ -176,6 +185,78 @@ export default class MyTickets extends LightningElement {
             this.template.host.scrollTop = 0;
         });
     }
+
+    // ---------- paying for an approved request ----------
+    // The server makes an order for this booking; the Razorpay window opens on this page. When it says "paid" the
+    // server asks Razorpay itself before the booking is marked paid, then the tickets are loaded again.
+    async handlePay() {
+        const t = this.openTicket;
+        if (!t || this.paying) return;
+        this.paying = true;
+        this.payMessage = '';
+        this.payOk = '';
+        try {
+            const start = await startTicketPayment({ email: this.shownFor || this.typedEmail, ref: t.ref, visitPass: this.visitPass });
+            const checkout = this.template.querySelector('c-razorpay-checkout');
+            if (!start || !start.orderId || !start.keyId || !checkout) {
+                throw new Error('We could not start the payment. Please try again.');
+            }
+            this.payOrderId = start.orderId;
+            checkout.open({
+                key: start.keyId,
+                orderId: start.orderId,
+                amountPaise: start.amountPaise,
+                description: start.description,
+                name: start.payerName,
+                email: start.payerEmail
+            });
+        } catch (error) {
+            this.payMessage = (error && error.body && error.body.message) || (error && error.message)
+                || 'We could not start the payment. Please try again.';
+            this.dispatchEvent(new CustomEvent('failure', { detail: { error } }));
+        } finally {
+            this.paying = false;
+        }
+    }
+
+    async handlePaid() {
+        this.paying = true;
+        this.payOk = 'Payment received. Confirming your ticket...';
+        const keep = this.openRef;
+        try {
+            const res = await completePayment({ linkId: this.payOrderId });
+            if (res && res.outcome === 'BOOKED') {
+                this.payOk = 'Paid. Your ticket is ready.';
+            } else if (res && res.outcome === 'REFUND') {
+                this.payOk = '';
+                this.payMessage = res.message;
+            } else {
+                this.payOk = 'We have not heard back from the bank yet. This can take a minute: this page will show Paid once it arrives.';
+            }
+            await this.load();
+            this.openRef = keep;
+        } catch (error) {
+            this.payOk = '';
+            this.payMessage = (error && error.body && error.body.message) || (error && error.message)
+                || 'We could not confirm your payment just now. If money was taken, it will show here shortly.';
+        } finally {
+            this.paying = false;
+        }
+    }
+
+    handlePayClosed(event) {
+        const reason = event && event.detail ? event.detail.reason : '';
+        this.paying = false;
+        this.payMessage = reason || 'Payment cancelled. Nothing was charged. You can try again whenever you are ready.';
+    }
+
+    get payDisabled() { return this.paying; }
+    get payLabel() {
+        const t = this.openTicket;
+        return this.paying ? 'One moment...' : 'Pay ' + (t && t.amount ? money(t.amount) : '') + ' now';
+    }
+    get hasPayMessage() { return !!this.payMessage; }
+    get hasPayOk() { return !!this.payOk; }
 
     handleAddToCalendar() {
         const t = this.openTicket;
@@ -241,6 +322,9 @@ export default class MyTickets extends LightningElement {
             banner,
             hasBanner: !!banner,
             bannerClass: cancelled ? 'stamp cancelled' : 'stamp',
+            payable: !!t.payable,
+            stubLabel: t.payable ? 'PAY NOW' : 'OPEN TICKET',
+            stubClass: 'stub' + (t.payable ? ' stub-pay' : ''),
             sortKey: start ? start.getTime() : 0,
             dayKey: start ? start.getFullYear() + '-' + start.getMonth() + '-' + start.getDate() : 'none',
             monthKey: start ? start.getFullYear() + '-' + start.getMonth() : 'none',
@@ -437,6 +521,8 @@ export default class MyTickets extends LightningElement {
             hasBanner: card.hasBanner,
             bannerClass: card.bannerClass,
             validAtDoor,
+            payable: !!t.payable,
+            payAmount: t.amount ? money(t.amount) : '',
             notValidText: t.eventStatus === 'Cancelled'
                 ? 'This event was cancelled.'
                 : s === 'Pending Approval'

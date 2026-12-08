@@ -43,6 +43,18 @@
                 </div>
             </article>
 
+            <template lwc:if={detail.payable}>
+                <div class="paybox">
+                    <div class="paytext">
+                        <b>Payment needed</b>
+                        <p>Your request was approved. Pay {detail.payAmount} to get your ticket and its QR code.</p>
+                    </div>
+                    <button type="button" class="btn blk" onclick={handlePay} disabled={payDisabled}>{payLabel}</button>
+                </div>
+            </template>
+            <template lwc:if={hasPayOk}><div class="payok" role="status">{payOk}</div></template>
+            <template lwc:if={hasPayMessage}><div class="alert" role="alert">{payMessage}</div></template>
+
             <div class="two">
                 <div class="card">
                     <div class="lbl">STATUS</div>
@@ -136,9 +148,9 @@
                                                     </div>
                                                     <template lwc:if={c.hasBanner}><span class={c.bannerClass}>{c.banner}</span></template>
                                                 </div>
-                                                <div class="stub">
+                                                <div class={c.stubClass}>
                                                     <span class="sref">{c.ref}</span>
-                                                    <span class="sl">OPEN TICKET</span>
+                                                    <span class="sl">{c.stubLabel}</span>
                                                 </div>
                                             </article>
                                         </template>
@@ -157,5 +169,8 @@
                 <div class="empty">{emptyText}</div>
             </template>
         </template>
+
+        <!-- the Razorpay payment window opens over the page from here -->
+        <c-razorpay-checkout onpaid={handlePaid} onclosed={handlePayClosed}></c-razorpay-checkout>
     </section>
 </template>

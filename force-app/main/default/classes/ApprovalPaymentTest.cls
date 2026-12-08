@@ -21,6 +21,13 @@ private class ApprovalPaymentTest {
                 lastCreate = req;
                 created++;
                 res.setBody('{"id":"plink_APPROVAL' + created + '","short_url":"https://rzp.io/i/approval' + created + '","status":"created"}');
+            } else if (req.getMethod() == 'POST' && url.endsWith('/orders')) {
+                created++;
+                res.setBody('{"id":"order_TICKET' + created + '","status":"created"}');
+            } else if (req.getMethod() == 'GET' && url.endsWith('/payments')) {
+                res.setBody('{"items":[]}');
+            } else if (req.getMethod() == 'GET' && url.contains('/orders/')) {
+                res.setBody('{"id":"order_TICKET1","amount":20000,"status":"attempted"}');
             } else if (req.getMethod() == 'GET' && url.contains('/payment_links/')) {
                 String id = url.substring(url.lastIndexOf('/') + 1);
                 res.setBody('{"id":"' + id + '","status":"' + linkStatus + '"}');
@@ -89,8 +96,11 @@ private class ApprovalPaymentTest {
         insert new List<Payment__c>{
             payment('plink_SETTLE', paidId, [SELECT Id FROM Opportunity WHERE Name = 'Settle booking'].Id, 2, 'settle@approval.test'),
             payment('plink_EXPIRE', paidId, [SELECT Id FROM Opportunity WHERE Name = 'Expire booking'].Id, 3, 'expire@approval.test'),
-            payment('plink_LATE', paidId, [SELECT Id FROM Opportunity WHERE Name = 'Late booking'].Id, 1, 'late@approval.test')
+            payment('plink_LATE', paidId, [SELECT Id FROM Opportunity WHERE Name = 'Late booking'].Id, 1, 'late@approval.test'),
+            // an order opened from My tickets for the Expire booking and never finished (45 minutes ago)
+            payment('order_OLD1', paidId, [SELECT Id FROM Opportunity WHERE Name = 'Expire booking'].Id, 3, 'expire@approval.test')
         };
+        Test.setCreatedDate([SELECT Id FROM Payment__c WHERE Razorpay_Link_Id__c = 'order_OLD1'].Id, Datetime.now().addMinutes(-45));
     }
 
     private static Opportunity booking(String who, Contact c, Id eventId, Integer seats, String stage, String status, String paymentStatus) {
@@ -250,6 +260,119 @@ private class ApprovalPaymentTest {
         Assert.areEqual('Closed Lost', [SELECT StageName FROM Opportunity WHERE Id = :bookingId('Late')].StageName, 'the booking stays closed');
     }
 
+    // ---------- paying from My tickets (an order for the approved booking, paid in the window on the page) ----------
+    @IsTest
+    static void anApprovedUnpaidBookingCanBePaidFromMyTickets() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Id id = bookingId('Settle');
+        String ref = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :id].Registration_Ref__c;
+
+        Test.startTest();
+        PaymentService.PaymentStart s = PaymentService.createPaymentForBooking(' SETTLE@approval.test ', ref);
+        Test.stopTest();
+
+        Assert.areEqual('order_TICKET1', s.orderId);
+        Assert.areEqual(20000, s.amountPaise, '2 seats x 100, worked out on the server');
+        Assert.areEqual('rzp_test_key', s.keyId);
+        Payment__c p = [SELECT Status__c, Opportunity__c, Amount__c, Request_JSON__c FROM Payment__c WHERE Razorpay_Link_Id__c = 'order_TICKET1'];
+        Assert.areEqual(id, p.Opportunity__c, 'tied to the existing booking');
+        Assert.areEqual('Created', p.Status__c);
+        Assert.areEqual(200, p.Amount__c);
+        Assert.isNull(p.Request_JSON__c, 'no new booking is made from it');
+
+        RegistrationHandler.RegistrationResult r = PaymentService.markPaid('order_TICKET1', 'pay_TICKET1');
+        Assert.areEqual('BOOKED', r.outcome);
+        Assert.areEqual(id, r.opportunityId);
+        Assert.areEqual('Paid', [SELECT Payment_Status__c FROM Opportunity WHERE Id = :id].Payment_Status__c);
+        Assert.areEqual(1, [SELECT COUNT() FROM Order WHERE OpportunityId = :id], 'the ticket is issued');
+    }
+
+    @IsTest
+    static void onlyTheOwnersEmailCanStartThePayment() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        String ref = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :bookingId('Settle')].Registration_Ref__c;
+        try {
+            PaymentService.createPaymentForBooking('someone@else.test', ref);
+            Assert.fail('another email may not pay for this ticket');
+        } catch (PaymentService.PaymentException e) {
+            Assert.isTrue(e.getMessage().contains('could not find'), e.getMessage());
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Payment__c WHERE Razorpay_Link_Id__c LIKE 'order_TICKET%']);
+    }
+
+    @IsTest
+    static void thereIsNothingToPayOnAFreeOrClosedBooking() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        String free = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :bookingId('Free')].Registration_Ref__c;
+        String late = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :bookingId('Late')].Registration_Ref__c;
+        try {
+            PaymentService.createPaymentForBooking('free@approval.test', free);
+            Assert.fail('a free booking has nothing to pay');
+        } catch (PaymentService.PaymentException e) {
+            Assert.isTrue(e.getMessage().contains('nothing to pay'), e.getMessage());
+        }
+        try {
+            PaymentService.createPaymentForBooking('late@approval.test', late);
+            Assert.fail('an abandoned booking has nothing to pay');
+        } catch (PaymentService.PaymentException e) {
+            Assert.isTrue(e.getMessage().contains('nothing to pay'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void aTicketAlreadyPaidCannotBePaidAgain() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Id id = bookingId('Settle');
+        PaymentService.markPaid('plink_SETTLE', 'pay_SETTLE1');
+        String ref = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :id].Registration_Ref__c;
+        try {
+            PaymentService.createPaymentForBooking('settle@approval.test', ref);
+            Assert.fail('already paid');
+        } catch (PaymentService.PaymentException e) {
+            Assert.isTrue(e.getMessage().contains('already paid'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void aSecondPaymentForAnAlreadyPaidBookingIsRefunded() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Id id = bookingId('Settle');
+        String ref = [SELECT Registration_Ref__c FROM Opportunity WHERE Id = :id].Registration_Ref__c;
+        Test.startTest();
+        PaymentService.createPaymentForBooking('settle@approval.test', ref);   // the page's window is opened...
+        PaymentService.markPaid('plink_SETTLE', 'pay_SETTLE1');               // ...but the emailed link was paid first
+        RegistrationHandler.RegistrationResult r = PaymentService.markPaid('order_TICKET1', 'pay_TICKET1');
+        Test.stopTest();
+        Assert.areEqual('REFUND', r.outcome, 'the second payment is given back');
+        Assert.areEqual(1, [SELECT COUNT() FROM Order WHERE OpportunityId = :id], 'still one ticket');
+        Assert.areEqual('Refunded', [SELECT Status__c FROM Payment__c WHERE Razorpay_Link_Id__c = 'order_TICKET1'].Status__c);
+    }
+
+    @IsTest
+    static void anUnfinishedOrderDoesNotCloseTheBookingWhoseLinkIsStillGood() {
+        PaymentService.testConfig = paymentsOn();
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Id id = bookingId('Expire');
+        Id eventId = [SELECT Event__c FROM Opportunity WHERE Id = :id].Event__c;
+        Decimal seatsBefore = [SELECT Remaining_Seats__c FROM Product2 WHERE Id = :eventId].Remaining_Seats__c;
+
+        Test.startTest();
+        PaymentService.complete('order_OLD1');
+        Test.stopTest();
+
+        Assert.areEqual('Expired', [SELECT Status__c FROM Payment__c WHERE Razorpay_Link_Id__c = 'order_OLD1'].Status__c);
+        Assert.areEqual('Created', [SELECT Status__c FROM Payment__c WHERE Razorpay_Link_Id__c = 'plink_EXPIRE'].Status__c, 'its emailed link is still open');
+        Opportunity o = [SELECT Registration_Status__c, StageName FROM Opportunity WHERE Id = :id];
+        Assert.areEqual('Approved', o.Registration_Status__c, 'the booking keeps waiting');
+        Assert.areEqual('Quote Sent', o.StageName);
+        Assert.areEqual(seatsBefore, [SELECT Remaining_Seats__c FROM Product2 WHERE Id = :eventId].Remaining_Seats__c, 'no seats given back');
+    }
+
     // ---------- holds and the safety net ----------
     @IsTest
     static void aPaymentForAnApprovedBookingHoldsNoExtraSeats() {
@@ -262,6 +385,7 @@ private class ApprovalPaymentTest {
         PaymentService.testConfig = paymentsOn();
         Payment__c p = [SELECT Id FROM Payment__c WHERE Razorpay_Link_Id__c = 'plink_SETTLE'];
         Test.setCreatedDate(p.Id, Datetime.now().addDays(-2));
-        Assert.areEqual(1, PaymentReconciler.checkOpenPayments(), 'a two day old link for an approved request is still checked');
+        // the two day old link for an approved request is still checked, and so is the unfinished order from 45 minutes ago
+        Assert.areEqual(2, PaymentReconciler.checkOpenPayments());
     }
 }

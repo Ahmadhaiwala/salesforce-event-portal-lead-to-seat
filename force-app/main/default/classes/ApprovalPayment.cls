@@ -141,6 +141,12 @@ public without sharing class ApprovalPayment {
             return res;
         }
         Opportunity o = found[0];
+        if (o.Payment_Status__c == 'Paid') {
+            // a booking can be paid by its emailed link or from My tickets; the second payment is refunded
+            res.outcome = 'SOLD_OUT';
+            res.message = 'This booking was already paid.';
+            return res;
+        }
         if (o.Payment_Status__c != 'Paid') {
             update new Opportunity(Id = o.Id, Payment_Status__c = 'Paid', StageName = 'Closed Won - Paid');
             List<Quote> quotes = [SELECT Id FROM Quote WHERE OpportunityId = :o.Id];

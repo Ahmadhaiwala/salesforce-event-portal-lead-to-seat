@@ -46,6 +46,23 @@ private class TicketLookupTest {
     }
 
     @IsTest
+    static void onlyAnApprovedUnpaidBookingWithAPriceIsPayableAndOnlyWithPaymentsOn() {
+        Id nedId = [SELECT Id FROM Opportunity WHERE Name = 'Ned booking'].Id;
+        update new Opportunity(Id = nedId, Registration_Status__c = 'Approved', Amount = 50);
+
+        Assert.isFalse(TicketLookup.findByEmail('ned@look.test', null)[0].payable, 'payments are off');
+
+        PaymentService.Config cfg = new PaymentService.Config();
+        cfg.enabled = true;
+        PaymentService.testConfig = cfg;
+        Assert.isTrue(TicketLookup.findByEmail('ned@look.test', null)[0].payable, 'approved, unpaid, with a price');
+        Assert.isFalse(TicketLookup.findByEmail('mia@look.test', null)[0].payable, 'already paid');
+
+        update new Opportunity(Id = nedId, Registration_Status__c = 'Pending Approval');
+        Assert.isFalse(TicketLookup.findByEmail('ned@look.test', null)[0].payable, 'not approved yet');
+    }
+
+    @IsTest
     static void anUnknownOrBlankEmailShowsNothing() {
         Assert.isTrue(TicketLookup.findByEmail('nobody@look.test', null).isEmpty());
         Assert.isTrue(TicketLookup.findByEmail('  ', null).isEmpty());

@@ -27,6 +27,8 @@ public without sharing class TicketLookup {
         @AuraEnabled public Decimal amount;
         @AuraEnabled public Datetime bookedOn;
         @AuraEnabled public Datetime paidOn;
+        // true when this booking waits for payment and can be paid on the page now (an approved request that is unpaid)
+        @AuraEnabled public Boolean payable;
     }
 
     @AuraEnabled
@@ -36,6 +38,23 @@ public without sharing class TicketLookup {
             throw fail(problem);
         }
         return find(email);
+    }
+
+    // Pay for an approved request from My tickets. Needs the visit pass like the lookup; the email must own the ticket.
+    // Returns what the page needs to open the payment window (see PaymentService.createPaymentForBooking).
+    @AuraEnabled
+    public static PaymentService.PaymentStart startPayment(String email, String ref, String visitPass) {
+        try {
+            String problem = TurnstileVerifier.checkVisit(visitPass);
+            if (problem != null) {
+                throw fail(problem);
+            }
+            return PaymentService.createPaymentForBooking(email, ref);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw fail(e.getMessage());
+        }
     }
 
     // The bookings made with this email, newest first. Abandoned payments are not bookings and are left out.
@@ -64,6 +83,7 @@ public without sharing class TicketLookup {
         ]) {
             paidOn.put(p.Opportunity__c, p.Paid_On__c);
         }
+        Boolean paymentsOn = PaymentService.config().enabled;
         for (Opportunity o : mine) {
             Ticket t = new Ticket();
             t.ref = o.Registration_Ref__c;
@@ -80,6 +100,9 @@ public without sharing class TicketLookup {
             t.amount = o.Amount != null && o.Amount > 0 ? o.Amount : null;
             t.bookedOn = o.CreatedDate;
             t.paidOn = paidOn.get(o.Id);
+            t.payable = paymentsOn && o.Registration_Status__c == 'Approved' && o.Payment_Status__c != 'Paid'
+                && o.Amount != null && o.Amount > 0 && o.Event__r != null && o.Event__r.Status__c != 'Cancelled'
+                && (o.Event__r.Start_Date__c == null || o.Event__r.Start_Date__c > Datetime.now());
             out.add(t);
         }
         return out;

@@ -138,3 +138,15 @@ h1, h2, p { margin: 0; }
     .qr { width: 170px; height: 170px; }
     .two { grid-template-columns: 1fr; }
 }
+
+/* an approved request that waits for payment */
+.paybox { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #F6EBC8; border-radius: 22px; padding: 16px 20px; }
+.paytext b { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
+.paytext p { margin: 3px 0 0; font-size: 13px; color: #6b5a1c; }
+.paybox .btn { flex: none; padding: 13px 24px; font-size: 14px; }
+.payok { background: #D9EEE1; color: #1d5a37; border-radius: 18px; padding: 12px 18px; font-size: 14px; font-weight: 600; }
+.stub-pay .sl { color: #8A5A00; font-weight: 800; }
+@media (max-width: 640px) {
+    .paybox { flex-direction: column; align-items: stretch; text-align: left; }
+    .paybox .btn { width: 100%; }
+}

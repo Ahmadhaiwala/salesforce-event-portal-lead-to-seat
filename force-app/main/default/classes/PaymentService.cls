@@ -169,6 +169,63 @@ public without sharing class PaymentService {
         return start;
     }
 
+    // ---------- 1b. pay for an approved request from My tickets ----------
+    // An approved request on a priced event waits, unpaid, for payment (ApprovalPayment). The emailed payment link is
+    // one way to pay; this is the other: an order for that booking, paid in the window on the page. Its seats are
+    // already taken, so no hold is made. The booking must belong to the email given, be approved and unpaid.
+    public static PaymentStart createPaymentForBooking(String email, String ref) {
+        Config cfg = config();
+        if (!cfg.enabled) {
+            throw new PaymentException('Online payment is not switched on.');
+        }
+        if (String.isBlank(email) || String.isBlank(ref)) {
+            throw new PaymentException('Choose the ticket to pay for.');
+        }
+        String wanted = email.trim().toLowerCase();
+        List<Opportunity> found = [
+            SELECT Id, Amount, Seat_Count__c, Registration_Status__c, Payment_Status__c, Event__c, Event__r.Name,
+                   Event__r.Status__c, Event__r.Start_Date__c, Attendee__r.FirstName, Attendee__r.LastName
+            FROM Opportunity WHERE Registration_Ref__c = :ref AND Attendee__r.Email = :wanted LIMIT 1
+        ];
+        if (found.isEmpty()) {
+            throw new PaymentException('We could not find that ticket.');
+        }
+        Opportunity o = found[0];
+        if (o.Payment_Status__c == 'Paid') {
+            throw new PaymentException('This ticket is already paid.');
+        }
+        if (o.Registration_Status__c != 'Approved' || o.Amount == null || o.Amount <= 0) {
+            throw new PaymentException('There is nothing to pay for this ticket right now.');
+        }
+        if (o.Event__r.Status__c == 'Cancelled'
+            || (o.Event__r.Start_Date__c != null && o.Event__r.Start_Date__c < Datetime.now())) {
+            throw new PaymentException('This event is no longer open for payment.');
+        }
+
+        Integer seats = o.Seat_Count__c == null ? 1 : Integer.valueOf(o.Seat_Count__c);
+        String reference = 'EVT' + EncodingUtil.convertToHex(Crypto.generateAesKey(128)).left(32);
+        Long amountPaise = RazorpayClient.toPaise(o.Amount);
+        RazorpayClient.PaymentLink order = RazorpayClient.createOrder(amountPaise, reference);
+
+        // no Request_JSON__c: markPaid sees a payment tied to a booking and settles that booking (ApprovalPayment.settle)
+        Payment__c p = new Payment__c(
+            Status__c = 'Created', Event__c = o.Event__c, Opportunity__c = o.Id, Seat_Count__c = seats,
+            Email__c = wanted, Amount__c = o.Amount, Reference__c = reference, Razorpay_Link_Id__c = order.id
+        );
+        insert p;
+
+        PaymentStart start = new PaymentStart();
+        start.paymentId = p.Id;
+        start.orderId = order.id;
+        start.keyId = cfg.keyId;
+        start.amountPaise = amountPaise;
+        start.description = (seats + (seats == 1 ? ' seat' : ' seats') + ' - ' + o.Event__r.Name).left(250);
+        start.payerName = ((o.Attendee__r.FirstName == null ? '' : o.Attendee__r.FirstName) + ' ' + o.Attendee__r.LastName).trim().left(100);
+        start.payerEmail = wanted;
+        start.amount = o.Amount;
+        return start;
+    }
+
     // The live bookings made with this email for an event (oldest first), and the seats in them. One booking per
     // email per event, whoever the person is.
     private static List<Opportunity> liveBookings(String email, Id eventId) {
@@ -233,7 +290,7 @@ public without sharing class PaymentService {
         RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
         if (info.status == 'expired' || info.status == 'cancelled') {
             List<Payment__c> rows = [
-                SELECT Id, Status__c, Event__c, Seat_Count__c, Email__c, Request_JSON__c, Opportunity__c
+                SELECT Id, Status__c, Event__c, Seat_Count__c, Email__c, Request_JSON__c, Opportunity__c, Razorpay_Link_Id__c
                 FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId AND Status__c = 'Created'
             ];
             for (Payment__c r : rows) {
@@ -241,12 +298,16 @@ public without sharing class PaymentService {
             }
             update rows;
             // a link for an approved request: close that booking and give its seats back; any other link was a
-            // visitor who never finished, and no booking exists, so one Abandoned opportunity is written for it
+            // visitor who never finished, and no booking exists, so one Abandoned opportunity is written for it.
+            // An order for an approved request (paid from My tickets) that was not finished only closes itself: the
+            // booking keeps waiting, because its emailed payment link is still good.
             List<Payment__c> forApproved = new List<Payment__c>();
             List<Payment__c> forVisitors = new List<Payment__c>();
             for (Payment__c r : rows) {
                 if (r.Opportunity__c != null) {
-                    forApproved.add(r);
+                    if (!(r.Razorpay_Link_Id__c != null && r.Razorpay_Link_Id__c.startsWith('order_'))) {
+                        forApproved.add(r);
+                    }
                 } else {
                     forVisitors.add(r);
                 }
