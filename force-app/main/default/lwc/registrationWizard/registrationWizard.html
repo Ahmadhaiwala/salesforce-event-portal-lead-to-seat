@@ -100,26 +100,6 @@
                         <template lwc:if={agendaName}><b class="mhi">Hi <span class="hiname">{agendaName}</span></b></template>
                         <span>{agendaSub}</span>
                     </div>
-                    <template lwc:if={hasNext}>
-                        <div class={nextRowClass} onscroll={handleNextScroll}>
-                            <template for:each={nextCards} for:item="n">
-                                <div key={n.id} class={n.cssClass}>
-                                    <span class="nxd8"><b>{n.day}</b><i>{n.mon}</i></span>
-                                    <span class="nxt8">
-                                        <em>{n.tag}</em>
-                                        <b>{n.name}</b>
-                                        <span>{n.sub}</span>
-                                    </span>
-                                    <button type="button" class="nxgo" data-id={n.id} onclick={handleSelect}>{n.ctaLabel}</button>
-                                </div>
-                            </template>
-                        </div>
-                        <template lwc:if={hasNextDots}>
-                            <div class="nxdots" aria-hidden="true">
-                                <template for:each={nextDots} for:item="dt"><i key={dt.id} class={dt.cssClass}></i></template>
-                            </div>
-                        </template>
-                    </template>
                     <div class="intro">
                         <div class="intro-text">
                             <span class="tagp">&#9679; {agendaTag}</span>
@@ -166,7 +146,7 @@
                         <button key={c.key} type="button" class={c.cls} data-key={c.key} onclick={handleStatus}>{c.label} <em>{c.count}</em></button>
                     </template>
                     </div>
-                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder={searchPlaceholder} value={query} oninput={handleSearch} aria-label="Search events"/>
+                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/>
                         <button type="button" class="srchcal" onclick={openCalendar} disabled={noCalendar} aria-label="Open the calendar to pick a date" title="Pick a date from the calendar">
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect>
@@ -571,38 +551,6 @@
                 <button type="button" class="link" onclick={handleReset}>Not you? Start over</button>
                 </template>
             </section>
-        </template>
-
-        <!-- ================= PHONE: tab bar at the bottom (hidden on wide screens) ================= -->
-        <template lwc:if={showBottomBar}>
-            <nav class="bbar" aria-label="Main">
-                <button type="button" class={bottomEventsClass} onclick={handleBackToEvents}>
-                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="4" y="5" width="16" height="15" rx="3"></rect>
-                        <path d="M8 3v4M16 3v4M4 10h16"></path>
-                    </svg>
-                    <span>Events</span>
-                </button>
-                <button type="button" class={bottomTicketsClass} onclick={handleMyTickets} aria-label={ticketsNavLabel}>
-                    <span class="bic">
-                        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M4 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1a2 2 0 0 1 0-4v0a2 2 0 0 0 0-4V7a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1z" transform="translate(0 -1)"></path>
-                            <path d="M14 6v12" stroke-dasharray="2 2.4"></path>
-                        </svg>
-                        <template lwc:if={hasTicketBadge}><em class="cnt">{ticketBadge}</em></template>
-                    </span>
-                    <span>Tickets</span>
-                </button>
-                <template lwc:if={hasProfile}>
-                    <button type="button" class={bottomYouClass} onclick={toggleProfileMenu} aria-haspopup="menu" aria-expanded={profileMenuExpanded}>
-                        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="8" r="3.6"></circle>
-                            <path d="M5 20c.8-3.6 3.8-5.4 7-5.4s6.2 1.8 7 5.4"></path>
-                        </svg>
-                        <span>You</span>
-                    </button>
-                </template>
-            </nav>
         </template>
     </div>
     <!-- the Razorpay payment window opens over the page from here -->

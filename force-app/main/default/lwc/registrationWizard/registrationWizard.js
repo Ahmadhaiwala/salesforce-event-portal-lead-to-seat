@@ -361,9 +361,6 @@ export default class RegistrationWizard extends LightningElement {
     get ticketBadge() { return this.upcomingCount > 9 ? '9+' : String(this.upcomingCount); }
     get hasTicketBadge() { return this.upcomingCount > 0; }
     get ticketsNavLabel() { return this.upcomingCount > 0 ? 'My tickets, ' + this.upcomingCount + ' upcoming' : 'My tickets'; }
-    get bottomEventsClass() { return this.step === 3 ? 'bbtn on' : 'bbtn'; }
-    get bottomTicketsClass() { return this.step === 6 ? 'bbtn on' : 'bbtn'; }
-    get bottomYouClass() { return this.profileMenuOpen ? 'bbtn on' : 'bbtn'; }
     get whoInitials() {
         const a = (this.form.firstName || '').trim().charAt(0);
         const b = (this.form.lastName || '').trim().charAt(0);
@@ -564,8 +561,6 @@ export default class RegistrationWizard extends LightningElement {
     get showTickets() { return this.step === 6 && this.settingsLoaded && !this.showGate; }
     // the top menu shows on the event page and on My tickets
     get showNav() { return this.step === 3 || this.step === 6; }
-    // the bottom bar waits for the security check, like the pages it switches between
-    get showBottomBar() { return this.showNav && this.settingsLoaded && !this.showGate; }
     get eventsNavClass() { return this.step === 3 ? 'sw on' : 'sw'; }
     get ticketsNavClass() { return this.step === 6 ? 'sw on' : 'sw'; }
     get showIllustration() { return this.step === 1 || this.step === 2; }
@@ -990,49 +985,6 @@ export default class RegistrationWizard extends LightningElement {
             };
         });
     }
-    // Phone: a swipe row with the next three events you can still book (the soonest of all when everything is full).
-    // The first one is warm sun, the others take the pastel of their own card.
-    activeNext = 0;
-    get nextCards() {
-        const live = this.upcomingEvents.filter((x) => x.t >= Date.now() - 60 * 60 * 1000);
-        const bookable = live.filter(({ e }) => { const s = this.statusOf(e); return s === 'open' || s === 'almost'; });
-        const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-        return (bookable.length ? bookable : live).slice(0, 3).map(({ e, t }, i) => {
-            const d = new Date(e.startDate);
-            const s = this.statusOf(e);
-            const days = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
-            const price = priceParts(e.ticketPrice);
-            const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-            return {
-                id: e.id,
-                name: e.name,
-                day: String(d.getDate()).padStart(2, '0'),
-                mon: MONTHS[d.getMonth()],
-                tag: t < Date.now() ? 'Happening now' : days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days',
-                sub: time + (price.has ? ' · ' + (price.free ? 'FREE' : '₹' + price.num) : ''),
-                ctaLabel: { open: 'Book', almost: 'Book', approval: 'Request', interest: 'Join' }[s],
-                cssClass: 'nx ' + (i === 0 ? 'nxs' : this.pastelOf(e.name))
-            };
-        });
-    }
-    get hasNext() { return this.nextCards.length > 0; }
-    get nextRowClass() { return 'nxc' + (this.nextCards.length < 2 ? ' one' : ''); }
-    get nextDots() { return this.nextCards.map((c, i) => ({ id: c.id, cssClass: i === this.activeNext ? 'on' : '' })); }
-    get hasNextDots() { return this.nextCards.length > 1; }
-    handleNextScroll(event) {
-        const row = event.currentTarget;
-        const first = row.firstElementChild;
-        if (!first) return;
-        const step = first.getBoundingClientRect().width + 8;
-        const i = Math.max(0, Math.min(this.nextCards.length - 1, Math.round(row.scrollLeft / step)));
-        if (i !== this.activeNext) this.activeNext = i;
-    }
-    // "Hi Ahmad, search events": the phone has no greeting line, so the name goes into the search box
-    get searchPlaceholder() {
-        const phone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
-        return phone && this.agendaName ? 'Hi ' + this.agendaName + ', search events' : 'Search events';
-    }
-
     // the timeline spreads its points evenly, so it needs to know how many there are (1 to 3)
     get agendaCount() { return Math.max(1, this.agenda.length); }
     get agendaListClass() { return 'agl' + (this.agenda.length < 2 ? ' one' : ''); }
