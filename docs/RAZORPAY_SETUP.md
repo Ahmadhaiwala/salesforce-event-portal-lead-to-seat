@@ -6,11 +6,12 @@ Everything here uses Razorpay **test mode**: no real money moves.
 ## How it works
 
 1. A visitor picks seats on a priced event and presses **Pay ₹X for N seats**.
-2. The server checks the seats, works out the price itself, asks Razorpay for a payment link, and saves a
-   `Payment__c` row holding the visitor's details. **No booking exists yet.**
-3. The visitor pays on Razorpay's page and is sent back to the site.
-4. The server asks Razorpay "is this link paid?" (it never trusts the address the visitor came back with) and then
+2. The server checks the seats, works out the price itself, asks Razorpay for an **order**, and saves a
+   `Payment__c` row holding the visitor's details (the order id is kept in `Razorpay_Link_Id__c`). **No booking exists yet.**
+3. Razorpay's payment window **opens on top of the page** (no redirect). The visitor pays in it.
+4. The server asks Razorpay "is this order paid?" (it never trusts what the browser says) and then
    books the seats, marks the Opportunity `Payment_Status__c = Paid` and accepts its Quote.
+   (Payment links are still used for requests a person approved; those pay from the emailed link and come back to the site.)
 5. If the visitor closes the tab after paying, the **webhook** does step 4 instead.
 6. If the seats ran out while the visitor was paying, nothing is booked and the payment is refunded.
 
@@ -46,7 +47,7 @@ Enabled Apex Class Access > Edit > add both.
 Razorpay dashboard > **Account & Settings > Webhooks > Add New Webhook**
 - URL: `https://orgfarm-c2b5685374-dev-ed.develop.my.site.com/services/apexrest/razorpay/webhook`
 - Secret: the **Webhook Secret** from step 2
-- Event: **payment_link.paid**
+- Events: **order.paid** (the payment window on the page) and **payment_link.paid** (approved requests)
 
 This URL is the part most likely to need adjusting: the site type decides whether `/services/apexrest` is reachable
 without logging in. Test it (see below). If it is not reachable, the return trip still works; only the "visitor closed
@@ -62,6 +63,11 @@ sf apex run -f scripts/apex/schedule-payment-check.apex -o orgfarm-c2b5685374
 
 It makes 12 scheduled jobs named `Razorpay payment check :00` to `:55` (Setup > Scheduled Jobs). Running it again adds
 nothing. A visitor who pays and closes the tab is booked within about 5 minutes even if the webhook never works.
+
+### 4c. Let the payment window load
+The payment window runs Razorpay's script, so the site must trust Razorpay's addresses. The deploy adds them as
+Trusted Sites (checkout, api, cdn and lumberjack at razorpay.com). If the window stays blank, check Setup > Trusted URLs
+that all four are active, then publish the site again.
 
 ### 5. Turn it on
 Set **Enabled** on the `Default` record, then **publish the site** so visitors get the new page:

@@ -32,6 +32,8 @@ private class RazorpayWebhookTest {
         i.seatCount = 2;
         insert new Payment__c(Status__c = 'Created', Event__c = ev.Id, Seat_Count__c = 2, Email__c = 'hana@hook.test',
             Amount__c = 60, Reference__c = 'REFHOOK1', Razorpay_Link_Id__c = 'plink_HOOK1', Request_JSON__c = JSON.serialize(i));
+        insert new Payment__c(Status__c = 'Created', Event__c = ev.Id, Seat_Count__c = 2, Email__c = 'hana@hook.test',
+            Amount__c = 60, Reference__c = 'REFHOOK2', Razorpay_Link_Id__c = 'order_HOOK2', Request_JSON__c = JSON.serialize(i));
     }
 
     private static String paidBody(String linkId) {
@@ -55,6 +57,18 @@ private class RazorpayWebhookTest {
         Assert.areEqual('pay_HOOK1', p.Razorpay_Payment_Id__c);
         Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Attendee__r.Email = 'hana@hook.test'], 'one booking, not two');
         Assert.areEqual(8, [SELECT Remaining_Seats__c FROM Product2 WHERE Name = 'Hook Event'].Remaining_Seats__c);
+    }
+
+    // the payment window on the page pays an order: Razorpay then sends order.paid
+    @IsTest
+    static void anOrderPaidCallBooksTheSeats() {
+        PaymentService.testConfig = paymentsOn();
+        String body = '{"event":"order.paid","payload":{"order":{"entity":{"id":"order_HOOK2","status":"paid"}},'
+            + '"payment":{"entity":{"id":"pay_HOOK2"}}}}';
+        Assert.areEqual(200, RazorpayWebhook.process(body, sign(body)));
+        Payment__c p = [SELECT Status__c, Razorpay_Payment_Id__c FROM Payment__c WHERE Razorpay_Link_Id__c = 'order_HOOK2'];
+        Assert.areEqual('Booked', p.Status__c);
+        Assert.areEqual('pay_HOOK2', p.Razorpay_Payment_Id__c);
     }
 
     @IsTest

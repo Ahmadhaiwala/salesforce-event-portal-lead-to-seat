@@ -1,6 +1,7 @@
 // Online payment for event seats (Razorpay): "pay first, then book".
 //
-//   createPayment  checks the seats and works out the price on the SERVER, asks Razorpay for a payment link,
+//   createPayment  checks the seats and works out the price on the SERVER, asks Razorpay for an order (the page
+//                  opens Razorpay's payment window on itself with it),
 //                  and saves a Payment__c holding the visitor's details. No booking is made yet.
 //   complete       the visitor came back: ask Razorpay if the link is paid, then markPaid.
 //   markPaid       the one place a payment turns into a booking. Safe to call twice (the visitor's return
@@ -23,9 +24,16 @@ public without sharing class PaymentService {
         public String returnUrl;
     }
 
-    // What the page needs to send the visitor to Razorpay.
+    // What the page needs to open the Razorpay payment window on the page itself.
     public class PaymentStart {
         @AuraEnabled public Id paymentId;
+        // the payment window opens on our page with these (the Key ID is the public half of the key pair)
+        @AuraEnabled public String orderId;
+        @AuraEnabled public String keyId;
+        @AuraEnabled public Long amountPaise;
+        @AuraEnabled public String description;
+        @AuraEnabled public String payerName;
+        @AuraEnabled public String payerEmail;
         @AuraEnabled public String payUrl;
         @AuraEnabled public Decimal amount;
         // True when the visitor already holds seats for this event: nothing was started, and the page offers to add
@@ -129,11 +137,10 @@ public without sharing class PaymentService {
 
         Decimal amount = price.UnitPrice * seats;
         String reference = 'EVT' + EncodingUtil.convertToHex(Crypto.generateAesKey(128)).left(32);
-        RazorpayClient.PaymentLink link = RazorpayClient.createPaymentLink(
-            RazorpayClient.toPaise(amount), reference,
-            (seats + (seats == 1 ? ' seat' : ' seats') + ' - ' + ev.Name).left(250),
-            (input.firstName.trim() + ' ' + input.lastName.trim()).left(100), email,
-            cfg.returnUrl, LINK_MINUTES);
+        Long amountPaise = RazorpayClient.toPaise(amount);
+        String description = (seats + (seats == 1 ? ' seat' : ' seats') + ' - ' + ev.Name).left(250);
+        String payerName = (input.firstName.trim() + ' ' + input.lastName.trim()).left(100);
+        RazorpayClient.PaymentLink link = RazorpayClient.createOrder(amountPaise, reference);
 
         // keep the form, but not the visit pass (it expires, and the booking made after payment does not need it)
         RegistrationHandler.CandidateInput saved = input;
@@ -145,15 +152,19 @@ public without sharing class PaymentService {
             Email__c = email,
             Amount__c = amount,
             Reference__c = reference,
-            Razorpay_Link_Id__c = link.id,
-            Pay_Url__c = link.shortUrl,
+            Razorpay_Link_Id__c = link.id,   // holds the order id here (a payment link id for approved requests)
             Request_JSON__c = JSON.serialize(saved)
         );
         insert p;
 
         PaymentStart start = new PaymentStart();
         start.paymentId = p.Id;
-        start.payUrl = link.shortUrl;
+        start.orderId = link.id;
+        start.keyId = cfg.keyId;
+        start.amountPaise = amountPaise;
+        start.description = description;
+        start.payerName = payerName;
+        start.payerEmail = email;
         start.amount = amount;
         return start;
     }
@@ -210,6 +221,14 @@ public without sharing class PaymentService {
         RazorpayClient.PaymentLink info = RazorpayClient.getPaymentLink(linkId);
         if (info.status == 'paid') {
             return markPaid(linkId, info.paymentId);
+        }
+        // An order never runs out by itself (a payment link does), so an unpaid one older than the hold time is
+        // treated as expired: the same cleanup follows and its held seats are given back.
+        if (info.status == 'created' && String.isNotBlank(linkId) && linkId.startsWith('order_')) {
+            Datetime cutoff = Datetime.now().addMinutes(-LINK_MINUTES);
+            if ([SELECT COUNT() FROM Payment__c WHERE Razorpay_Link_Id__c = :linkId AND CreatedDate < :cutoff] > 0) {
+                info.status = 'expired';
+            }
         }
         RegistrationHandler.RegistrationResult res = new RegistrationHandler.RegistrationResult();
         if (info.status == 'expired' || info.status == 'cancelled') {

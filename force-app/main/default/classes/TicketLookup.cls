@@ -1,0 +1,90 @@
+// "My tickets": a visitor checks their bookings (status, seats, what they paid) without logging in.
+//
+// FOR NOW a visitor sees every booking made with the email they give. Nothing proves the email is theirs, so anyone
+// who knows an address could read that person's bookings (name, event, seats, payment status). When email
+// verification is added, add the check in findByEmail before the query (e.g. a code sent to that address).
+// The visit pass from the security check is needed, like for booking, so a script cannot try addresses in bulk.
+// "without sharing" and API 62.0 for the same guest-user reasons as RegistrationHandler.
+public without sharing class TicketLookup {
+
+    // the newest bookings only, so one address cannot pull an unbounded list
+    public static final Integer MAX_TICKETS = 25;
+
+    public class Ticket {
+        @AuraEnabled public String ref;
+        @AuraEnabled public String eventName;
+        @AuraEnabled public Datetime eventStart;
+        @AuraEnabled public String venue;
+        @AuraEnabled public String attendeeName;
+        @AuraEnabled public Integer seats;
+        // Registration Status: Confirmed, Pending Approval, Approved, Rejected, Interest List
+        @AuraEnabled public String status;
+        // Payment Status: Unpaid, Paid, Refunded
+        @AuraEnabled public String paymentStatus;
+        // what the seats cost in total; null when free
+        @AuraEnabled public Decimal amount;
+        @AuraEnabled public Datetime bookedOn;
+        @AuraEnabled public Datetime paidOn;
+    }
+
+    @AuraEnabled
+    public static List<Ticket> findByEmail(String email, String visitPass) {
+        String problem = TurnstileVerifier.checkVisit(visitPass);
+        if (problem != null) {
+            throw fail(problem);
+        }
+        return find(email);
+    }
+
+    // The bookings made with this email, newest first. Abandoned payments are not bookings and are left out.
+    public static List<Ticket> find(String email) {
+        List<Ticket> out = new List<Ticket>();
+        if (String.isBlank(email)) {
+            return out;
+        }
+        String wanted = email.trim().toLowerCase();
+        List<Opportunity> mine = [
+            SELECT Id, Registration_Ref__c, Registration_Status__c, Payment_Status__c, Seat_Count__c, Amount, CreatedDate,
+                   Event__r.Name, Event__r.Start_Date__c, Event__r.Venue__r.Name, Event__r.Venue__r.City__c,
+                   Attendee__r.FirstName, Attendee__r.LastName
+            FROM Opportunity
+            WHERE Attendee__r.Email = :wanted
+              AND Registration_Status__c != 'Abandoned'
+            ORDER BY CreatedDate DESC
+            LIMIT :MAX_TICKETS
+        ];
+        // when they paid (the payment that became this booking)
+        Map<Id, Datetime> paidOn = new Map<Id, Datetime>();
+        for (Payment__c p : [
+            SELECT Opportunity__c, Paid_On__c FROM Payment__c
+            WHERE Opportunity__c IN :mine AND Status__c = 'Booked' AND Paid_On__c != null
+            ORDER BY Paid_On__c
+        ]) {
+            paidOn.put(p.Opportunity__c, p.Paid_On__c);
+        }
+        for (Opportunity o : mine) {
+            Ticket t = new Ticket();
+            t.ref = o.Registration_Ref__c;
+            t.eventName = o.Event__r == null ? null : o.Event__r.Name;
+            t.eventStart = o.Event__r == null ? null : o.Event__r.Start_Date__c;
+            if (o.Event__r != null && o.Event__r.Venue__r != null) {
+                t.venue = (o.Event__r.Venue__r.Name + (String.isBlank(o.Event__r.Venue__r.City__c) ? '' : ', ' + o.Event__r.Venue__r.City__c));
+            }
+            t.attendeeName = ((o.Attendee__r.FirstName == null ? '' : o.Attendee__r.FirstName) + ' ' + o.Attendee__r.LastName).trim();
+            t.seats = o.Seat_Count__c == null ? null : Integer.valueOf(o.Seat_Count__c);
+            t.status = o.Registration_Status__c;
+            t.paymentStatus = o.Payment_Status__c;
+            t.amount = o.Amount != null && o.Amount > 0 ? o.Amount : null;
+            t.bookedOn = o.CreatedDate;
+            t.paidOn = paidOn.get(o.Id);
+            out.add(t);
+        }
+        return out;
+    }
+
+    private static AuraHandledException fail(String msg) {
+        AuraHandledException e = new AuraHandledException(msg);
+        e.setMessage(msg);
+        return e;
+    }
+}

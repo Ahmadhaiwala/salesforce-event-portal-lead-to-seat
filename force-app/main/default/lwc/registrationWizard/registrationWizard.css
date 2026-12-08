@@ -23,6 +23,9 @@
 .nav { display: flex; gap: 10px; align-items: center; }
 .nvp { padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .nvp.on { background: var(--ink); color: #fff; }
+button.nvb { border: 0; background: transparent; }
+button.nvb.on { background: var(--ink); }
+button.nvb:not(.on):hover { color: var(--ink); }
 /* profile chip (avatar + name) and the menu it opens */
 .profile { position: relative; }
 .who { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px 9px 14px; color: var(--blue); transition: border-color .15s; }
@@ -480,6 +483,7 @@
     .top { min-height: 44px; margin-bottom: 2px; }
     .wm { font-size: 26px; }
     .nvp { display: none; }
+    .nvp.nvt { display: inline-block; padding: 8px 12px; }
     .who .wn { display: none; }
     .who { width: 40px; height: 40px; padding: 0; justify-content: center; }
 

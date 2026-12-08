@@ -1,0 +1,3 @@
+:host { display: contents; }
+/* covers the page so Razorpay's window (drawn inside the frame) sits over it, with the page dimmed behind */
+.rf { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; border: 0; background: transparent; z-index: 10000; }

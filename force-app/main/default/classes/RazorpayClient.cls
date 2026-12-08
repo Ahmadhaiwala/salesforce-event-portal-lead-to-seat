@@ -49,13 +49,61 @@ public without sharing class RazorpayClient {
         return toLink(reply);
     }
 
-    // The current state of a payment link. The server asks Razorpay itself, so nothing the browser sends
-    // (a return URL, a signature) is trusted for deciding whether money arrived.
+    // An order for the in-page checkout (the Razorpay window that opens on our own page). The window needs the order
+    // id; the amount is fixed here, on the server, so the browser cannot change the price. reference is our own
+    // unique id (Payment__c.Reference__c, 40 characters at most for Razorpay's receipt).
+    public static PaymentLink createOrder(Long amountPaise, String reference) {
+        Map<String, Object> reply = send('POST', '/orders', JSON.serialize(new Map<String, Object>{
+            'amount' => amountPaise,
+            'currency' => 'INR',
+            'receipt' => reference
+        }));
+        PaymentLink l = new PaymentLink();
+        l.id = (String) reply.get('id');
+        l.status = (String) reply.get('status');
+        return l;
+    }
+
+    // The current state of a payment link or an order. The server asks Razorpay itself, so nothing the browser
+    // sends (a return URL, a signature) is trusted for deciding whether money arrived.
+    // An id starting "order_" is an in-page checkout order; anything else is a payment link.
     public static PaymentLink getPaymentLink(String linkId) {
         if (String.isBlank(linkId)) {
             throw new RazorpayException('No payment link given.');
         }
+        if (linkId.startsWith('order_')) {
+            return getOrder(linkId);
+        }
         return toLink(send('GET', '/payment_links/' + EncodingUtil.urlEncode(linkId, 'UTF-8'), null));
+    }
+
+    // An order is paid when one of its payments is captured. A payment that is only authorized (an account set to
+    // capture by hand) is captured here, so the money is really taken and the order turns paid.
+    private static PaymentLink getOrder(String orderId) {
+        String enc = EncodingUtil.urlEncode(orderId, 'UTF-8');
+        Map<String, Object> order = send('GET', '/orders/' + enc, null);
+        PaymentLink l = new PaymentLink();
+        l.id = orderId;
+        // Razorpay says created (nothing tried), attempted (tried, not paid) or paid; we call both unpaid ones created
+        l.status = order.get('status') == 'paid' ? 'paid' : 'created';
+        Object amount = order.get('amount');
+        Map<String, Object> reply = send('GET', '/orders/' + enc + '/payments', null);
+        Object items = reply.get('items');
+        if (items instanceof List<Object>) {
+            for (Object o : (List<Object>) items) {
+                Map<String, Object> p = (Map<String, Object>) o;
+                if (p.get('status') == 'authorized' && amount != null && l.paymentId == null) {
+                    send('POST', '/payments/' + EncodingUtil.urlEncode((String) p.get('id'), 'UTF-8') + '/capture',
+                        JSON.serialize(new Map<String, Object>{ 'amount' => amount, 'currency' => 'INR' }));
+                    p.put('status', 'captured');
+                }
+                if (p.get('status') == 'captured') {
+                    l.paymentId = (String) p.get('id');
+                    l.status = 'paid';
+                }
+            }
+        }
+        return l;
     }
 
     // Returns the refund id. amountPaise is the full amount to give back.

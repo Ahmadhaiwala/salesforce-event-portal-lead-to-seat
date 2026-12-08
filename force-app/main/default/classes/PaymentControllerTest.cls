@@ -66,7 +66,7 @@ private class PaymentControllerTest {
         PaymentService.PaymentStart s = PaymentController.startPayment(form());
         Test.stopTest();
         Assert.areEqual(40, s.amount);
-        Assert.areEqual('https://rzp.io/i/ctrl1', s.payUrl);
+        Assert.areEqual('plink_CTRL1', s.orderId, 'the id Razorpay gave, for the payment window');
     }
 
     @IsTest
@@ -104,7 +104,7 @@ private class PaymentControllerTest {
         Test.startTest();
         PaymentService.PaymentStart s = PaymentController.startPayment(input);
         Test.stopTest();
-        Assert.areEqual('https://rzp.io/i/ctrl1', s.payUrl);
+        Assert.areEqual('plink_CTRL1', s.orderId, 'the id Razorpay gave, for the payment window');
     }
 
     @IsTest

@@ -1,0 +1,49 @@
+<template>
+    <section class="mt">
+        <div class="head">
+            <div>
+                <h1>My tickets</h1>
+                <p class="sub">Your bookings with their latest status.</p>
+            </div>
+            <div class="hbtns">
+                <button type="button" class="btn blk" onclick={handleBack}>Browse events</button>
+            </div>
+        </div>
+
+        <div class="find">
+            <div class="frow">
+                <label class="field"><span class="lbl">Email you booked with</span>
+                    <input class="input" type="email" value={typedEmail} onchange={handleEmail} onkeydown={handleKey} autocomplete="email"/></label>
+                <button type="button" class="btn blk go" onclick={handleRefresh} disabled={loading}>Show tickets</button>
+            </div>
+            <template lwc:if={emailError}><div class="err">{emailError}</div></template>
+        </div>
+
+        <template lwc:if={message}><div class="alert" role="alert">{message}</div></template>
+        <template lwc:if={loading}><div class="note">Loading your tickets...</div></template>
+
+        <template lwc:if={hasTickets}>
+            <div class="count">{countText}</div>
+            <div class="grid">
+                <template for:each={cards} for:item="c">
+                    <article key={c.ref} class={c.cssClass}>
+                        <div class="ctop">
+                            <span class="pill">{c.label}</span>
+                            <span class="ref">{c.ref}</span>
+                        </div>
+                        <h2>{c.name}</h2>
+                        <dl>
+                            <template for:each={c.rows} for:item="r">
+                                <div key={r.k} class="row"><dt>{r.k}</dt><dd>{r.v}</dd></div>
+                            </template>
+                        </dl>
+                    </article>
+                </template>
+            </div>
+        </template>
+
+        <template lwc:if={showEmpty}>
+            <div class="empty">{emptyText}</div>
+        </template>
+    </section>
+</template>

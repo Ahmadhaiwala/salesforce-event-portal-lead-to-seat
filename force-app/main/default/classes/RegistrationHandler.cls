@@ -135,6 +135,9 @@ public without sharing class RegistrationHandler {
         }
         // 2. normalise
         String email = input.email.trim().toLowerCase();
+        if (!Pattern.matches('[a-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', email)) {
+            throw fail('Enter a valid email address.');
+        }
 
         // 3. lock + read event (a Product2). The lock stays until the transaction ends, so two
         //    people booking the last seats are handled one after the other.

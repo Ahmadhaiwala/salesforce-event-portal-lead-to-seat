@@ -1,4 +1,5 @@
-// Razorpay tells us a payment link was paid even if the visitor closed the tab before coming back.
+// Razorpay tells us a payment link or an order was paid even if the visitor closed the tab before it finished.
+// Events to switch on in the Razorpay dashboard: order.paid and payment_link.paid.
 // Address (once guest access to this class is given, see docs/RAZORPAY_SETUP.md):
 //   https://<site domain>/<site path>/services/apexrest/razorpay/webhook
 // Every call is checked against the webhook secret (HMAC of the raw body in X-Razorpay-Signature), so a
@@ -28,10 +29,12 @@ global without sharing class RazorpayWebhook {
         }
         try {
             Map<String, Object> root = (Map<String, Object>) JSON.deserializeUntyped(body);
-            if (root.get('event') != 'payment_link.paid') {
+            // payment_link.paid: a link paid (approved requests); order.paid: the payment window on the page
+            Object event = root.get('event');
+            if (event != 'payment_link.paid' && event != 'order.paid') {
                 return 200;
             }
-            String linkId = entityId(root, 'payment_link');
+            String linkId = entityId(root, event == 'order.paid' ? 'order' : 'payment_link');
             if (String.isBlank(linkId)) {
                 return 200;
             }

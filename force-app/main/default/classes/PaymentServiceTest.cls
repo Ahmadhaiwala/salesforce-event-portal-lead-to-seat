@@ -12,12 +12,34 @@ private class PaymentServiceTest {
         public HttpRequest lastCreate;
         public HttpRequest lastRefund;
         public Integer created = 0;
+        public Integer captures = 0;
 
         public HttpResponse respond(HttpRequest req) {
             HttpResponse res = new HttpResponse();
             res.setHeader('Content-Type', 'application/json');
             String url = req.getEndpoint();
-            if (req.getMethod() == 'POST' && url.endsWith('/payment_links')) {
+            if (req.getMethod() == 'POST' && url.endsWith('/orders')) {
+                lastCreate = req;
+                if (failCreate) {
+                    res.setStatusCode(400);
+                    res.setBody('{"error":{"description":"Amount is too small"}}');
+                    return res;
+                }
+                created++;
+                res.setStatusCode(200);
+                res.setBody('{"id":"order_NEW' + created + '","status":"created"}');
+            } else if (req.getMethod() == 'GET' && url.contains('/orders/') && url.endsWith('/payments')) {
+                String payStatus = orderPayment == null ? '' : '{"id":"pay_ORD1","status":"' + orderPayment + '"}';
+                res.setStatusCode(200);
+                res.setBody('{"items":[' + payStatus + ']}');
+            } else if (req.getMethod() == 'GET' && url.contains('/orders/')) {
+                res.setStatusCode(200);
+                res.setBody('{"id":"order_X","amount":4950,"status":"' + (orderPayment == 'captured' ? 'paid' : 'attempted') + '"}');
+            } else if (req.getMethod() == 'POST' && url.endsWith('/capture')) {
+                captures++;
+                res.setStatusCode(200);
+                res.setBody('{"id":"pay_ORD1","status":"captured"}');
+            } else if (req.getMethod() == 'POST' && url.endsWith('/payment_links')) {
                 lastCreate = req;
                 if (failCreate) {
                     res.setStatusCode(400);
@@ -55,6 +77,8 @@ private class PaymentServiceTest {
     }
 
     private static String linkStatus = 'created';
+    // the state of the one payment on an order: captured, authorized, or null for none yet
+    private static String orderPayment;
 
     private static PaymentService.Config paymentsOn() {
         PaymentService.Config c = new PaymentService.Config();
@@ -92,6 +116,7 @@ private class PaymentServiceTest {
 
         Id pricedId = [SELECT Id FROM Product2 WHERE Name = 'Priced Event'].Id;
         Id tinyId = [SELECT Id FROM Product2 WHERE Name = 'Tiny Event'].Id;
+        Id freeId = [SELECT Id FROM Product2 WHERE Name = 'Free Event'].Id;
 
         // someone already booked, and someone took the only seat of the tiny event
         Contact already = new Contact(FirstName = 'Al', LastName = 'Ready', Email = 'already@pay.test');
@@ -110,8 +135,12 @@ private class PaymentServiceTest {
             payment('plink_SOLD1', tinyId, 1, 'late@pay.test', 100, 'Lee', 'Late'),
             payment('plink_WAIT1', pricedId, 1, 'pay3@pay.test', 49.50, 'Wes', 'Waiting'),
             payment('plink_EXP1', pricedId, 1, 'pay4@pay.test', 49.50, 'Eve', 'Expired'),
-            payment('plink_DUP1', pricedId, 1, 'already@pay.test', 49.50, 'Al', 'Ready')
+            payment('plink_DUP1', pricedId, 1, 'already@pay.test', 49.50, 'Al', 'Ready'),
+            payment('order_PAID1', pricedId, 1, 'ord@pay.test', 49.50, 'Olive', 'Order'),
+            payment('order_WAIT1', freeId, 1, 'ord2@pay.test', 49.50, 'Wil', 'Order')
         };
+        // the order payments must not hold seats in the hold-counting tests: the paid one is old, the waiting one is on another event
+        Test.setCreatedDate([SELECT Id FROM Payment__c WHERE Razorpay_Link_Id__c = 'order_PAID1'].Id, Datetime.now().addHours(-2));
     }
 
     private static Payment__c payment(String linkId, Id eventId, Integer seats, String email, Decimal amount, String first, String last) {
@@ -149,7 +178,7 @@ private class PaymentServiceTest {
 
     // ---------- starting a payment ----------
     @IsTest
-    static void startingAPaymentMakesALinkAndSavesTheDetailsButNoBooking() {
+    static void startingAPaymentMakesAnOrderAndSavesTheDetailsButNoBooking() {
         PaymentService.testConfig = paymentsOn();
         RzpMock mock = new RzpMock();
         Test.setMock(HttpCalloutMock.class, mock);
@@ -159,18 +188,20 @@ private class PaymentServiceTest {
         Test.stopTest();
 
         Assert.areEqual(148.50, s.amount, '3 seats x 49.50, worked out on the server');
-        Assert.areEqual('https://rzp.io/i/new1', s.payUrl);
+        Assert.areEqual('order_NEW1', s.orderId, 'the payment window opens with this order');
+        Assert.areEqual('rzp_test_key', s.keyId);
+        Assert.areEqual(14850, s.amountPaise);
+        Assert.isNull(s.payUrl, 'no redirect to Razorpay any more');
         Assert.isTrue(mock.lastCreate.getBody().contains('"amount":14850'), 'Razorpay is sent paise: ' + mock.lastCreate.getBody());
         Assert.isTrue(mock.lastCreate.getBody().contains('"currency":"INR"'));
         Assert.areEqual('Basic ' + EncodingUtil.base64Encode(Blob.valueOf('rzp_test_key:test_secret')), mock.lastCreate.getHeader('Authorization'), 'the call is signed with the keys from the config');
         Assert.areEqual('application/json', mock.lastCreate.getHeader('Content-Type'));
-        Assert.isTrue(mock.lastCreate.getBody().contains('https://site.example.com/'), 'the return page is passed on');
 
         Payment__c p = [SELECT Status__c, Amount__c, Seat_Count__c, Email__c, Razorpay_Link_Id__c, Request_JSON__c, Reference__c FROM Payment__c WHERE Id = :s.paymentId];
         Assert.areEqual('Created', p.Status__c);
         Assert.areEqual(3, p.Seat_Count__c);
         Assert.areEqual('ravi@pay.test', p.Email__c);
-        Assert.areEqual('plink_NEW1', p.Razorpay_Link_Id__c);
+        Assert.areEqual('order_NEW1', p.Razorpay_Link_Id__c);
         Assert.isFalse(p.Request_JSON__c.contains('one-time-token'), 'the security token is never kept');
         Assert.isTrue(p.Request_JSON__c.contains('Ravi'));
         Assert.areEqual(0, [SELECT COUNT() FROM Opportunity WHERE Attendee__r.Email = 'ravi@pay.test'], 'nothing is booked until the money arrives');
@@ -439,6 +470,45 @@ private class PaymentServiceTest {
         Assert.areEqual(1, lost[0].Seat_Count__c);
         Assert.areEqual([SELECT Id FROM Product2 WHERE Name = 'Priced Event'].Id, lost[0].Event__c);
         Assert.isTrue(lost[0].Name.startsWith('Eve Expired'), lost[0].Name);
+    }
+
+    // ---------- the payment window on the page: an order, not a link ----------
+    @IsTest
+    static void anOrderWithACapturedPaymentBooksTheSeats() {
+        PaymentService.testConfig = paymentsOn();
+        orderPayment = 'captured';
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Test.startTest();
+        RegistrationHandler.RegistrationResult r = PaymentService.complete('order_PAID1');
+        Test.stopTest();
+        Assert.areEqual('pay_ORD1', reload('order_PAID1').Razorpay_Payment_Id__c);
+        Assert.areEqual('BOOKED', r.outcome);
+    }
+
+    @IsTest
+    static void anOrderWithNoPaymentYetBooksNothing() {
+        PaymentService.testConfig = paymentsOn();
+        orderPayment = null;
+        Test.setMock(HttpCalloutMock.class, new RzpMock());
+        Test.startTest();
+        RegistrationHandler.RegistrationResult r = PaymentService.complete('order_WAIT1');
+        Test.stopTest();
+        Assert.areEqual('PENDING_PAYMENT', r.outcome);
+        Assert.areEqual('Created', reload('order_WAIT1').Status__c);
+    }
+
+    @IsTest
+    static void aPaymentThatIsOnlyAuthorizedIsCapturedFirst() {
+        PaymentService.testConfig = paymentsOn();
+        orderPayment = 'authorized';
+        RzpMock mock = new RzpMock();
+        Test.setMock(HttpCalloutMock.class, mock);
+        Test.startTest();
+        RazorpayClient.PaymentLink l = RazorpayClient.getPaymentLink('order_AUTH1');
+        Test.stopTest();
+        Assert.areEqual(1, mock.captures, 'the money is really taken');
+        Assert.areEqual('paid', l.status);
+        Assert.areEqual('pay_ORD1', l.paymentId);
     }
 
     // ---------- the "pay first" rule ----------

@@ -11,9 +11,10 @@
                     </template>
                 </ol>
             </template>
-            <template lwc:if={isStep3}>
+            <template lwc:if={showNav}>
                 <nav class="nav">
-                    <span class="nvp on">Events</span>
+                    <button type="button" class={eventsNavClass} onclick={handleBackToEvents}>Events</button>
+                    <button type="button" class={ticketsNavClass} onclick={handleMyTickets}>My tickets</button>
                     <template lwc:if={hasProfile}>
                         <div class="profile" onkeydown={handleProfileKey}>
                             <button type="button" class="who" onclick={toggleProfileMenu} aria-haspopup="menu" aria-expanded={profileMenuExpanded} title="Your details">
@@ -499,6 +500,11 @@
             </section>
         </template>
 
+        <!-- ================= MY TICKETS ================= -->
+        <template lwc:if={showTickets}>
+            <c-my-tickets email={whoEmail} visit-pass={visitPass} onback={handleBackToEvents} onfailure={handleTicketsFailure}></c-my-tickets>
+        </template>
+
         <!-- ================= RESULT: ticket ================= -->
         <template lwc:if={isStep5}>
             <section class="ticketwrap">
@@ -534,4 +540,6 @@
             </section>
         </template>
     </div>
+    <!-- the Razorpay payment window opens over the page from here -->
+    <c-razorpay-checkout onpaid={handlePaid} onclosed={handlePayClosed}></c-razorpay-checkout>
 </template>

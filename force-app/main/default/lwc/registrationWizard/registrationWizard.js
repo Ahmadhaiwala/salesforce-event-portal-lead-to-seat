@@ -11,6 +11,10 @@ import getPaymentSettings from '@salesforce/apex/PaymentController.getPaymentSet
 import startPayment from '@salesforce/apex/PaymentController.startPayment';
 import completePayment from '@salesforce/apex/PaymentController.completePayment';
 
+// Letters, digits and . _ % + - before the @; a real domain with a 2+ letter ending after it. Rejects stray
+// characters such as a trailing backslash, which Salesforce would refuse at insert.
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+
 const EMPTY_FORM = {
     firstName: '',
     lastName: '',
@@ -273,12 +277,57 @@ export default class RegistrationWizard extends LightningElement {
             this.result = await completePayment({ linkId: this.payLinkId });
             if (this.result.outcome === 'BOOKED' || this.result.outcome === 'REFUND') {
                 this.store('session', PAY_KEY, null);
+                // the seats left on the event page have changed
+                if (this.wiredEventsResult) {
+                    refreshApex(this.wiredEventsResult).catch(() => {});
+                }
             }
         } catch (error) {
             this.result = { outcome: 'PENDING_PAYMENT', message: 'We could not check your payment just now. Please try again.' };
         } finally {
             this.confirming = false;
         }
+    }
+
+    // The Razorpay window says the visitor paid. The window's word is not trusted: the server asks Razorpay itself
+    // (the same check as coming back from a payment link) and only then books the seats.
+    handlePaid() {
+        this.warning = '';
+        this.errorText = '';
+        const pay = this.readStore('session', PAY_KEY);
+        this.resultEvent = pay && pay.event ? pay.event : null;
+        this.selectedEventId = null;
+        this.step = 5;
+        this.confirmPayment();
+    }
+
+    // The window was closed (or could not open) without a payment: nothing was booked, and they can try again.
+    handlePayClosed(event) {
+        const reason = event && event.detail ? event.detail.reason : '';
+        if (reason) {
+            this.errorText = reason;
+        } else {
+            this.toast('Payment cancelled', 'Nothing was booked. You can try again whenever you are ready.', 'info');
+        }
+        this.store('session', PAY_KEY, null);
+    }
+
+    // ---------- My tickets ----------
+    handleMyTickets() {
+        this.profileMenuOpen = false;
+        this.warning = '';
+        this.errorText = '';
+        this.step = 6;
+    }
+
+    handleBackToEvents() {
+        this.step = 3;
+        this.saveProgress();
+    }
+
+    // a server error from My tickets: an expired security check sends the visitor back to the check
+    handleTicketsFailure(event) {
+        this.passExpired(event.detail && event.detail.error);
     }
 
     handleRecheckPayment() {
@@ -314,7 +363,7 @@ export default class RegistrationWizard extends LightningElement {
         const f = this.form;
         const y = f.yearsOfExperience;
         return !!(f.firstName && f.firstName.trim() && f.lastName && f.lastName.trim()
-            && f.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())
+            && f.email && EMAIL_PATTERN.test(f.email.trim())
             && f.jobTitle && f.qualification
             && (f.accountType === 'Individual' || (f.accountType === 'Company' && f.company && f.company.trim()))
             && y !== null && y !== undefined && !Number.isNaN(y) && y >= 0 && y <= 60);
@@ -464,6 +513,13 @@ export default class RegistrationWizard extends LightningElement {
     get isStep3() { return this.step === 3; }
     get isStep4() { return this.step === 4; }
     get isStep5() { return this.step === 5; }
+    get isStep6() { return this.step === 6; }
+    // My tickets waits for the security check like the event page, because the lookup needs the visit pass
+    get showTickets() { return this.step === 6 && this.settingsLoaded && !this.showGate; }
+    // the top menu shows on the event page and on My tickets
+    get showNav() { return this.step === 3 || this.step === 6; }
+    get eventsNavClass() { return this.step === 3 ? 'nvp nvb on' : 'nvp nvb'; }
+    get ticketsNavClass() { return this.step === 6 ? 'nvp nvb nvt on' : 'nvp nvb nvt'; }
     get showIllustration() { return this.step === 1 || this.step === 2; }
     get footClass() { return this.step === 3 || this.step === 4 ? 'foot' : 'foot narrow'; }
     get showSides() { return this.step === 1 || this.step === 2; }
@@ -1118,9 +1174,19 @@ export default class RegistrationWizard extends LightningElement {
         }
         this.form = { ...this.form, [name]: v };
         this.saveForm();
-        if (this.errors[name]) {
+        if (name === 'email') {
+            // change fires when the person leaves the field, so a bad address is flagged right away
+            this.errors = { ...this.errors, email: this.emailError(v) };
+        } else if (this.errors[name]) {
             this.errors = { ...this.errors, [name]: '' };
         }
+    }
+
+    // '' when the address is fine, otherwise the message to show under the field
+    emailError(value) {
+        const e = (value || '').trim();
+        if (!e) return 'Enter your email.';
+        return EMAIL_PATTERN.test(e) ? '' : 'Enter a valid email address.';
     }
 
     handleSearch(event) {
@@ -1190,7 +1256,7 @@ export default class RegistrationWizard extends LightningElement {
         if (!f.lastName || !f.lastName.trim()) errors.lastName = 'Enter your last name.';
         if (!f.email || !f.email.trim()) {
             errors.email = 'Enter your email.';
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) {
+        } else if (!EMAIL_PATTERN.test(f.email.trim())) {
             errors.email = 'Enter a valid email address.';
         }
         if (!f.jobTitle) errors.jobTitle = 'Select your job title.';
@@ -1259,7 +1325,7 @@ export default class RegistrationWizard extends LightningElement {
             if (!f.lastName || !f.lastName.trim()) errors.lastName = 'Enter your last name.';
             if (!f.email || !f.email.trim()) {
                 errors.email = 'Enter your email.';
-            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) {
+            } else if (!EMAIL_PATTERN.test(f.email.trim())) {
                 errors.email = 'Enter a valid email address.';
             }
         } else if (this.step === 2) {
@@ -1350,19 +1416,28 @@ export default class RegistrationWizard extends LightningElement {
                 }
             }
             if (this.payNow) {
-                // Pay first, then book: the server makes the payment link and we send the visitor there.
+                // Pay first, then book: the server makes the order and the Razorpay window opens right here on the page.
                 const start = await startPayment({ input });
                 if (start && start.alreadyRegistered) {
                     // they already hold seats: offer to add more instead of failing
                     this.offerMoreSeats(start.existingSeats, start.registrationRef);
                     return;
                 }
-                if (!start || !/^https:\/\//i.test(start.payUrl || '')) {
+                const checkout = this.template.querySelector('c-razorpay-checkout');
+                if (!start || !start.orderId || !start.keyId || !checkout) {
                     throw new Error('We could not start the payment. Please try again.');
                 }
                 this.store('session', PAY_KEY, { event: chosen || null, at: Date.now() });
-                window.location.assign(start.payUrl);
-                return;   // the browser is now leaving for Razorpay
+                this.payLinkId = start.orderId;   // what the server checks with Razorpay once the window says "paid"
+                checkout.open({
+                    key: start.keyId,
+                    orderId: start.orderId,
+                    amountPaise: start.amountPaise,
+                    description: start.description,
+                    name: start.payerName,
+                    email: start.payerEmail
+                });
+                return;   // the payment window is now open on this page
             }
             const res = await registerCandidate({ input });
             if (res.outcome === 'ALREADY' && this.step === 4 && !this.addSeatsInfo) {
