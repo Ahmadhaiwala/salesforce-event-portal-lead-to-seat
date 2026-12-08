@@ -100,6 +100,19 @@
                         <template lwc:if={agendaName}><b class="mhi">Hi <span class="hiname">{agendaName}</span></b></template>
                         <span>{agendaSub}</span>
                     </div>
+                    <template lwc:if={hasNext}>
+                        <div class="nxt">
+                            <span class="nxg" aria-hidden="true">{nextEvent.day}</span>
+                            <span class="nxtag"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>{nextEvent.tag}</span>
+                            <h2 class="nxn">{nextEvent.name}</h2>
+                            <p class="nxw">{nextEvent.when}</p>
+                            <div class="nxr">
+                                <template lwc:if={nextEvent.hasPrice}><span class="nxp">{nextEvent.priceText}</span></template>
+                                <template lwc:else><span></span></template>
+                                <button type="button" class="nxgo" data-id={nextEvent.id} onclick={handleSelect}>{nextEvent.ctaLabel}</button>
+                            </div>
+                        </div>
+                    </template>
                     <div class="intro">
                         <div class="intro-text">
                             <span class="tagp">&#9679; {agendaTag}</span>

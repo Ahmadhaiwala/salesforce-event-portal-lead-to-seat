@@ -990,6 +990,31 @@ export default class RegistrationWizard extends LightningElement {
             };
         });
     }
+    // Phone: the soonest event you can still book (or the soonest of all when everything is full) as a big card
+    get nextEvent() {
+        const list = this.upcomingEvents.filter((x) => x.t >= Date.now() - 60 * 60 * 1000);
+        if (!list.length) return null;
+        const pick = list.find(({ e }) => { const s = this.statusOf(e); return s === 'open' || s === 'almost'; }) || list[0];
+        const e = pick.e;
+        const d = new Date(e.startDate);
+        const s = this.statusOf(e);
+        const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const days = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
+        const price = priceParts(e.ticketPrice);
+        return {
+            id: e.id,
+            name: e.name,
+            day: String(d.getDate()).padStart(2, '0'),
+            tag: pick.t < Date.now() ? 'Happening now' : days <= 0 ? 'Starts today' : days === 1 ? 'Starts tomorrow' : 'In ' + days + ' days',
+            when: d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ', '
+                + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+            hasPrice: price.has,
+            priceText: price.free ? 'FREE' : '₹' + price.num,
+            ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s]
+        };
+    }
+    get hasNext() { return !!this.nextEvent; }
+
     // the timeline spreads its points evenly, so it needs to know how many there are (1 to 3)
     get agendaCount() { return Math.max(1, this.agenda.length); }
     get agendaListClass() { return 'agl' + (this.agenda.length < 2 ? ' one' : ''); }
