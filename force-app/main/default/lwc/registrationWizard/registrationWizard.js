@@ -990,30 +990,48 @@ export default class RegistrationWizard extends LightningElement {
             };
         });
     }
-    // Phone: the soonest event you can still book (or the soonest of all when everything is full) as a big card
-    get nextEvent() {
-        const list = this.upcomingEvents.filter((x) => x.t >= Date.now() - 60 * 60 * 1000);
-        if (!list.length) return null;
-        const pick = list.find(({ e }) => { const s = this.statusOf(e); return s === 'open' || s === 'almost'; }) || list[0];
-        const e = pick.e;
-        const d = new Date(e.startDate);
-        const s = this.statusOf(e);
+    // Phone: a swipe row with the next three events you can still book (the soonest of all when everything is full).
+    // The first one is warm sun, the others take the pastel of their own card.
+    activeNext = 0;
+    get nextCards() {
+        const live = this.upcomingEvents.filter((x) => x.t >= Date.now() - 60 * 60 * 1000);
+        const bookable = live.filter(({ e }) => { const s = this.statusOf(e); return s === 'open' || s === 'almost'; });
         const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-        const days = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
-        const price = priceParts(e.ticketPrice);
-        return {
-            id: e.id,
-            name: e.name,
-            day: String(d.getDate()).padStart(2, '0'),
-            tag: pick.t < Date.now() ? 'Happening now' : days <= 0 ? 'Starts today' : days === 1 ? 'Starts tomorrow' : 'In ' + days + ' days',
-            when: d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ', '
-                + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-            hasPrice: price.has,
-            priceText: price.free ? 'FREE' : '₹' + price.num,
-            ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s]
-        };
+        return (bookable.length ? bookable : live).slice(0, 3).map(({ e, t }, i) => {
+            const d = new Date(e.startDate);
+            const s = this.statusOf(e);
+            const days = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
+            const price = priceParts(e.ticketPrice);
+            const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            return {
+                id: e.id,
+                name: e.name,
+                day: String(d.getDate()).padStart(2, '0'),
+                mon: MONTHS[d.getMonth()],
+                tag: t < Date.now() ? 'Happening now' : days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days',
+                sub: time + (price.has ? ' · ' + (price.free ? 'FREE' : '₹' + price.num) : ''),
+                ctaLabel: { open: 'Book', almost: 'Book', approval: 'Request', interest: 'Join' }[s],
+                cssClass: 'nx ' + (i === 0 ? 'nxs' : this.pastelOf(e.name))
+            };
+        });
     }
-    get hasNext() { return !!this.nextEvent; }
+    get hasNext() { return this.nextCards.length > 0; }
+    get nextRowClass() { return 'nxc' + (this.nextCards.length < 2 ? ' one' : ''); }
+    get nextDots() { return this.nextCards.map((c, i) => ({ id: c.id, cssClass: i === this.activeNext ? 'on' : '' })); }
+    get hasNextDots() { return this.nextCards.length > 1; }
+    handleNextScroll(event) {
+        const row = event.currentTarget;
+        const first = row.firstElementChild;
+        if (!first) return;
+        const step = first.getBoundingClientRect().width + 8;
+        const i = Math.max(0, Math.min(this.nextCards.length - 1, Math.round(row.scrollLeft / step)));
+        if (i !== this.activeNext) this.activeNext = i;
+    }
+    // "Hi Ahmad, search events": the phone has no greeting line, so the name goes into the search box
+    get searchPlaceholder() {
+        const phone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+        return phone && this.agendaName ? 'Hi ' + this.agendaName + ', search events' : 'Search events';
+    }
 
     // the timeline spreads its points evenly, so it needs to know how many there are (1 to 3)
     get agendaCount() { return Math.max(1, this.agenda.length); }

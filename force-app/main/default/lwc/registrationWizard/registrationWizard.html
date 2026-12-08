@@ -101,17 +101,24 @@
                         <span>{agendaSub}</span>
                     </div>
                     <template lwc:if={hasNext}>
-                        <div class="nxt">
-                            <span class="nxg" aria-hidden="true">{nextEvent.day}</span>
-                            <span class="nxtag"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>{nextEvent.tag}</span>
-                            <h2 class="nxn">{nextEvent.name}</h2>
-                            <p class="nxw">{nextEvent.when}</p>
-                            <div class="nxr">
-                                <template lwc:if={nextEvent.hasPrice}><span class="nxp">{nextEvent.priceText}</span></template>
-                                <template lwc:else><span></span></template>
-                                <button type="button" class="nxgo" data-id={nextEvent.id} onclick={handleSelect}>{nextEvent.ctaLabel}</button>
-                            </div>
+                        <div class={nextRowClass} onscroll={handleNextScroll}>
+                            <template for:each={nextCards} for:item="n">
+                                <div key={n.id} class={n.cssClass}>
+                                    <span class="nxd8"><b>{n.day}</b><i>{n.mon}</i></span>
+                                    <span class="nxt8">
+                                        <em>{n.tag}</em>
+                                        <b>{n.name}</b>
+                                        <span>{n.sub}</span>
+                                    </span>
+                                    <button type="button" class="nxgo" data-id={n.id} onclick={handleSelect}>{n.ctaLabel}</button>
+                                </div>
+                            </template>
                         </div>
+                        <template lwc:if={hasNextDots}>
+                            <div class="nxdots" aria-hidden="true">
+                                <template for:each={nextDots} for:item="dt"><i key={dt.id} class={dt.cssClass}></i></template>
+                            </div>
+                        </template>
                     </template>
                     <div class="intro">
                         <div class="intro-text">
@@ -159,7 +166,7 @@
                         <button key={c.key} type="button" class={c.cls} data-key={c.key} onclick={handleStatus}>{c.label} <em>{c.count}</em></button>
                     </template>
                     </div>
-                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/>
+                    <div class="srch"><span class="sico">&#9906;</span><input type="search" placeholder={searchPlaceholder} value={query} oninput={handleSearch} aria-label="Search events"/>
                         <button type="button" class="srchcal" onclick={openCalendar} disabled={noCalendar} aria-label="Open the calendar to pick a date" title="Pick a date from the calendar">
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect>
