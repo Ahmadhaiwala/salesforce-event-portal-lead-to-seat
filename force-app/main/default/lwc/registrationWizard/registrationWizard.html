@@ -552,6 +552,38 @@
                 </template>
             </section>
         </template>
+
+        <!-- ================= PHONE: tab bar at the bottom (hidden on wide screens) ================= -->
+        <template lwc:if={showBottomBar}>
+            <nav class="bbar" aria-label="Main">
+                <button type="button" class={bottomEventsClass} onclick={handleBackToEvents}>
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="4" y="5" width="16" height="15" rx="3"></rect>
+                        <path d="M8 3v4M16 3v4M4 10h16"></path>
+                    </svg>
+                    <span>Events</span>
+                </button>
+                <button type="button" class={bottomTicketsClass} onclick={handleMyTickets} aria-label={ticketsNavLabel}>
+                    <span class="bic">
+                        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1a2 2 0 0 1 0-4v0a2 2 0 0 0 0-4V7a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1z" transform="translate(0 -1)"></path>
+                            <path d="M14 6v12" stroke-dasharray="2 2.4"></path>
+                        </svg>
+                        <template lwc:if={hasTicketBadge}><em class="cnt">{ticketBadge}</em></template>
+                    </span>
+                    <span>Tickets</span>
+                </button>
+                <template lwc:if={hasProfile}>
+                    <button type="button" class={bottomYouClass} onclick={toggleProfileMenu} aria-haspopup="menu" aria-expanded={profileMenuExpanded}>
+                        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="8" r="3.6"></circle>
+                            <path d="M5 20c.8-3.6 3.8-5.4 7-5.4s6.2 1.8 7 5.4"></path>
+                        </svg>
+                        <span>You</span>
+                    </button>
+                </template>
+            </nav>
+        </template>
     </div>
     <!-- the Razorpay payment window opens over the page from here -->
     <c-razorpay-checkout onpaid={handlePaid} onclosed={handlePayClosed}></c-razorpay-checkout>

@@ -563,6 +563,11 @@ export default class RegistrationWizard extends LightningElement {
     get showNav() { return this.step === 3 || this.step === 6; }
     get eventsNavClass() { return this.step === 3 ? 'sw on' : 'sw'; }
     get ticketsNavClass() { return this.step === 6 ? 'sw on' : 'sw'; }
+    get bottomEventsClass() { return this.step === 3 ? 'bbtn on' : 'bbtn'; }
+    get bottomTicketsClass() { return this.step === 6 ? 'bbtn on' : 'bbtn'; }
+    get bottomYouClass() { return this.profileMenuOpen ? 'bbtn on' : 'bbtn'; }
+    // the bottom bar waits for the security check, like the pages it switches between
+    get showBottomBar() { return this.showNav && this.settingsLoaded && !this.showGate; }
     get showIllustration() { return this.step === 1 || this.step === 2; }
     get footClass() { return this.step === 3 || this.step === 4 ? 'foot' : 'foot narrow'; }
     get showSides() { return this.step === 1 || this.step === 2; }
