@@ -28,6 +28,7 @@ private class TicketLookupTest {
         Assert.areEqual(1, found.size(), 'the abandoned payment is not a booking');
         TicketLookup.Ticket t = found[0];
         Assert.areEqual('Lookup Event', t.eventName);
+        Assert.areEqual('Open', t.eventStatus);
         Assert.isNull(t.venue, 'the event has no venue');
         Assert.areEqual(2, t.seats);
         Assert.areEqual('Confirmed', t.status);

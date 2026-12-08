@@ -14,6 +14,8 @@ public without sharing class TicketLookup {
         @AuraEnabled public String ref;
         @AuraEnabled public String eventName;
         @AuraEnabled public Datetime eventStart;
+        // Open, Closed or Cancelled: the page shows a Completed or Cancelled banner from this and the start time
+        @AuraEnabled public String eventStatus;
         @AuraEnabled public String venue;
         @AuraEnabled public String attendeeName;
         @AuraEnabled public Integer seats;
@@ -45,7 +47,7 @@ public without sharing class TicketLookup {
         String wanted = email.trim().toLowerCase();
         List<Opportunity> mine = [
             SELECT Id, Registration_Ref__c, Registration_Status__c, Payment_Status__c, Seat_Count__c, Amount, CreatedDate,
-                   Event__r.Name, Event__r.Start_Date__c, Event__r.Venue__r.Name, Event__r.Venue__r.City__c,
+                   Event__r.Name, Event__r.Start_Date__c, Event__r.Status__c, Event__r.Venue__r.Name, Event__r.Venue__r.City__c,
                    Attendee__r.FirstName, Attendee__r.LastName
             FROM Opportunity
             WHERE Attendee__r.Email = :wanted
@@ -67,6 +69,7 @@ public without sharing class TicketLookup {
             t.ref = o.Registration_Ref__c;
             t.eventName = o.Event__r == null ? null : o.Event__r.Name;
             t.eventStart = o.Event__r == null ? null : o.Event__r.Start_Date__c;
+            t.eventStatus = o.Event__r == null ? null : o.Event__r.Status__c;
             if (o.Event__r != null && o.Event__r.Venue__r != null) {
                 t.venue = (o.Event__r.Venue__r.Name + (String.isBlank(o.Event__r.Venue__r.City__c) ? '' : ', ' + o.Event__r.Venue__r.City__c));
             }
