@@ -1005,20 +1005,49 @@ export default class RegistrationWizard extends LightningElement {
         return e.state === 'REQUEST' ? 'approval' : 'interest';
     }
 
+    // one chip per event date; the glass fills with water in proportion to how many events that day has
     get dateChips() {
-        const seen = {};
+        const byKey = {};
         const list = [];
         this.events.forEach((e) => {
             const key = this.dateKeyOf(e);
-            if (key && !seen[key]) {
-                seen[key] = true;
+            if (!key) return;
+            if (!byKey[key]) {
                 const d = new Date(e.startDate);
-                list.push({ key, t: d.getTime(), mon: MONTHS[d.getMonth()], day: String(d.getDate()).padStart(2, '0') });
+                byKey[key] = { key, t: d.getTime(), y: d.getFullYear(), mi: d.getMonth(), dn: d.getDate(), mon: MONTHS[d.getMonth()], day: String(d.getDate()).padStart(2, '0'), n: 0 };
+                list.push(byKey[key]);
             }
+            byKey[key].n += 1;
         });
-        return list.sort((x, y) => x.t - y.t).map((c) => ({ ...c, cls: 'dc' + (c.key === this.selectedDate ? ' on' : '') }));
+        // a full glass is the busiest day, but a few events never fill it to the brim
+        const top = Math.max(4, ...list.map((c) => c.n));
+        const fests = {};
+        return list.sort((x, y) => x.t - y.t).map((c) => {
+            const fk = c.y + '-' + c.mi;
+            if (!fests[fk]) fests[fk] = festivalsOn(c.y, c.mi);
+            const fl = fests[fk].get(c.dn) || [];
+            const pct = Math.max(14, Math.min(100, Math.round((c.n / top) * 100)));
+            const countText = c.n + (c.n === 1 ? ' event' : ' events');
+            const festText = fl.map((f) => f.title).join(' and ');
+            return {
+                key: c.key,
+                t: c.t,
+                mon: c.mon,
+                day: c.day,
+                count: String(c.n),
+                cls: 'dc' + (c.key === this.selectedDate ? ' on' : ''),
+                wcls: 'wt ' + (pct <= 30 ? 'lv1' : pct <= 70 ? 'lv2' : 'lv3'),
+                wstyle: 'height:' + pct + '%;--p:' + pct / 100,
+                fest: fl.length > 0,
+                tip: festText ? festText + ' - ' + countText : countText,
+                aria: c.mon + ' ' + c.dn + ': ' + countText + (festText ? ', ' + festText : '')
+            };
+        });
     }
-    get allDateClass() { return 'dc' + (this.selectedDate === null ? ' on' : ''); }
+    // the calendar button shows today like a phone calendar icon
+    get calWeekday() { return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()]; }
+    get calDayNum() { return String(new Date().getDate()); }
+    get allDateClass() { return 'dc dcall' + (this.selectedDate === null ? ' on' : ''); }
     get eventCountText() { return this.events.length + (this.events.length === 1 ? ' event' : ' events'); }
 
     get statusChips() {
@@ -1069,7 +1098,7 @@ export default class RegistrationWizard extends LightningElement {
             isAfternoon: key === 'afternoon',
             isEvening: key === 'evening',
             isNight: key === 'night',
-            cls: ['ch'].concat(key === 'all' ? [] : ['tm', 'tm-' + key], key === this.timeFilter ? ['on'] : []).join(' ')
+            cls: ['ch', 'tm', key === 'all' ? 'tm-any' : 'tm-' + key].concat(key === this.timeFilter ? ['on'] : []).join(' ')
         }));
     }
 
@@ -1545,63 +1574,6 @@ export default class RegistrationWizard extends LightningElement {
         this.calendarOpen = false;
     }
 
-    // ---------- the banner at the top: what is on this week ----------
-    // Events in the next 7 days, soonest first. When nothing is on this week it shows the next few events instead.
-    get weekEvents() {
-        const limit = Date.now() + 7 * 24 * 60 * 60 * 1000;
-        return this.upcomingEvents.filter((x) => x.t <= limit);
-    }
-    get upcomingEvents() {
-        return this.events
-            .filter((e) => e.startDate)
-            .map((e) => ({ e, t: new Date(e.startDate).getTime() }))
-            .sort((a, b) => a.t - b.t);
-    }
-    get agendaIsWeek() { return this.weekEvents.length > 0; }
-    get showAgenda() { return this.upcomingEvents.length > 0; }
-    get agendaTag() { return this.agendaIsWeek ? 'THIS WEEK' : 'COMING UP'; }
-    // "Hi <name>, here is what is on": the name is its own span so the banner can colour it
-    get agendaName() { return (this.form.firstName || '').trim(); }
-    get agendaRest() {
-        const what = this.agendaIsWeek ? 'here is what is on' : 'here is what is coming up';
-        return this.agendaName ? what : what.charAt(0).toUpperCase() + what.slice(1);
-    }
-    get agendaSub() {
-        if (this.agendaIsWeek) {
-            const n = this.weekEvents.length;
-            return n + (n === 1 ? ' event' : ' events') + ' in the next 7 days';
-        }
-        const n = Math.min(3, this.upcomingEvents.length);
-        return 'The next ' + (n === 1 ? 'event' : n + ' events');
-    }
-    // the three rows: day, event name and time, tinted like the event's own card
-    get agenda() {
-        const list = (this.agendaIsWeek ? this.weekEvents : this.upcomingEvents).slice(0, 3);
-        return list.map(({ e }) => {
-            const d = new Date(e.startDate);
-            return {
-                id: e.id,
-                dateKey: this.dateKeyOf(e),
-                day: d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.getDate(),
-                name: e.name,
-                time: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-                dotCls: 'agd ' + this.pastelOf(e.name)
-            };
-        });
-    }
-    // the timeline spreads its points evenly, so it needs to know how many there are (1 to 3)
-    get agendaCount() { return Math.max(1, this.agenda.length); }
-    get agendaListClass() { return 'agl' + (this.agenda.length < 2 ? ' one' : ''); }
-    get agendaListStyle() { return '--n:' + this.agendaCount; }
-
-    // a row was clicked: show that day's events below
-    handleAgenda(event) {
-        const key = event.currentTarget.dataset.key;
-        if (!key) return;
-        this.selectedDate = key;
-        this.scrollChipIntoView = true;
-    }
-
     get cards() {
         const q = this.query.trim().toLowerCase();
         return this.events
@@ -1862,6 +1834,24 @@ export default class RegistrationWizard extends LightningElement {
         const e = (value || '').trim();
         if (!e) return 'Enter your email.';
         return EMAIL_PATTERN.test(e) ? '' : 'Enter a valid email address.';
+    }
+
+    get srchCls() { return 'srch' + (this.query ? ' has' : ''); }
+
+    // status line under the filters (PC): how many events are showing, and a way to reset
+    get listCount() { return this.cards.length; }
+    get totalCount() { return this.events.length; }
+    get eventWord() { return this.events.length === 1 ? 'event' : 'events'; }
+    get showStatusLine() { return !this.loadingEvents && this.events.length > 0; }
+    get hasFilters() {
+        return this.selectedDate !== null || this.statusFilter !== 'all' || this.timeFilter !== 'all' || !!this.query;
+    }
+
+    handleClearFilters() {
+        this.selectedDate = null;
+        this.statusFilter = 'all';
+        this.timeFilter = 'all';
+        this.query = '';
     }
 
     handleSearch(event) {

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Events - improved page prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #dcdcdc; font-family: "DM Sans", "Segoe UI", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input { font-family: inherit; cursor: pointer; }
+input { cursor: text; }
+
+/* ---- prototype controls (not part of the page) ---- */
+.pc { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: #0B0B0B; color: #fff; font-size: 12.5px; }
+.pc b { font-weight: 700; margin-right: 6px; }
+.pc button { background: #2a2a2a; color: #fff; border: 0; border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 700; }
+.pc button.on { background: #fff; color: #0B0B0B; }
+.pc .pnote { margin-left: auto; opacity: .7; }
+.stage { height: calc(100vh - 44px); overflow: auto; display: flex; justify-content: center; }
+
+/* ---- the page: same tokens as the portal ---- */
+.wiz { --bg: #F1F1F1; --card: #fff; --grey: #EDEDED; --ink: #0B0B0B; --muted: #8E8E8E; --line: #E4E4E4;
+  --lav: #DCDAEF; --mint: #D9EEE1; --pink: #F1D9D9; --but: #F6EBC8; --blue: #1E6BE6; --red: #D9373A; --green: #2E8B57;
+  background: var(--bg); color: var(--ink); width: 100%; max-width: var(--w, 1440px); height: 100%; padding: 16px 56px 18px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.c-lav { background: var(--lav); --tint: var(--lav); } .c-mint { background: var(--mint); --tint: var(--mint); } .c-pink { background: var(--pink); --tint: var(--pink); } .c-but { background: var(--but); --tint: var(--but); }
+
+/* top bar */
+.top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-bottom: 8px; flex: none; }
+.wm { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 30px; letter-spacing: .5px; }
+.nav { display: flex; gap: 12px; align-items: center; }
+.swtch { display: flex; gap: 2px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+.sw { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border: 0; border-radius: 999px; background: transparent; font-size: 13px; font-weight: 700; color: var(--muted); }
+.sw.on { background: var(--ink); color: #fff; }
+.cnt { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 10.5px; font-weight: 800; }
+.prof { display: flex; align-items: center; gap: 9px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 16px 4px 4px; font-size: 13px; font-weight: 700; }
+.ava { width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+
+/* date strip */
+.strip { display: flex; align-items: center; gap: 14px; margin-top: 6px; flex: none; }
+.mon { width: 110px; flex: none; font-size: 15px; font-weight: 800; }
+.mon span { display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+.calbtn { width: 60px; height: 78px; border-radius: 32px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; padding: 0; }
+.cwd { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; color: #E5483F; line-height: 1; }
+.cdn { font-size: 30px; font-weight: 700; line-height: 1.05; letter-spacing: -1px; color: var(--ink); }
+.dates { display: flex; gap: 10px; overflow-x: auto; padding: 7px 6px; scrollbar-width: none; flex: 1; -webkit-mask-image: linear-gradient(90deg, #000 94%, transparent); mask-image: linear-gradient(90deg, #000 94%, transparent); }
+.dates::-webkit-scrollbar { display: none; }
+.dc { width: 60px; height: 78px; border-radius: 32px; background: var(--card); border: 1px solid #dbe4ee; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; color: #5b6b7c; position: relative; z-index: 0; isolation: isolate; overflow: hidden; flex: none; padding: 0 0 10px; --dh: 78px; }
+.dc b { font-size: 18px; color: var(--ink); margin-top: 2px; }
+.dc em { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-style: normal; font-size: 10.5px; font-weight: 800; color: #33495f; }
+.dc .wt { position: absolute; left: 0; right: 0; bottom: 0; z-index: -1; animation: rise .9s cubic-bezier(.2, .8, .3, 1) both; }
+.dc .wi { position: absolute; inset: 0; background: var(--w); }
+.dc .wi::before, .dc .wi::after { content: ''; position: absolute; top: -4px; height: 8px; border-radius: 50%; background: var(--w); }
+.dc .wi::before { left: -8%; width: 62%; } .dc .wi::after { left: 46%; width: 62%; }
+.wt.lv1 { --w: #B5D4F4; } .wt.lv2 { --w: #85B7EB; } .wt.lv3 { --w: #5BA0E3; }
+.dc .wi s { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .4); border: 1px solid rgba(255, 255, 255, .85); text-decoration: none; }
+.dc .wi s:nth-child(1) { width: 5px; height: 5px; left: 15px; bottom: 4px; }
+.dc .wi s:nth-child(2) { width: 4px; height: 4px; left: 37px; bottom: 12px; }
+.wt.lv1 s:nth-child(2) { display: none; }
+.dc .gl { position: absolute; z-index: -1; left: 8px; top: 12px; width: 4px; height: 32px; border-radius: 4px; background: rgba(255, 255, 255, .75); }
+.dc .gift { position: absolute; top: 6px; right: 9px; width: 12px; height: 12px; color: #C0392B; }
+.dc.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
+.dc.on .wi { animation: slosh .9s ease-out; }
+.dc.on .wi::before { animation: w1 2.6s ease-in-out infinite alternate; }
+.dc.on .wi::after { animation: w2 3.4s ease-in-out infinite alternate; }
+.dc.on .wi s { --rise: max(2px, calc(var(--dh) * var(--p) - 12px)); animation: bub 2.8s ease-in infinite; }
+.dc.on .wi s:nth-child(2) { animation-duration: 3.6s; animation-delay: .9s; }
+.dc.dcall { border-color: #9CC0E8; padding: 0; }
+.aw { position: absolute; left: 0; right: 0; top: 8px; bottom: 0; background: #3F82CC; z-index: -1; }
+.aw::before, .aw::after { content: ''; position: absolute; top: -4px; height: 8px; border-radius: 50%; background: #3F82CC; }
+.aw::before { left: -8%; width: 62%; } .aw::after { left: 46%; width: 62%; }
+.abd2 { position: absolute; left: 0; right: 0; bottom: 0; height: 46%; background: #2E68B0; }
+.abd3 { position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: #1B3A6B; }
+.dc.dcall .gl { top: 14px; height: 28px; background: rgba(255, 255, 255, .55); }
+.dc .ab { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .3); border: 1px solid rgba(255, 255, 255, .8); text-decoration: none; }
+.ab1 { width: 4px; height: 4px; left: 41px; top: 32px; } .ab2b { width: 3px; height: 3px; left: 13px; top: 66px; } .ab3b { width: 5px; height: 5px; left: 39px; top: 58px; }
+.afish { position: absolute; left: 17px; top: 52px; width: 26px; height: 16px; }
+.alt { position: absolute; left: 0; right: 0; top: 15px; text-align: center; color: #fff; text-shadow: 0 1px 2px rgba(4, 44, 83, .45); }
+.alt small { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .6px; line-height: 1.2; }
+.alt span { font-size: 23px; font-weight: 800; line-height: 1; }
+@keyframes rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes slosh { 0% { transform: none; } 25% { transform: translateY(-7%) skewY(-3deg); } 55% { transform: translateY(3%) skewY(2deg); } 100% { transform: none; } }
+@keyframes w1 { from { transform: translateX(0); } to { transform: translateX(7px); } }
+@keyframes w2 { from { transform: translateX(0); } to { transform: translateX(-7px); } }
+@keyframes bub { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(calc(-1 * var(--rise))); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dc .wt, .dc.on .wi, .dc.on .wi::before, .dc.on .wi::after, .dc.on .wi s { animation: none; } }
+
+/* legend under the strip */
+.legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #6a6a6a; font-weight: 700; margin: 2px 0 0 124px; flex: none; }
+.legend .mini { width: 13px; height: 18px; border-radius: 7px; background: #fff; border: 1px solid #dbe4ee; position: relative; overflow: hidden; display: inline-block; }
+.legend .mini i { position: absolute; left: 0; right: 0; bottom: 0; background: #85B7EB; }
+
+/* filter row: slim status pills + one segmented time control + the search pill */
+.filters { display: flex; align-items: center; gap: 9px; margin-top: 10px; flex: none; flex-wrap: wrap; }
+.sp { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 7px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.sp .ic { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .62); display: grid; place-items: center; flex: none; }
+.sp .ic svg { width: 15px; height: 15px; }
+.sp em { font-style: normal; font-size: 11.5px; opacity: .7; margin-left: 1px; }
+.sp.on { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4.5px #fff; }
+.st-all { background: #14161C; color: #fff; } .st-all .ic { background: rgba(255, 255, 255, .16); }
+.st-open { background: #BFE7CB; color: #12462B; } .st-almost { background: #FFD58A; color: #5A2E00; }
+.st-approval { background: #F9C2C4; color: #6B1215; } .st-interest { background: #B8D3F8; color: #123E87; }
+.vsep { width: 2px; height: 26px; background: #e0e0e0; margin: 0 4px; flex: none; }
+.seg { display: flex; background: var(--card); border-radius: 999px; padding: 4px; gap: 2px; }
+.sg { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; background: transparent; font-size: 13px; font-weight: 800; color: #5a5a5a; }
+.sg .dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.sg .dot svg { width: 12px; height: 12px; }
+.sg em { font-style: normal; font-size: 11.5px; opacity: .6; }
+.sg.on { background: var(--ink); color: #fff; }
+.srch { position: relative; margin-left: auto; width: 210px; height: 40px; border-radius: 999px; background: #DAD6F7; overflow: hidden; transition: width .25s ease; flex: none; }
+.srch .sv { position: absolute; left: 0; top: 0; height: 100%; width: 54px; pointer-events: none; }
+.srch input { position: relative; width: 100%; height: 100%; border: 0; outline: 0; background: transparent; padding: 0 16px 0 46px; font-size: 14px; font-weight: 700; color: #3C3489; }
+.srch input::placeholder { color: #3C3489; opacity: .85; }
+.srch:focus-within, .srch.has { width: 320px; }
+.srch::after { content: ''; position: absolute; inset: 0; border-radius: 999px; pointer-events: none; }
+.srch:focus-within::after { box-shadow: inset 0 0 0 2px #0B0B0B, inset 0 0 0 4.5px #fff; }
+
+.sub { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; color: #6a6a6a; font-weight: 700; flex: none; }
+.sub b { color: var(--ink); }
+.sub button { background: none; border: 0; padding: 0; font-size: 13px; font-weight: 800; color: var(--blue); text-decoration: underline; }
+
+/* ticket cards */
+.cards { flex: 1; min-height: 0; overflow-y: auto; margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; align-content: start; padding: 4px 2px 8px; scrollbar-width: thin; }
+.b2 { border-radius: 30px; padding: 14px 16px; position: relative; height: 138px; display: flex; gap: 14px; cursor: pointer; transition: transform .15s; }
+.b2:hover { transform: translateY(-2px); }
+.dblock { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; align-self: stretch; width: 94px; margin: -14px 0 -14px -16px; padding: 8px 0; background: #fff; border-right: 2px dashed var(--tint, #E4E4E4); border-radius: 28px 0 0 28px; text-align: center; }
+.dblock .dw { font-size: 10.5px; font-weight: 800; letter-spacing: .09em; color: #6A6A6A; }
+.dblock b { font-size: 30px; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; }
+.dblock i { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: .09em; color: #6A6A6A; }
+.dblock .dt { font-size: 12px; font-weight: 800; margin-top: 7px; white-space: nowrap; }
+.b2 .bd { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.b2 h3 { margin: 4px 0 0; font-size: 16px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b2 p { margin: 3px 0 0; font-size: 12.5px; color: #4a4a4a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.when { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; color: #4a4a4a; }
+.when i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.bt { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; background: #fff; border-radius: 999px; padding: 4px 11px 4px 8px; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.chip u { width: 8px; height: 8px; border-radius: 50%; display: inline-block; text-decoration: none; }
+.tag { position: absolute; top: 14px; right: 16px; border: 2px dashed rgba(11, 11, 11, .38); border-radius: 14px; padding: 5px 11px; text-align: center; line-height: 1.1; background: rgba(255, 255, 255, .55); }
+.tag small { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: .1em; color: #444; }
+.tag b { font-size: 18px; font-weight: 800; }
+.book { height: 32px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 800; }
+.empty { grid-column: 1 / -1; text-align: center; padding: 60px 0; color: #6a6a6a; font-weight: 700; }
+.empty b { display: block; color: var(--ink); font-size: 18px; margin-bottom: 4px; }
+
+.toast { position: absolute; left: 50%; bottom: 26px; transform: translate(-50%, 20px); background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; padding: 10px 18px; border-radius: 999px; opacity: 0; pointer-events: none; transition: .25s; z-index: 30; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* "what changed" callouts */
+.note { display: none; position: absolute; z-index: 20; width: 22px; height: 22px; border-radius: 50%; background: #E5483F; color: #fff; font-size: 12px; font-weight: 800; place-items: center; box-shadow: 0 0 0 2px #fff; }
+.ann .note { display: grid; }
+.notes { display: none; background: #fff; border-radius: 16px; padding: 12px 16px; margin: 8px 0 0; font-size: 12.5px; line-height: 1.7; color: #333; flex: none; }
+.ann .notes { display: block; }
+.notes b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #E5483F; color: #fff; font-size: 11px; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="pc">
+  <b>Prototype: improved event page (PC)</b>
+  <button data-w="1440" class="on">1440</button><button data-w="1280">1280</button><button data-w="1024">1024</button>
+  <button id="annBtn">Show what changed</button>
+  <span class="pnote">Today is Thu 10 Dec 2026 in this demo. Click anything.</span>
+</div>
+<div class="stage">
+ <div class="wiz" id="app">
+  <div class="top">
+    <div class="wm">events</div>
+    <div class="nav">
+      <div class="swtch"><button class="sw on">Events</button><button class="sw">My tickets <span class="cnt">9</span></button></div>
+      <div class="prof"><span class="ava">AH</span>Ahmd Haiwala</div>
+    </div>
+  </div>
+
+  <div class="strip" style="position:relative">
+    <div class="mon">Dates<span id="evCount"></span></div>
+    <button class="calbtn" id="calBtn" aria-label="Open the calendar"><span class="cwd">THU</span><span class="cdn">10</span></button>
+    <div class="dates" id="dates"></div>
+    <span class="note" style="left:-6px;top:-4px">1</span>
+  </div>
+  <div class="legend"><span class="mini"><i style="height:70%"></i></span>Fuller glass means more events that day<span class="note" style="position:static;margin-left:6px">2</span></div>
+
+  <div class="filters" id="filters" style="position:relative">
+    <span class="note" style="left:-8px;top:-10px">3</span>
+    <span id="stRow" style="display:contents"></span>
+    <span class="vsep"></span>
+    <div class="seg" id="seg"></div>
+    <div class="srch" id="srch"><svg class="sv" viewBox="0 0 54 40"><rect width="54" height="40" fill="#DAD6F7"/><rect width="54" height="15" fill="#CFCAF4"/><ellipse cx="14" cy="50" rx="34" ry="14" fill="#B9B3EC"/><circle cx="22" cy="19" r="8" fill="#EEEBFF" stroke="#fff" stroke-width="3.2"/><path d="M28 25 L35 32" stroke="#fff" stroke-width="4.6" stroke-linecap="round"/><path d="M18 16 A5.5 5.5 0 0 1 23 13.5" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M46 8 l1.3 3 l3 1.3 l-3 1.3 l-1.3 3 l-1.3 -3 l-3 -1.3 l3 -1.3z" fill="#fff"/></svg><input id="q" type="search" placeholder="Search events" aria-label="Search events"><span class="note" style="right:-6px;top:-10px">4</span></div>
+  </div>
+
+  <div class="sub"><span id="subText"></span><button id="clear" style="display:none">Clear filters</button><span class="note" style="position:static">5</span></div>
+  <div class="cards" id="cards"></div>
+  <div class="notes">
+    <div><b>1</b>Calendar button and ALL tile match the water strip, and the human check no longer blocks the page.</div>
+    <div><b>2</b>A one-line legend explains the water glasses.</div>
+    <div><b>3</b>Status and time filters share one row: slim status pills plus one segmented time control.</div>
+    <div><b>4</b>Search is an illustrated pill at the end of the filter row and widens while you type.</div>
+    <div><b>5</b>A line says what the list is showing, with a quick way to clear filters. The first cards are now in view.</div>
+  </div>
+  <div class="toast" id="toast"></div>
+ </div>
+</div>
+
+<script>
+var TODAY = new Date(2026, 11, 10);
+var MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+var WDS = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+// name, tagline, y-m-d, hh:mm (local), seats left, price, state (open | approval | interest)
+var RAW = [
+ ['Robotics 101','Hands-on build day for beginners','2026-12-10','10:00',36,599,'open'],
+ ['Lightning Web Components Lab','Build your first component','2026-12-11','11:00',22,499,'open'],
+ ['Flow Builder Clinic','Bring a flow, fix it live','2026-12-11','15:00',4,299,'open'],
+ ['Morning Networking Breakfast','Coffee, bagels and new contacts','2026-12-12','08:30',31,299,'open'],
+ ['Cloud Expo Bangalore','The big day for cloud people','2026-12-12','09:00',58,1499,'open'],
+ ['Salesforce Quiz Night','Teams, trivia and prizes','2026-12-12','18:30',46,249,'open'],
+ ['Design Jam Live','Sketch, build, show','2026-12-13','14:00',12,399,'open'],
+ ['Careers in Salesforce','Talks, tips and mentors','2026-12-14','17:00',0,0,'approval'],
+ ['Agentforce Hands-on','Build an agent in an afternoon','2026-12-15','10:00',44,899,'open'],
+ ['Lunch and Learn: Prompt Builder','A quick hands-on over lunch','2026-12-15','13:00',28,199,'open'],
+ ['Sunrise Run Club','An easy 5K before the day starts','2026-12-16','06:00',33,149,'open'],
+ ['Data Science Summit','A full day of talks','2026-12-16','09:00',130,1299,'open'],
+ ['Late Night Code Review','Bring your code, bring snacks','2026-12-16','22:00',3,199,'open'],
+ ['Integration Patterns Workshop','Pick the right pattern','2026-12-17','10:00',29,799,'open'],
+ ['Sunrise Yoga and Chai','Stretch, breathe, then chai','2026-12-18','06:30',20,199,'open'],
+ ['Community Coffee Meetup','Meet people nearby','2026-12-18','09:00',16,0,'interest'],
+ ['Salesforce Admin Day','Everything admins need','2026-12-19','10:00',52,699,'open'],
+ ['Afternoon High Tea Meetup','Slow down the afternoon','2026-12-19','15:00',31,349,'open'],
+ ['Experience Cloud Meetup','Sites, portals and tips','2026-12-20','17:00',11,0,'open'],
+ ['Sunset Rooftop Mixer','Golden hour, good people','2026-12-20','18:00',48,499,'open'],
+ ['Wellness Morning Stretch','Start the week loose','2026-12-21','07:00',19,149,'open'],
+ ['Reports Clinic','Fix your dashboards live','2026-12-21','11:00',25,299,'open'],
+ ['Security and Sharing Deep Dive','Who can see what','2026-12-21','14:00',33,599,'open'],
+ ['Partner Mixer','Meet the people behind the apps','2026-12-21','18:00',60,449,'open'],
+ ['Hack Sprint Kickoff','Pick a team and a problem','2026-12-21','21:30',2,349,'open'],
+ ['Reports and Dashboards Day','Charts people trust','2026-12-23','10:00',70,499,'open'],
+ ['Certification Study Jam','Study together','2026-12-25','18:00',38,0,'open'],
+ ['Early Bird Workshop','Start before the crowd arrives','2026-12-27','06:30',14,249,'open'],
+ ['Apex Bootcamp','Write your first trigger','2026-12-27','10:00',21,799,'open'],
+ ['Admin Questions and Answers','Ask anything','2026-12-27','11:30',41,199,'open'],
+ ['Deployment Lab','Ship a change the safe way','2026-12-27','13:30',27,349,'open'],
+ ['Flow Showcase','Five flows, five minutes each','2026-12-27','15:30',66,299,'open'],
+ ['Community Awards Evening','Celebrate the year together','2026-12-27','17:30',98,599,'open'],
+ ['Lightning Talks','Ten talks, ten minutes each','2026-12-27','19:30',72,249,'open'],
+ ['Night Owl Hack Kickoff','An all-night build','2026-12-27','21:30',30,399,'open'],
+ ['Mobile Apps with Salesforce','Ship to the phone','2026-12-28','11:00',29,399,'open'],
+ ['Year-end Retrospective','What worked, what did not','2026-12-31','08:00',34,199,'open'],
+ ['Nonprofit Cloud Roundtable','Share what works','2026-12-31','15:00',22,0,'open'],
+ ["New Year's Eve Countdown Party",'Ring in the new year together','2026-12-31','22:00',96,999,'open'],
+ ['DevOps and Release Day','Pipelines that behave','2027-01-02','10:00',43,599,'open'],
+ ['Data Cloud Deep Dive','Unify your data','2027-01-04','11:00',60,899,'open'],
+ ['Pardot and Marketing Summit','Campaigns that land','2027-01-06','09:00',120,1199,'open'],
+ ['Women in Tech Summit','A day for builders','2027-01-11','09:00',0,0,'approval'],
+ ['Spring Demo Day','Show what you built','2027-02-03','16:00',0,0,'interest']
+];
+var EVENTS = RAW.map(function (r, i) {
+  var d = new Date(r[2] + 'T' + r[3] + ':00');
+  var h = d.getHours();
+  var part = h < 11 ? 'morning' : h < 16 ? 'afternoon' : h < 20 ? 'evening' : 'night';
+  var state = r[6] === 'open' ? (r[4] <= 5 ? 'almost' : 'open') : r[6];
+  return { id: i, name: r[0], tag: r[1], d: d, key: r[2], seats: r[4], price: r[5], state: state, part: part };
+});
+var FEST = { '2026-12-25': 'Christmas Day', '2026-12-31': "New Year's Eve", '2027-01-01': "New Year's Day" };
+
+var st = { date: null, status: 'all', time: 'all', q: '' };
+function $(s) { return document.querySelector(s); }
+function two(n) { return String(n).padStart(2, '0'); }
+function tm(d) { var h = d.getHours(), m = d.getMinutes(); return ((h + 11) % 12 + 1) + ':' + two(m) + ' ' + (h < 12 ? 'AM' : 'PM'); }
+function hue(n) { var s = 0; for (var i = 0; i < n.length; i++) s = (s * 31 + n.charCodeAt(i)) >>> 0; return ['c-lav', 'c-mint', 'c-pink', 'c-but'][s % 4]; }
+
+function matchAll(skip) {
+  var q = st.q.trim().toLowerCase();
+  return EVENTS.filter(function (e) {
+    if (skip !== 'date' && st.date && e.key !== st.date) return false;
+    if (skip !== 'status' && st.status !== 'all') {
+      if (st.status === 'open' ? !(e.state === 'open' || e.state === 'almost') : e.state !== st.status) return false;
+    }
+    if (skip !== 'time' && st.time !== 'all' && e.part !== st.time) return false;
+    if (q && (e.name + ' ' + e.tag).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
+
+var FISH = '<svg class="afish" viewBox="0 0 26 16"><polygon points="1,2 9,8 1,14" fill="#F08A3C"/><ellipse cx="16" cy="8" rx="9" ry="6" fill="#F5A55B"/><path d="M13 3Q16 0 19 3" fill="#F08A3C"/><path d="M10 9Q16 13 22 9" fill="#FAD7A8" opacity=".7"/><circle cx="20.5" cy="6.6" r="1.2" fill="#1B3A6B"/></svg>';
+var GIFT = '<svg class="gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>';
+
+function renderDates() {
+  var map = {}, order = [];
+  EVENTS.forEach(function (e) { if (!map[e.key]) { map[e.key] = { key: e.key, d: e.d, n: 0 }; order.push(map[e.key]); } map[e.key].n++; });
+  var top = Math.max(4, Math.max.apply(null, order.map(function (o) { return o.n; })));
+  var h = '<button class="dc dcall' + (st.date === null ? ' on' : '') + '" data-k="all" aria-label="All dates"><span class="aw"><span class="abd2"></span><span class="abd3"></span></span><span class="gl"></span><s class="ab ab1"></s><s class="ab ab2b"></s><s class="ab ab3b"></s>' + FISH + '<span class="alt"><small>ALL</small><span>&infin;</span></span></button>';
+  order.forEach(function (o) {
+    var pct = Math.max(14, Math.min(100, Math.round(o.n / top * 100)));
+    var lv = pct <= 30 ? 'lv1' : pct <= 70 ? 'lv2' : 'lv3';
+    h += '<button class="dc' + (st.date === o.key ? ' on' : '') + '" data-k="' + o.key + '" title="' + (FEST[o.key] ? FEST[o.key] + ' - ' : '') + o.n + ' event' + (o.n > 1 ? 's' : '') + '">' +
+      '<span class="wt ' + lv + '" style="height:' + pct + '%;--p:' + (pct / 100) + '"><span class="wi"><s></s><s></s></span></span><span class="gl"></span>' +
+      (FEST[o.key] ? GIFT : '') + MONTHS[o.d.getMonth()] + '<b>' + two(o.d.getDate()) + '</b><em>' + o.n + '</em></button>';
+  });
+  $('#dates').innerHTML = h;
+}
+
+var ICON = {
+  all: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="10" rx="2"/><path d="M7 19h14V9"/></svg>',
+  open: '<svg viewBox="0 0 24 24" fill="none" stroke="#12462B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v9M6 13h12M6 13v6M18 13v6M10 4h-4"/></svg>',
+  almost: '<svg viewBox="0 0 24 24" fill="#F26B21"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 1 1 2 1 3-5z"/></svg>',
+  approval: '<svg viewBox="0 0 24 24" fill="none" stroke="#D9373A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>',
+  interest: '<svg viewBox="0 0 24 24" fill="#FF6F91"><path d="M12 21C4 15 3 9.5 6.5 7.2c2-1.2 4.4-.4 5.5 1.5 1.1-1.9 3.5-2.7 5.5-1.5C21 9.5 20 15 12 21z"/></svg>'
+};
+var SOURCES = [['all', 'All'], ['open', 'Seats available'], ['almost', 'Almost full'], ['approval', 'Needs approval'], ['interest', 'Interest list']];
+function renderFilters() {
+  var base = matchAll('status');
+  var cnt = function (k) { return base.filter(function (e) { return k === 'all' ? true : k === 'open' ? (e.state === 'open' || e.state === 'almost') : e.state === k; }).length; };
+  $('#stRow').innerHTML = SOURCES.map(function (s) {
+    return '<button class="sp st-' + s[0] + (st.status === s[0] ? ' on' : '') + '" data-s="' + s[0] + '"><span class="ic">' + ICON[s[0]] + '</span>' + s[1] + '<em>' + cnt(s[0]) + '</em></button>';
+  }).join('');
+  var tb = matchAll('time');
+  var tc = function (k) { return tb.filter(function (e) { return k === 'all' || e.part === k; }).length; };
+  var TD = {
+    all: ['#fff', '<svg viewBox="0 0 12 12"><rect x="0" y="3" width="2.4" height="6" fill="#F9D56E"/><rect x="2.4" y="3" width="2.4" height="6" fill="#A8D4F5"/><rect x="4.8" y="3" width="2.4" height="6" fill="#F5A55B"/><rect x="7.2" y="3" width="2.4" height="6" fill="#E5645A"/><rect x="9.6" y="3" width="2.4" height="6" fill="#1B3A6B"/></svg>'],
+    morning: ['#FBDDBC', '<svg viewBox="0 0 12 12"><circle cx="6" cy="8" r="3" fill="#FFC24D"/><rect y="9" width="12" height="3" fill="#FBDDBC"/></svg>'],
+    afternoon: ['#8EC5F2', '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.2" fill="#FFC94D"/></svg>'],
+    evening: ['#D9648A', '<svg viewBox="0 0 12 12"><circle cx="6" cy="9" r="3.2" fill="#FFD27A"/><rect y="9" width="12" height="3" fill="#A24A86"/></svg>'],
+    night: ['#0F3A66', '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.4" fill="#F4CB4E"/><circle cx="7.6" cy="5" r="3" fill="#0F3A66"/></svg>']
+  };
+  var TL = [['all', 'Any time'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening'], ['night', 'Night']];
+  $('#seg').innerHTML = TL.map(function (t) {
+    return '<button class="sg' + (st.time === t[0] ? ' on' : '') + '" data-t="' + t[0] + '"><span class="dot" style="background:' + TD[t[0]][0] + ';' + (t[0] === 'all' ? 'box-shadow:inset 0 0 0 1px #ddd' : '') + '">' + TD[t[0]][1] + '</span>' + t[1] + ' <em>' + tc(t[0]) + '</em></button>';
+  }).join('');
+}
+
+var PCOL = { morning: '#F5A55B', afternoon: '#5BA0E3', evening: '#D9648A', night: '#1B3A6B' };
+function renderCards() {
+  var list = matchAll();
+  $('#subText').innerHTML = 'Showing <b>' + list.length + '</b> of ' + EVENTS.length + ' events, soonest first';
+  $('#clear').style.display = (st.date || st.status !== 'all' || st.time !== 'all' || st.q) ? '' : 'none';
+  if (!list.length) { $('#cards').innerHTML = '<div class="empty"><b>No events match</b>Try another day, or clear the filters.</div>'; return; }
+  $('#cards').innerHTML = list.map(function (e) {
+    var chip = e.state === 'open' ? '<span class="chip" style="color:#2E8B57"><u style="background:#2E8B57"></u>' + e.seats + ' seats left</span>'
+      : e.state === 'almost' ? '<span class="chip" style="color:#B07A00"><u style="background:#E0A100"></u>Only ' + e.seats + ' left</span>'
+      : e.state === 'approval' ? '<span class="chip" style="color:#D9373A"><u style="background:#D9373A"></u>Needs approval</span>'
+      : '<span class="chip" style="color:#1E6BE6"><u style="background:#1E6BE6"></u>Interest list</span>';
+    var btn = e.state === 'approval' ? 'Request' : e.state === 'interest' ? 'Join list' : 'Book';
+    var tag = e.price ? '<div class="tag"><small>PER TICKET</small><b>&#8377;' + e.price + '</b></div>' : '<div class="tag"><small>ENTRY</small><b>Free</b></div>';
+    return '<div class="b2 ' + hue(e.name) + '" data-id="' + e.id + '"><div class="dblock"><span class="dw">' + WDS[e.d.getDay()] + '</span><b>' + two(e.d.getDate()) + '</b><i>' + MONTHS[e.d.getMonth()] + '</i><span class="dt">' + tm(e.d) + '</span></div>' +
+      '<div class="bd"><span class="when"><i style="background:' + PCOL[e.part] + '"></i>' + e.part.charAt(0).toUpperCase() + e.part.slice(1) + '</span><h3 style="margin-right:96px">' + e.name + '</h3><p>' + e.tag + '</p><div class="bt">' + chip + '<button class="book">' + btn + '</button></div></div>' + tag + '</div>';
+  }).join('');
+}
+function renderAll() {
+  $('#evCount').textContent = matchAll().length + ' events';
+  renderDates(); renderFilters(); renderCards();
+}
+function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('show'); }, 1800); }
+
+document.addEventListener('click', function (ev) {
+  var t = ev.target.closest('button, .b2'); if (!t) return;
+  if (t.dataset.k !== undefined) { st.date = t.dataset.k === 'all' ? null : t.dataset.k; renderAll(); }
+  else if (t.dataset.s) { st.status = t.dataset.s; renderAll(); }
+  else if (t.dataset.t) { st.time = t.dataset.t; renderAll(); }
+  else if (t.id === 'clear') { st = { date: null, status: 'all', time: 'all', q: '' }; $('#q').value = ''; $('#srch').classList.remove('has'); renderAll(); }
+  else if (t.id === 'calBtn') toast('Opens the festival calendar window');
+  else if (t.classList.contains('book')) toast('Opens the seat step for this event');
+  else if (t.id === 'annBtn') { document.body.classList.toggle('ann'); t.classList.toggle('on'); }
+  else if (t.dataset.w) { document.querySelectorAll('[data-w]').forEach(function (b) { b.classList.toggle('on', b === t); }); $('#app').style.setProperty('--w', t.dataset.w + 'px'); }
+});
+$('#q').addEventListener('input', function (e) { st.q = e.target.value; $('#srch').classList.toggle('has', !!st.q); renderCards(); renderFilters(); $('#evCount').textContent = matchAll().length + ' events'; renderDates(); });
+renderAll();
+</script>
+</body>
+</html>
