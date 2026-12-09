@@ -867,13 +867,16 @@ export default class RegistrationWizard extends LightningElement {
             out.push({
                 key: 'sp' + k,
                 k,
-                cls: 's3c' + (k <= this.seatQty ? ' on' : ''),
+                cls: 's3c' + (k <= this.seatQty ? ' on' : '') + (k === this.seatQty ? ' cur' : ''),
+                word: k === 1 ? 'seat' : 'seats',
                 disabled: this.isSubmitting || k > this.seatCap,
                 label: k + (k === 1 ? ' seat' : ' seats')
             });
         }
         return out;
     }
+    // on a phone the greeting and line show over the picture only for one seat, when the picture has room to spare
+    get heroClass() { return 's3hero' + (this.seatQty === 1 ? ' solo' : ''); }
     get seatWord() { return this.seatQty === 1 ? 'seat' : 'seats'; }
     // "Seats": the price of one ticket and what is left
     get seatsSubline() {
