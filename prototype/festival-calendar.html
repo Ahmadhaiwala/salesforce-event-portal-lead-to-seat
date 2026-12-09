@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Festival calendar - prototype</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px;
+    background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Inter,system-ui,sans-serif;color:#1d1d1f}
+  button{font:inherit;color:inherit}
+
+  .card{--fg:#1d1d1f;--fg2:#6e6e73;--fg3:#a1a1a6;--line:rgba(0,0,0,.08);--hover:rgba(0,0,0,.045);--sel:#1d1d1f;--selfg:#fff;--today:#ff3b30;
+    position:relative;width:100%;max-width:400px;border-radius:28px;background:#fff;overflow:hidden;user-select:none;-webkit-user-select:none;
+    box-shadow:0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04),0 12px 24px -12px rgba(0,0,0,.12),0 40px 70px -40px rgba(0,0,0,.3);
+    font-feature-settings:"tnum" 1}
+  .scene{position:absolute;inset:0;opacity:0;transition:opacity .9s cubic-bezier(.4,0,.2,1);pointer-events:none}
+  .card canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .inner{position:relative;padding:24px;transition:transform 1.1s cubic-bezier(.34,1.56,.64,1)}
+  .inner.flip{transform:rotate(180deg)}
+
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+  .title{position:relative;height:40px;min-width:0;flex:1;overflow:hidden}
+  .title h3{position:absolute;inset:0;margin:0;font-size:29px;line-height:40px;font-weight:400;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .narrow .title h3{font-size:25px}
+  .title b{font-weight:600;color:var(--fg);transition:color .6s}
+  .title i{font-style:normal;font-weight:300;color:var(--fg3);transition:color .6s}
+  .ctl{display:flex;align-items:center;margin-right:-8px;padding-bottom:4px}
+  .ib{display:grid;place-items:center;width:32px;height:32px;border:0;background:none;border-radius:50%;cursor:pointer;color:var(--fg);outline:none;transition:transform .2s,background-color .2s,color .6s}
+  .ib:hover{background:var(--hover)} .ib:active{transform:scale(.9)} .ib:focus-visible{box-shadow:0 0 0 2px #0071e3}
+  .todaybtn{border:0;background:none;border-radius:999px;padding:4px 6px;font-size:14px;font-weight:500;color:var(--today);cursor:pointer;outline:none;
+    transition:opacity .25s,transform .25s,color .6s}
+  .todaybtn.off{opacity:0;transform:translateX(6px);pointer-events:none}
+  .todaybtn:focus-visible{box-shadow:0 0 0 2px #0071e3}
+
+  .wd{display:grid;grid-template-columns:repeat(7,1fr);margin-top:20px;text-align:center;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--fg3);transition:color .6s}
+  .gridwrap{position:relative;margin-top:6px;height:276px}
+  .grid{position:absolute;inset:0}
+  .row{display:grid;grid-template-columns:repeat(7,1fr);height:46px}
+  .cell{display:grid;place-items:center;height:46px}
+  .day{position:relative;z-index:1;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;outline:none}
+  .day:focus-visible{box-shadow:0 0 0 2px #0071e3}
+  .day:active{transform:scale(.9)}
+  .day .hov{position:absolute;inset:0;border-radius:50%;background:var(--hover);opacity:0;transition:opacity .2s}
+  .day:hover .hov{opacity:1}
+  .day .n{position:relative;font-size:17px;line-height:1;font-weight:500;color:var(--fg);transition:color .6s}
+  .day.we .n{color:var(--fg2)}
+  .day.t .n{color:var(--today);font-weight:600}
+  .day.s .n{color:var(--selfg);font-weight:600}
+  .day.s.t .n{color:#fff}
+  .dots{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);display:flex;gap:3px;transition:transform .3s}
+  .day:hover .dots{transform:translateX(-50%) scale(1.25)}
+  .dot{width:4px;height:4px;border-radius:50%}
+  .bub{position:absolute;left:0;top:0;z-index:0;width:40px;height:40px;border-radius:50%;background:var(--sel);pointer-events:none;
+    box-shadow:0 8px 16px -8px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14);
+    transition:transform .45s cubic-bezier(.34,1.45,.55,1),background-color .6s,opacity .2s}
+  .bub.today{background:var(--today)}
+  .bub.none{opacity:0}
+  .night .bub{box-shadow:0 6px 18px -6px rgba(0,0,0,.6)}
+
+  .panel{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);transition:border-color .6s}
+  .prow{display:flex;align-items:center;gap:16px;height:58px}
+  .narrow .prow{gap:12px}
+  .big{flex:none;width:52px;font-size:46px;font-weight:200;line-height:1;letter-spacing:-.05em;transition:color .6s}
+  .narrow .big{width:40px;font-size:36px}
+  .pt{min-width:0;flex:1}
+  .sub{font-size:13px;font-weight:500;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .6s}
+  .narrow .sub{font-size:12px}
+  .ttl{display:flex;align-items:center;gap:6px;margin-top:4px;min-width:0}
+  .tt{font-size:17px;font-weight:600;letter-spacing:-.015em;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .6s}
+  .narrow .tt{font-size:15px}
+  .tt .soft{font-weight:400;color:var(--fg3)}
+  .plus{flex:none;font-size:13px;font-weight:500;color:var(--fg3)}
+  .again{flex:none;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:none;cursor:pointer;color:var(--fg2);
+    box-shadow:inset 0 0 0 1px var(--line);outline:none;transition:transform .2s,background-color .2s,color .6s}
+  .again:hover{background:var(--hover)} .again:active{transform:scale(.9)} .again:focus-visible{box-shadow:0 0 0 2px #0071e3}
+
+  .below{width:100%;max-width:400px;display:flex;flex-direction:column;gap:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;min-height:34px}
+  .chip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:0;border-radius:999px;background:#fff;font-size:13px;color:#3a3a3c;cursor:pointer;
+    box-shadow:0 0 0 1px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.04);transition:transform .15s,box-shadow .15s}
+  .chip:hover{transform:translateY(-1px);box-shadow:0 0 0 1px rgba(0,0,0,.12),0 4px 10px -4px rgba(0,0,0,.2)}
+  .chip i{width:8px;height:8px;border-radius:50%}
+  .chip b{font-weight:600;color:#1d1d1f}
+  .chips .none{font-size:13px;color:#8e8e93;padding:7px 2px}
+  .bar{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  .tour{border:0;border-radius:999px;background:#1d1d1f;color:#fff;font-size:13px;font-weight:500;padding:9px 16px;cursor:pointer}
+  .tour:active{transform:scale(.97)}
+  .note{font-size:12px;color:#8e8e93;line-height:1.4;text-align:right}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media (prefers-reduced-motion:reduce){.bub,.scene,.inner{transition-duration:.01s}}
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <div id="scenes"></div>
+  <canvas id="back" aria-hidden="true"></canvas>
+  <div class="inner" id="inner">
+    <div class="head">
+      <div class="title" id="title"></div>
+      <div class="ctl">
+        <button class="todaybtn off" id="todayBtn" type="button">Today</button>
+        <button class="ib" id="prev" type="button" aria-label="Previous month"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor"><path d="M165.66 202.34a8 8 0 0 1-11.32 11.32l-80-80a8 8 0 0 1 0-11.32l80-80a8 8 0 0 1 11.32 11.32L91.31 128Z"/></svg></button>
+        <button class="ib" id="next" type="button" aria-label="Next month"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor"><path d="m181.66 133.66l-80 80a8 8 0 0 1-11.32-11.32L164.69 128L90.34 53.66a8 8 0 0 1 11.32-11.32l80 80a8 8 0 0 1 0 11.32"/></svg></button>
+        <button class="ib" id="snd" type="button" aria-label="Sound" aria-pressed="true"></button>
+      </div>
+    </div>
+    <div class="wd" id="wd" aria-hidden="true"></div>
+    <div class="gridwrap" id="gridwrap"></div>
+    <div class="panel" id="panel"></div>
+  </div>
+  <canvas id="front" aria-hidden="true"></canvas>
+  <div class="sr" id="live" aria-live="polite"></div>
+</div>
+
+<div class="below">
+  <div class="chips" id="chips"></div>
+  <div class="bar">
+    <button class="tour" id="tour" type="button">Tour the year</button>
+    <div class="note">Prototype: festivals only.<br>Event marking comes later.</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Festival calendar prototype (vanilla port of a magic-calendar style component).
+   Sections: sound engine, helpers, festival data, scenes, effects, calendar UI.
+   ============================================================ */
+
+/* ---------------- sound: small synthesised notes, no audio files ---------------- */
+const ENGINE_KEY = "__eventFxSound";
+let soundOn = true, volume = 0.8;
+try { soundOn = localStorage.getItem("fxSound") !== "off"; } catch (e) {}
+const engine = () => window[ENGINE_KEY] || null;
+function unlockAudio() {
+  const e = window[ENGINE_KEY];
+  if (e) { if (e.ctx.state === "suspended") e.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ctx = new AC();
+  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  window[ENGINE_KEY] = { ctx, noise };
+}
+window.addEventListener("pointerdown", unlockAudio, true);
+window.addEventListener("keydown", unlockAudio, true);
+
+const sfx = (() => {
+  const live = () => {
+    const e = engine();
+    return e && soundOn && volume > 0 && e.ctx.state === "running" ? e : null;
+  };
+  const env = (ctx, t, peak, attack, dur) => {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    return g;
+  };
+  return {
+    /* a soft glassy note: a sine with a faint bell partial above it */
+    note(freq, o = {}) {
+      const e = live(); if (!e) return;
+      const ctx = e.ctx;
+      const t = ctx.currentTime + 0.01 + (o.at || 0);
+      const dur = o.dur || 0.3;
+      const peak = (o.gain == null ? 0.14 : o.gain) * volume;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 7000; lp.connect(ctx.destination);
+      const g = env(ctx, t, peak, 0.006, dur); g.connect(lp);
+      const a = ctx.createOscillator();
+      a.type = o.type || "sine";
+      a.frequency.setValueAtTime(freq, t);
+      if (o.glide) a.frequency.exponentialRampToValueAtTime(o.glide, t + dur * 0.6);
+      a.connect(g); a.start(t); a.stop(t + dur + 0.05);
+      const bell = o.bell == null ? 0.25 : o.bell;
+      if (bell > 0) {
+        const g2 = env(ctx, t, peak * bell, 0.003, dur * 0.4); g2.connect(lp);
+        const b = ctx.createOscillator();
+        b.frequency.setValueAtTime(freq * 2.76, t);
+        if (o.glide) b.frequency.exponentialRampToValueAtTime(o.glide * 2.76, t + dur * 0.6);
+        b.connect(g2); b.start(t); b.stop(t + dur * 0.4 + 0.05);
+      }
+    },
+    /* air moving: filtered noise swept from one pitch to another */
+    whoosh(from, to, o = {}) {
+      const e = live(); if (!e) return;
+      const ctx = e.ctx;
+      const t = ctx.currentTime + 0.01 + (o.at || 0);
+      const dur = Math.min(0.95, o.dur || 0.4);
+      const src = ctx.createBufferSource(); src.buffer = e.noise;
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.1;
+      bp.frequency.setValueAtTime(from, t);
+      bp.frequency.exponentialRampToValueAtTime(to, t + dur);
+      const g = ctx.createGain();
+      const peak = (o.gain == null ? 0.08 : o.gain) * volume;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + dur * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.05);
+    },
+    /* a tiny dry click */
+    tick(o = {}) {
+      const e = live(); if (!e) return;
+      const ctx = e.ctx;
+      const t = ctx.currentTime + 0.005 + (o.at || 0);
+      const src = ctx.createBufferSource(); src.buffer = e.noise;
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = o.freq || 3200; bp.Q.value = 4;
+      const g = env(ctx, t, (o.gain == null ? 0.09 : o.gain) * volume, 0.001, 0.03);
+      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.start(t, Math.random() * 0.5); src.stop(t + 0.05);
+    }
+  };
+})();
+
+/* ---------------- icons (Phosphor duotone, MIT) ---------------- */
+const D = {
+  tree:[["m32 192l56-72H48l80-104l80 104h-40l56 72Z",0.2],["M230.31 187.09L184.36 128H208a8 8 0 0 0 6.34-12.88l-80-104a8 8 0 0 0-12.68 0l-80 104A8 8 0 0 0 48 128h23.64l-45.95 59.09A8 8 0 0 0 32 200h88v40a8 8 0 0 0 16 0v-40h88a8 8 0 0 0 6.31-12.91M48.36 184l46-59.09A8 8 0 0 0 88 112H64.25L128 29.12L191.75 112H168a8 8 0 0 0-6.31 12.91L207.64 184Z",1]],
+  champagne:[["M120 176c-44.7 0-43.7-57.87-35.8-104h71.6c7.9 46.13 8.9 104-35.8 104",0.2],["M149.91 13.53A8 8 0 0 0 142.3 8H97.71a8 8 0 0 0-7.61 5.53a451 451 0 0 0-14.21 59.7c-7.26 44.25-4.35 75.76 8.65 93.66A40 40 0 0 0 112 183.42V232H96a8 8 0 1 0 0 16h48a8 8 0 0 0 0-16h-16v-48.58a39.94 39.94 0 0 0 27.46-16.53c13-17.9 15.92-49.41 8.66-93.66a451 451 0 0 0-14.21-59.7M103.59 24h32.83c3.06 10.19 6.77 24.42 9.8 40H93.8c3.03-15.58 6.73-29.81 9.79-40m38.93 133.48C137.38 164.56 130 168 120 168s-17.37-3.44-22.51-10.51C85.9 141.54 86.55 110 91 80h58c4.47 30 5.12 61.52-6.48 77.48M232 52a12 12 0 1 1-12-12a12 12 0 0 1 12 12m-48-32a12 12 0 1 1 12 12a12 12 0 0 1-12-12m24 80a12 12 0 1 1-12-12a12 12 0 0 1 12 12",1]],
+  confetti:[["m58.89 154.89l42.22 42.22l-50.63 18.4a7.79 7.79 0 0 1-10-10Zm138.82-4.72l-91.88-91.88A7.79 7.79 0 0 0 93 61.14l-14.9 41l75.82 75.82l41-14.9a7.79 7.79 0 0 0 2.79-12.89",0.2],["M111.49 52.63a15.8 15.8 0 0 0-26 5.77L33 202.78A15.83 15.83 0 0 0 47.76 224a16 16 0 0 0 5.46-1l144.37-52.5a15.8 15.8 0 0 0 5.78-26Zm-8.33 135.21l-35-35l13.16-36.21l58.05 58.05Zm-55 20l14-38.41l24.45 24.45ZM156 168.64L87.36 100l13-35.87l91.43 91.43ZM160 72a37.8 37.8 0 0 1 3.84-15.58C169.14 45.83 179.14 40 192 40c6.7 0 11-2.29 13.65-7.21a22 22 0 0 0 2.35-8.85a8 8 0 0 1 16 .06c0 12.86-8.52 32-32 32c-6.7 0-11 2.29-13.65 7.21a22 22 0 0 0-2.35 8.85a8 8 0 0 1-16-.06m-24-32V16a8 8 0 0 1 16 0v24a8 8 0 0 1-16 0m101.66 82.34a8 8 0 1 1-11.32 11.31l-16-16a8 8 0 0 1 11.32-11.32Zm4.87-42.75l-24 8a8 8 0 0 1-5.06-15.18l24-8a8 8 0 0 1 5.06 15.18",1]],
+  heart:[["M232 102c0 66-104 122-104 122S24 168 24 102a54 54 0 0 1 54-54c22.59 0 41.94 12.31 50 32c8.06-19.69 27.41-32 50-32a54 54 0 0 1 54 54",0.2],["M178 40c-20.65 0-38.73 8.88-50 23.89C116.73 48.88 98.65 40 78 40a62.07 62.07 0 0 0-62 62c0 70 103.79 126.66 108.21 129a8 8 0 0 0 7.58 0C136.21 228.66 240 172 240 102a62.07 62.07 0 0 0-62-62m-50 174.8c-18.26-10.64-96-59.11-96-112.8a46.06 46.06 0 0 1 46-46c19.45 0 35.78 10.36 42.6 27a8 8 0 0 0 14.8 0c6.82-16.67 23.15-27 42.6-27a46.06 46.06 0 0 1 46 46c0 53.61-77.76 102.15-96 112.8",1]],
+  palette:[["M224 127.17a96.5 96.5 0 0 1-2.39 22.18a24 24 0 0 1-23.4 18.65H152a24 24 0 0 0-24 24a24 24 0 0 1-32 22.61c-37.27-13.17-64-44.8-64-86.61a96 96 0 0 1 95-96c52.84-.53 96.55 42.35 97 95.17",0.2],["M200.77 53.89A103.27 103.27 0 0 0 128 24h-1.07A104 104 0 0 0 24 128c0 43 26.58 79.06 69.36 94.17A32 32 0 0 0 136 192a16 16 0 0 1 16-16h46.21a31.81 31.81 0 0 0 31.2-24.88a104.4 104.4 0 0 0 2.59-24a103.28 103.28 0 0 0-31.23-73.23m13 93.71a15.89 15.89 0 0 1-15.56 12.4H152a32 32 0 0 0-32 32a16 16 0 0 1-21.31 15.07C62.49 194.3 40 164 40 128a88 88 0 0 1 87.09-88h.9a88.35 88.35 0 0 1 88 87.25a89 89 0 0 1-2.18 20.35ZM140 76a12 12 0 1 1-12-12a12 12 0 0 1 12 12m-44 24a12 12 0 1 1-12-12a12 12 0 0 1 12 12m0 56a12 12 0 1 1-12-12a12 12 0 0 1 12 12m88-56a12 12 0 1 1-12-12a12 12 0 0 1 12 12",1]],
+  tulip:[["M169.23 66A80 80 0 0 0 128 136a80 80 0 0 0-41.23-70C100 38 128 24 128 24s28 14 41.23 42",0.2],["M208 48a87.5 87.5 0 0 0-35.36 7.43c-15.1-25.37-39.92-38-41.06-38.59a8 8 0 0 0-7.16 0c-1.14.58-26 13.22-41.06 38.59A87.5 87.5 0 0 0 48 48a8 8 0 0 0-8 8v40a88.11 88.11 0 0 0 80 87.63v35.43l-36.42-18.22a8 8 0 1 0-7.16 14.32l48 24a8 8 0 0 0 7.16 0l48-24a8 8 0 0 0-7.16-14.32L136 219.06v-35.43A88.11 88.11 0 0 0 216 96V56a8 8 0 0 0-8-8m-80-14.79c6.65 4.08 21.08 14.19 30.64 30A88.46 88.46 0 0 0 128 99.36a88.4 88.4 0 0 0-30.64-36.17c9.57-15.79 23.99-25.9 30.64-29.98M56 96V64.44A72.1 72.1 0 0 1 120 136v31.56A72.1 72.1 0 0 1 56 96m144 0a72.1 72.1 0 0 1-64 71.56V136a72.1 72.1 0 0 1 64-71.56Z",1]],
+  wink:[["M224 128a96 96 0 1 1-96-96a96 96 0 0 1 96 96",0.2],["M128 24a104 104 0 1 0 104 104A104.11 104.11 0 0 0 128 24m0 192a88 88 0 1 1 88-88a88.1 88.1 0 0 1-88 88M80 108a12 12 0 1 1 12 12a12 12 0 0 1-12-12m104 0a8 8 0 0 1-8 8h-24a8 8 0 0 1 0-16h24a8 8 0 0 1 8 8m-9.08 48c-10.29 17.79-27.39 28-46.92 28s-36.63-10.2-46.92-28a8 8 0 1 1 13.84-8c7.47 12.91 19.21 20 33.08 20s25.61-7.1 33.08-20a8 8 0 1 1 13.84 8",1]],
+  ghost:[["M216 120v96l-29.33-24l-29.34 24L128 192l-29.33 24l-29.34-24L40 216v-96a88 88 0 0 1 176 0",0.2],["M112 116a12 12 0 1 1-12-12a12 12 0 0 1 12 12m44-12a12 12 0 1 0 12 12a12 12 0 0 0-12-12m68 16v96a8 8 0 0 1-13.07 6.19l-24.26-19.85l-24.27 19.85a8 8 0 0 1-10.13 0L128 202.34l-24.27 19.85a8 8 0 0 1-10.13 0l-24.27-19.85l-24.26 19.85A8 8 0 0 1 32 216v-96a96 96 0 0 1 192 0m-16 0a80 80 0 0 0-160 0v79.12l16.27-13.31a8 8 0 0 1 10.13 0l24.27 19.85l24.26-19.85a8 8 0 0 1 10.14 0l24.26 19.85l24.27-19.85a8 8 0 0 1 10.13 0L208 199.12Z",1]],
+  lotus:[["M128 200c-15.37 0-40.77-.18-70-17.64S19.31 143 16.28 131.82a7.94 7.94 0 0 1 5.46-9.82a69.6 69.6 0 0 1 30.82-.64c-7.63-23.88-4-42.44-1-51.71A8.2 8.2 0 0 1 61 64.18C68.56 65.79 81.28 70 94.6 80.8a108.5 108.5 0 0 0-6.6 38.38C88 178 128 200 128 200m106.26-78a69.6 69.6 0 0 0-30.82-.64c7.63-23.88 4-42.44 1-51.71a8.2 8.2 0 0 0-9.44-5.47c-7.52 1.61-20.24 5.8-33.56 16.62a108.5 108.5 0 0 1 6.56 38.38C168 178 128 200 128 200c15.37 0 40.77-.18 70-17.64s38.69-39.34 41.72-50.54a7.94 7.94 0 0 0-5.46-9.82",0.2],["M245.83 121.63a15.53 15.53 0 0 0-9.52-7.33a73.5 73.5 0 0 0-22.17-2.22c4-19.85 1-35.55-2.06-44.86a16.15 16.15 0 0 0-18.79-10.88a85.5 85.5 0 0 0-28.55 12.12a94.6 94.6 0 0 0-27.11-33.25a16.05 16.05 0 0 0-19.26 0a94.5 94.5 0 0 0-27.11 33.25a85.5 85.5 0 0 0-28.55-12.12a16.15 16.15 0 0 0-18.79 10.88c-3 9.31-6 25-2.06 44.86a73.5 73.5 0 0 0-22.17 2.22a15.53 15.53 0 0 0-9.52 7.33a16 16 0 0 0-1.6 12.27c3.39 12.57 13.8 36.48 45.33 55.32S113.13 208 128.05 208s42.67 0 74-18.78c31.53-18.84 41.94-42.75 45.33-55.32a16 16 0 0 0-1.55-12.27M59.14 72.14a.2.2 0 0 1 .23-.15a70.4 70.4 0 0 1 25.81 11.67A118.7 118.7 0 0 0 80 119.17c0 18.74 3.77 34 9.11 46.28A123.6 123.6 0 0 1 69.57 140C51.55 108.62 55.3 84 59.14 72.14m3 103.35C35.47 159.57 26.82 140.05 24 129.7a59.8 59.8 0 0 1 22.5-1.17a129 129 0 0 0 9.15 19.41a142.3 142.3 0 0 0 34 39.56a115 115 0 0 1-27.55-12.01ZM128 190.4c-9.33-6.94-32-28.23-32-71.23C96 76.7 118.38 55.24 128 48c9.62 7.26 32 28.72 32 71.19c0 42.98-22.67 64.27-32 71.21m42.82-106.74A70.4 70.4 0 0 1 196.63 72a.2.2 0 0 1 .23.15c3.84 11.85 7.59 36.47-10.43 67.85a123.3 123.3 0 0 1-19.54 25.48c5.34-12.26 9.11-27.54 9.11-46.28a118.7 118.7 0 0 0-5.18-35.54M232 129.72c-2.77 10.25-11.4 29.81-38.09 45.77a115 115 0 0 1-27.55 12a142.3 142.3 0 0 0 34-39.56a129 129 0 0 0 9.15-19.41a59.7 59.7 0 0 1 22.49 1.19Z",1]],
+  cake:[["M104 48c0-24 24-40 24-40s24 16 24 40a24 24 0 0 1-48 0m104 48H48a16 16 0 0 0-16 16v23.33c0 17.44 13.67 32.18 31.1 32.66A32 32 0 0 0 96 136a32 32 0 0 0 64 0a32 32 0 0 0 32.9 32c17.43-.48 31.1-15.22 31.1-32.66V112a16 16 0 0 0-16-16",0.2],["M232 112a24 24 0 0 0-24-24h-72v-9a32.06 32.06 0 0 0 24-31c0-28-26.44-45.91-27.56-46.66a8 8 0 0 0-8.88 0C122.44 2.09 96 20 96 48a32.06 32.06 0 0 0 24 31v9H48a24 24 0 0 0-24 24v23.33a40.84 40.84 0 0 0 8 24.24V200a24 24 0 0 0 24 24h144a24 24 0 0 0 24-24v-40.43a40.84 40.84 0 0 0 8-24.24ZM112 48c0-13.57 10-24.46 16-29.79c6 5.33 16 16.22 16 29.79a16 16 0 0 1-32 0m-72 64a8 8 0 0 1 8-8h160a8 8 0 0 1 8 8v23.33c0 13.25-10.46 24.31-23.32 24.66A24 24 0 0 1 168 136a8 8 0 0 0-16 0a24 24 0 0 1-48 0a8 8 0 0 0-16 0a24 24 0 0 1-24.68 24C50.46 159.64 40 148.58 40 135.33Zm160 96H56a8 8 0 0 1-8-8v-27.44A38.8 38.8 0 0 0 62.88 176a39.7 39.7 0 0 0 29-11.31A40.4 40.4 0 0 0 96 160a40 40 0 0 0 64 0a40.4 40.4 0 0 0 4.13 4.67A39.67 39.67 0 0 0 192 176h1.14a38.8 38.8 0 0 0 14.86-3.44V200a8 8 0 0 1-8 8",1]],
+  moonStars:[["M210.69 158.18A88 88 0 1 1 97.82 45.31A96.08 96.08 0 0 0 192 160a97 97 0 0 0 18.69-1.82",0.2],["M240 96a8 8 0 0 1-8 8h-16v16a8 8 0 0 1-16 0v-16h-16a8 8 0 0 1 0-16h16V72a8 8 0 0 1 16 0v16h16a8 8 0 0 1 8 8m-96-40h8v8a8 8 0 0 0 16 0v-8h8a8 8 0 0 0 0-16h-8v-8a8 8 0 0 0-16 0v8h-8a8 8 0 0 0 0 16m72.77 97a8 8 0 0 1 1.43 8A96 96 0 1 1 95.07 37.8a8 8 0 0 1 10.6 9.06a88.07 88.07 0 0 0 103.47 103.47a8 8 0 0 1 7.63 2.67m-19.39 14.88c-1.79.09-3.59.14-5.38.14A104.11 104.11 0 0 1 88 64c0-1.79 0-3.59.14-5.38a80 80 0 1 0 109.24 109.24Z",1]],
+  moon:[["M227.89 147.89A96 96 0 1 1 108.11 28.11a96.09 96.09 0 0 0 119.78 119.78",0.2],["M233.54 142.23a8 8 0 0 0-8-2a88.08 88.08 0 0 1-109.8-109.8a8 8 0 0 0-10-10a104.84 104.84 0 0 0-52.91 37A104 104 0 0 0 136 224a103.1 103.1 0 0 0 62.52-20.88a104.84 104.84 0 0 0 37-52.91a8 8 0 0 0-1.98-7.98m-44.64 48.11A88 88 0 0 1 65.66 67.11a89 89 0 0 1 31.4-26A106 106 0 0 0 96 56a104.11 104.11 0 0 0 104 104a106 106 0 0 0 14.92-1.06a89 89 0 0 1-26.02 31.4",1]],
+  star:[["m192 128l32 56h-64l-32 56l-32-56H32l32-56l-32-56h64l32-56l32 56h64Z",0.2],["M201.21 128L231 76a8 8 0 0 0-7-12h-59.35L135 12a8 8 0 0 0-13.9 0L91.33 64H32a8 8 0 0 0-6.95 12l29.72 52l-29.72 52a8 8 0 0 0 7 12h59.28l29.72 52a8 8 0 0 0 13.9 0l29.7-52H224a8 8 0 0 0 7-12Zm9-48L192 111.88L173.79 80Zm-27.42 48l-27.42 48h-54.75L73.2 128l27.42-48h54.75ZM128 32.12L146.22 64h-36.45ZM45.78 80h36.41L64 111.88Zm0 95.92L64 144.12L82.19 176ZM128 223.88L109.77 192h36.45ZM173.79 176L192 144.12L210.21 176Z",1]],
+  egg:[["M208 152a80 80 0 0 1-160 0c0-64 48-128 80-128s80 64 80 128",0.2],["M186.66 59.56C168.47 32.29 146.54 16 128 16S87.53 32.29 69.34 59.56C50.7 87.54 40 121.23 40 152a88 88 0 0 0 176 0c0-30.77-10.7-64.46-29.34-92.44M128 224a72.08 72.08 0 0 1-72-72c0-27.69 9.72-58.15 26.66-83.56C97.19 46.64 115.41 32 128 32s30.81 14.64 45.34 36.44C190.28 93.85 200 124.31 200 152a72.08 72.08 0 0 1-72 72",1]],
+  fire:[["M208 144a80 80 0 0 1-160 0c0-30.57 14.42-58.26 31-80l33 32l26.27-72C159.86 41.92 208 88.15 208 144",0.2],["M183.89 153.34a57.6 57.6 0 0 1-46.56 46.55a9 9 0 0 1-1.33.11a8 8 0 0 1-1.32-15.89c16.57-2.79 30.63-16.85 33.44-33.45a8 8 0 0 1 15.78 2.68ZM216 144a88 88 0 0 1-176 0c0-27.92 11-56.47 32.66-84.85a8 8 0 0 1 11.93-.89l24.12 23.41l22-60.41a8 8 0 0 1 12.63-3.41C165.21 36 216 84.55 216 144m-16 0c0-46.09-35.79-85.92-58.21-106.33l-22.27 61.07a8 8 0 0 1-13.09 3L80.06 76.16C64.09 99.21 56 122 56 144a72 72 0 0 0 144 0",1]],
+  drop:[["M208 144a80 80 0 0 1-160 0c0-72 80-128 80-128s80 56 80 128",0.2],["M174 47.75a254.2 254.2 0 0 0-41.45-38.3a8 8 0 0 0-9.18 0A254.2 254.2 0 0 0 82 47.75C54.51 79.32 40 112.6 40 144a88 88 0 0 0 176 0c0-31.4-14.51-64.68-42-96.25M128 216a72.08 72.08 0 0 1-72-72c0-57.23 55.47-105 72-118c16.53 13 72 60.75 72 118a72.08 72.08 0 0 1-72 72m55.89-62.66a57.6 57.6 0 0 1-46.56 46.55a9 9 0 0 1-1.33.11a8 8 0 0 1-1.32-15.89c16.57-2.79 30.63-16.85 33.44-33.45a8 8 0 0 1 15.78 2.68Z",1]],
+  flag:[["M224 56v120c-64 55.43-112-55.43-176 0V56c64-55.43 112 55.43 176 0",0.2],["M42.76 50A8 8 0 0 0 40 56v168a8 8 0 0 0 16 0v-44.23c26.79-21.16 49.87-9.75 76.45 3.41c16.4 8.11 34.06 16.85 53 16.85c13.93 0 28.54-4.75 43.82-18a8 8 0 0 0 2.76-6V56a8 8 0 0 0-13.27-6c-28 24.23-51.72 12.49-79.21-1.12C111.07 34.76 78.78 18.79 42.76 50M216 172.25c-26.79 21.16-49.87 9.74-76.45-3.41c-25-12.35-52.81-26.13-83.55-8.4V59.79c26.79-21.16 49.87-9.75 76.45 3.4c25 12.35 52.82 26.13 83.55 8.4Z",1]],
+  clover:[["M128 120s-90-96 0-96s0 96 0 96m-96 0c0 90 96 0 96 0s-96-90-96 0m96 96c90 0 0-96 0-96s-90 96 0 96m0-96s96 90 96 0s-96 0-96 0",0.2],["M211.66 165.54C225.16 159.7 232 144.37 232 120s-6.84-39.7-20.34-45.55c-11.65-5-27.24-2.23-46.46 8.35c10.58-19.22 13.39-34.81 8.35-46.46C167.7 22.84 152.37 16 128 16s-39.7 6.84-45.55 20.34C77.41 48 80.22 63.58 90.8 82.8C71.58 72.22 56 69.4 44.34 74.45C30.84 80.3 24 95.63 24 120s6.84 39.7 20.34 45.54A31 31 0 0 0 56.8 168c9.6 0 21-3.62 34-10.79c-10.58 19.2-13.39 34.79-8.35 46.44C88.3 217.15 103.63 224 128 224s39.7-6.85 45.55-20.35a32.24 32.24 0 0 0 2.34-15c10.45 16.23 19.64 34.48 24.35 53.33A8 8 0 0 0 208 248a8 8 0 0 0 1.95-.24a8 8 0 0 0 5.82-9.7c-6.94-27.76-22.27-53.8-37.86-74.79Q189.68 168 199.2 168a31 31 0 0 0 12.46-2.46m-6.37-76.4C214.14 93 216 108 216 120s-1.86 27-10.7 30.86c-8.36 3.63-23.52-1.31-42.68-13.91a243 243 0 0 1-22.54-17c18.41-15.58 50.32-37.27 65.21-30.81M97.14 42.7C101 33.86 116 32 128 32s27 1.86 30.86 10.7c3.63 8.36-1.31 23.52-13.91 42.68a243 243 0 0 1-17 22.54C112.37 89.51 90.69 57.59 97.14 42.7M50.71 150.86C41.86 147 40 132 40 120s1.86-27 10.7-30.86A15.6 15.6 0 0 1 57 88c8.75 0 21.34 5.17 36.4 15.07a243 243 0 0 1 22.54 17c-18.43 15.55-50.35 37.25-65.23 30.79m108.15 46.43C155 206.14 140 208 128 208s-27-1.86-30.86-10.7c-3.63-8.36 1.31-23.52 13.91-42.68a243 243 0 0 1 17-22.54c15.58 18.41 37.26 50.33 30.81 65.21",1]],
+  skull:[["M128 24c-53 0-96 41.19-96 92c0 34.05 19.31 63.78 48 79.69V216a8 8 0 0 0 8 8h80a8 8 0 0 0 8-8v-20.31c28.69-15.91 48-45.64 48-79.69c0-50.81-43-92-96-92M92 152a20 20 0 1 1 20-20a20 20 0 0 1-20 20m72 0a20 20 0 1 1 20-20a20 20 0 0 1-20 20",0.2],["M92 104a28 28 0 1 0 28 28a28 28 0 0 0-28-28m0 40a12 12 0 1 1 12-12a12 12 0 0 1-12 12m72-40a28 28 0 1 0 28 28a28 28 0 0 0-28-28m0 40a12 12 0 1 1 12-12a12 12 0 0 1-12 12M128 16C70.65 16 24 60.86 24 116c0 34.1 18.27 66 48 84.28V216a16 16 0 0 0 16 16h80a16 16 0 0 0 16-16v-15.72C213.73 182 232 150.1 232 116c0-55.14-46.65-100-104-100m44.12 172.69a8 8 0 0 0-4.12 7V216h-16v-24a8 8 0 0 0-16 0v24h-16v-24a8 8 0 0 0-16 0v24H88v-20.31a8 8 0 0 0-4.12-7C56.81 173.69 40 145.84 40 116c0-46.32 39.48-84 88-84s88 37.68 88 84c0 29.83-16.81 57.69-43.88 72.69",1]],
+  globe:[["M213.09 172.48a96 96 0 0 1-80.41 51.41l3.17-16.44a8 8 0 0 0-2-6.95l-19.74-20.33a8 8 0 0 1-1.44-8.69l13.7-30.74a8 8 0 0 1 8.38-4.67l22.82 3.08a8.1 8.1 0 0 1 3.12 1.11ZM116.71 95L129 88.24a7.5 7.5 0 0 0 1.5-1.07l26.91-24.33A8 8 0 0 0 159 53l-10.5-18.81A96.6 96.6 0 0 0 128 32a95.6 95.6 0 0 0-60.22 21.23L56 81.08a8 8 0 0 0-.12 5.92l11.5 30.67a8 8 0 0 0 5.81 5l2.69.58L89.2 100a8 8 0 0 1 6.94-4h16.71a7.9 7.9 0 0 0 3.86-1",0.2],["M128 24a104 104 0 1 0 104 104A104.11 104.11 0 0 0 128 24m88 104a87.6 87.6 0 0 1-6.4 32.94l-44.7-27.49a15.9 15.9 0 0 0-6.24-2.23l-22.82-3.08a16.11 16.11 0 0 0-16 7.86h-8.72l-3.8-7.86a15.91 15.91 0 0 0-11-8.67l-8-1.73L96.14 104h16.71a16.06 16.06 0 0 0 7.73-2l12.25-6.76a16.6 16.6 0 0 0 3-2.14l26.91-24.34A15.93 15.93 0 0 0 166 49.1l-.36-.65A88.11 88.11 0 0 1 216 128m-72.69-86.66L152 56.9l-26.91 24.34L112.85 88H96.14a16 16 0 0 0-13.88 8l-8.73 15.23l-10.15-27.04l10.94-25.87a87.87 87.87 0 0 1 69-17ZM40 128a87.5 87.5 0 0 1 8.54-37.8l11.34 30.27a16 16 0 0 0 11.62 10l21.43 4.61l3.81 7.92a16.09 16.09 0 0 0 14.4 9h1.48l-7.23 16.23a16 16 0 0 0 2.86 17.37l.14.14l19.61 20.2l-1.94 10A88.11 88.11 0 0 1 40 128m102.58 86.78l1.13-5.81a16.09 16.09 0 0 0-4-13.9a2 2 0 0 1-.14-.14L120 174.74L133.7 144l22.82 3.08l45.72 28.12a88.18 88.18 0 0 1-59.66 39.58",1]],
+  pray:[["M229.66 197L197 229.66a8 8 0 0 1-11.31 0l-18.35-18.35l44-44l18.35 18.35a8 8 0 0 1-.03 11.34M26.34 185.66a8 8 0 0 0 0 11.31L59 229.66a8 8 0 0 0 11.31 0l18.35-18.35l-44-44Z",0.2],["m235.32 180l-36.24-36.25l-36.46-120.29A21.76 21.76 0 0 0 128 12.93a21.76 21.76 0 0 0-34.62 10.53l-36.46 120.3L20.68 180a16 16 0 0 0 0 22.62l32.69 32.69a16 16 0 0 0 22.63 0L124.28 187a41 41 0 0 0 3.72-4.29a41 41 0 0 0 3.72 4.29L180 235.32a16 16 0 0 0 22.63 0l32.69-32.69a16 16 0 0 0 0-22.63M64.68 224L32 191.32l12.69-12.69l32.69 32.69ZM120 158.75a23.85 23.85 0 0 1-7 17L88.68 200L56 167.32l13.65-13.66a8 8 0 0 0 2-3.34l37-122.22A5.78 5.78 0 0 1 120 29.78Zm23 17a23.85 23.85 0 0 1-7-17v-129a5.78 5.78 0 0 1 11.31-1.68l37 122.22a8 8 0 0 0 2 3.34l14.49 14.49l-33.4 32ZM191.32 224l-12.56-12.57l33.39-32L224 191.32Z",1]],
+  sun:[["M184 128a56 56 0 1 1-56-56a56 56 0 0 1 56 56",0.2],["M120 40V16a8 8 0 0 1 16 0v24a8 8 0 0 1-16 0m72 88a64 64 0 1 1-64-64a64.07 64.07 0 0 1 64 64m-16 0a48 48 0 1 0-48 48a48.05 48.05 0 0 0 48-48M58.34 69.66a8 8 0 0 0 11.32-11.32l-16-16a8 8 0 0 0-11.32 11.32Zm0 116.68l-16 16a8 8 0 0 0 11.32 11.32l16-16a8 8 0 0 0-11.32-11.32M192 72a8 8 0 0 0 5.66-2.34l16-16a8 8 0 0 0-11.32-11.32l-16 16A8 8 0 0 0 192 72m5.66 114.34a8 8 0 0 0-11.32 11.32l16 16a8 8 0 0 0 11.32-11.32ZM48 128a8 8 0 0 0-8-8H16a8 8 0 0 0 0 16h24a8 8 0 0 0 8-8m80 80a8 8 0 0 0-8 8v24a8 8 0 0 0 16 0v-24a8 8 0 0 0-8-8m112-88h-24a8 8 0 0 0 0 16h24a8 8 0 0 0 0-16",1]],
+  plant:[["M138.54 149.46C106.62 96.25 149.18 43.05 239.63 48.37c5.37 90.45-47.88 133.02-101.09 101.09M16.26 88.26c-3.8 64.61 34.21 95 72.21 72.21c22.8-38-7.6-76.01-72.21-72.21",0.2],["M247.63 47.89a8 8 0 0 0-7.52-7.52c-51.76-3-93.32 12.74-111.18 42.22c-11.8 19.48-11.78 43.16-.16 65.74a71.4 71.4 0 0 0-14.17 26.95L98.33 159c7.82-16.33 7.52-33.36-1-47.49C84.09 89.73 53.62 78 15.79 80.27a8 8 0 0 0-7.52 7.52c-2.23 37.83 9.46 68.3 31.25 81.5A45.8 45.8 0 0 0 63.44 176A54.6 54.6 0 0 0 87 170.33l25 25V224a8 8 0 0 0 16 0v-29.49a55.6 55.6 0 0 1 12.27-35a73.9 73.9 0 0 0 33.31 8.4a60.9 60.9 0 0 0 31.83-8.86c29.48-17.84 45.26-59.4 42.22-111.16M86.06 146.74l-24.41-24.4a8 8 0 0 0-11.31 11.31l24.41 24.41c-9.61 3.18-18.93 2.39-26.94-2.46C32.47 146.31 23.79 124.32 24 96c28.31-.25 50.31 8.47 59.6 23.81c4.85 8.01 5.64 17.33 2.46 26.93m111.06-1.36c-13.4 8.11-29.15 8.73-45.15 2l53.69-53.7a8 8 0 0 0-11.31-11.32L140.65 136c-6.76-16-6.15-31.76 2-45.15c13.94-23 47-35.8 89.33-34.83c.96 42.32-11.84 75.42-34.86 89.36",1]],
+  music:[["M208 164a28 28 0 1 1-28-28a28 28 0 0 1 28 28m-156 4a28 28 0 1 0 28 28a28 28 0 0 0-28-28",0.2],["M212.92 17.69a8 8 0 0 0-6.86-1.45l-128 32A8 8 0 0 0 72 56v110.08A36 36 0 1 0 88 196v-85.75l112-28v51.83A36 36 0 1 0 216 164V24a8 8 0 0 0-3.08-6.31M52 216a20 20 0 1 1 20-20a20 20 0 0 1-20 20M88 93.75v-31.5l112-28v31.5ZM180 184a20 20 0 1 1 20-20a20 20 0 0 1-20 20",1]],
+  handHeart:[["M16 152h32v56H16a8 8 0 0 1-8-8v-40a8 8 0 0 1 8-8M192.54 40A39.12 39.12 0 0 0 156 64a39.12 39.12 0 0 0-36.54-24C97.67 40 80 58.31 80 80c0 14.56 7 27.71 16.73 40H140a20 20 0 0 1 0 40h4l37.78-8.68C203.82 135.07 232 109.23 232 80c0-21.69-17.67-40-39.46-40",0.2],["M230.33 141.06a24.34 24.34 0 0 0-18.61-4.77C230.5 117.33 240 98.48 240 80c0-26.47-21.29-48-47.46-48A47.58 47.58 0 0 0 156 48.75A47.58 47.58 0 0 0 119.46 32C93.29 32 72 53.53 72 80c0 11 3.24 21.69 10.06 33a31.87 31.87 0 0 0-14.75 8.4L44.69 144H16a16 16 0 0 0-16 16v40a16 16 0 0 0 16 16h104a8 8 0 0 0 1.94-.24l64-16a7 7 0 0 0 1.19-.4L226 182.82l.44-.2a24.6 24.6 0 0 0 3.93-41.56ZM119.46 48a31.15 31.15 0 0 1 29.14 19a8 8 0 0 0 14.8 0a31.15 31.15 0 0 1 29.14-19C209.59 48 224 62.65 224 80c0 19.51-15.79 41.58-45.66 63.9l-11.09 2.55A28 28 0 0 0 140 112h-39.32C92.05 100.36 88 90.12 88 80c0-17.35 14.41-32 31.46-32M16 160h24v40H16Zm203.43 8.21l-38 16.18L119 200H56v-44.69l22.63-22.62A15.86 15.86 0 0 1 89.94 128H140a12 12 0 0 1 0 24h-28a8 8 0 0 0 0 16h32a8.3 8.3 0 0 0 1.79-.2l67-15.41l.31-.08a8.6 8.6 0 0 1 6.3 15.9Z",1]],
+  acorn:[["M216 112v16c0 53-88 88-88 112c0-24-88-59-88-112v-16Z",0.2],["M232 104a56.06 56.06 0 0 0-56-56h-40a24 24 0 0 1 24-24a8 8 0 0 0 0-16a40 40 0 0 0-40 40H80a56.06 56.06 0 0 0-56 56a16 16 0 0 0 8 13.83V128c0 35.53 33.12 62.12 59.74 83.49C103.66 221.07 120 234.18 120 240a8 8 0 0 0 16 0c0-5.82 16.34-18.93 28.26-28.51C190.88 190.12 224 163.53 224 128v-10.17a16 16 0 0 0 8-13.83M80 64h96a40.06 40.06 0 0 1 40 40H40a40 40 0 0 1 40-40m74.25 135c-10.62 8.52-20 16-26.25 23.37c-6.25-7.32-15.63-14.85-26.25-23.37C77.8 179.79 48 155.86 48 128v-8h160v8c0 27.86-29.8 51.79-53.75 71",1]],
+  envelope:[["m224 56l-96 88l-96-88Z",0.2],["M224 48H32a8 8 0 0 0-8 8v136a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V56a8 8 0 0 0-8-8m-20.57 16L128 133.15L52.57 64ZM216 192H40V74.19l82.59 75.71a8 8 0 0 0 10.82 0L216 74.19z",1]],
+  gift:[["M208 128v72a8 8 0 0 1-8 8H56a8 8 0 0 1-8-8v-72Z",0.2],["M216 72h-35.08c.39-.33.79-.65 1.17-1A29.53 29.53 0 0 0 192 49.57A32.62 32.62 0 0 0 158.44 16A29.53 29.53 0 0 0 137 25.91a55 55 0 0 0-9 14.48a55 55 0 0 0-9-14.48A29.53 29.53 0 0 0 97.56 16A32.62 32.62 0 0 0 64 49.57A29.53 29.53 0 0 0 73.91 71c.38.33.78.65 1.17 1H40a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16v64a16 16 0 0 0 16 16h144a16 16 0 0 0 16-16v-64a16 16 0 0 0 16-16V88a16 16 0 0 0-16-16m-67-35.49a13.7 13.7 0 0 1 10-4.5h.49A16.62 16.62 0 0 1 176 49.08a13.7 13.7 0 0 1-4.5 10c-9.49 8.4-25.24 11.36-35 12.4c1.2-10.59 4.5-25.98 12.5-34.97m-64.09.36A16.63 16.63 0 0 1 96.59 32h.49a13.7 13.7 0 0 1 10 4.5c8.39 9.48 11.35 25.2 12.39 34.92c-9.72-1-25.44-4-34.92-12.39a13.7 13.7 0 0 1-4.5-10a16.6 16.6 0 0 1 4.82-12.16ZM40 88h80v32H40Zm16 48h64v64H56Zm144 64h-64v-64h64Zm16-80h-80V88h80z",1]],
+  female:[["M200 96a72 72 0 1 1-72-72a72 72 0 0 1 72 72",0.2],["M208 96a80 80 0 1 0-88 79.6V200H88a8 8 0 0 0 0 16h32v24a8 8 0 0 0 16 0v-24h32a8 8 0 0 0 0-16h-32v-24.4A80.11 80.11 0 0 0 208 96M64 96a64 64 0 1 1 64 64a64.07 64.07 0 0 1-64-64",1]],
+  mask:[["M216 48v55.77C216 174.6 176.6 232 128 232s-88-57.4-88-128.21V48a8 8 0 0 1 10.89-7.47C66 46.41 95.11 55.71 128 55.71s62-9.3 77.11-15.16A8 8 0 0 1 216 48",0.2],["M217 34.8a15.94 15.94 0 0 0-14.82-1.71c-14.03 5.46-42.36 14.62-74.18 14.62s-60.16-9.16-74.21-14.62A16 16 0 0 0 32 48v55.77c0 35.84 9.65 69.65 27.18 95.18c18.16 26.46 42.6 41 68.82 41s50.66-14.57 68.82-41c17.53-25.51 27.18-59.32 27.18-95.16V48a16 16 0 0 0-7-13.2m-9 69c0 32.64-8.66 63.23-24.37 86.13C168.54 211.9 148.79 224 128 224s-40.54-12.1-55.63-34.08C56.66 167 48 136.43 48 103.79V48c15.11 5.87 45.58 15.71 80 15.71s64.9-9.84 80-15.71v55.81Zm-18 18.87a8 8 0 1 1-12 10.66c-2.68-3-8.85-5.33-14-5.33s-11.36 2.34-14 5.33a8 8 0 1 1-12-10.67c5.71-6.38 16.14-10.66 26-10.66s20.25 4.28 26 10.66ZM92 128c-5.19 0-11.36 2.34-14 5.33a8 8 0 1 1-12-10.67C71.75 116.28 82.18 112 92 112s20.25 4.28 26 10.66a8 8 0 1 1-12 10.67c-2.64-2.99-8.81-5.33-14-5.33m76.45 45.19a52.9 52.9 0 0 1-80.9 0a8 8 0 1 1 12.17-10.39a36.89 36.89 0 0 0 56.56 0a8 8 0 0 1 12.17 10.39",1]],
+  flower:[["M206.35 136.29c-8.87-5.13-24.46-7.38-39.4-8.29c14.94-.91 30.53-3.16 39.4-8.29a32 32 0 1 0-32-55.42c-8.87 5.12-18.61 17.48-26.87 30C154.17 80.87 160 66.25 160 56a32 32 0 0 0-64 0c0 10.25 5.83 24.87 12.52 38.26c-8.26-12.49-18-24.85-26.87-30a32 32 0 1 0-32 55.42c8.87 5.13 24.46 7.38 39.4 8.29c-14.94.91-30.53 3.16-39.4 8.29a32 32 0 1 0 32 55.42c8.87-5.12 18.61-17.48 26.87-30C101.83 175.13 96 189.75 96 200a32 32 0 0 0 64 0c0-10.25-5.83-24.87-12.52-38.26c8.26 12.49 18 24.85 26.87 30a32 32 0 1 0 32-55.42ZM155.71 144a32 32 0 1 1 4.29-16a31.74 31.74 0 0 1-4.29 16",0.2],["M210.35 129.36c-.81-.47-1.7-.92-2.62-1.36c.92-.44 1.81-.89 2.62-1.36a40 40 0 1 0-40-69.28c-.81.47-1.65 1-2.48 1.59c.08-1 .13-2 .13-3a40 40 0 0 0-80 0c0 .94 0 1.94.13 3c-.83-.57-1.67-1.12-2.48-1.59a40 40 0 1 0-40 69.28c.81.47 1.7.92 2.62 1.36c-.92.44-1.81.89-2.62 1.36a40 40 0 1 0 40 69.28c.81-.47 1.65-1 2.48-1.59c-.08 1-.13 2-.13 2.95a40 40 0 0 0 80 0c0-.94-.05-1.94-.13-2.95c.83.57 1.67 1.12 2.48 1.59a39.8 39.8 0 0 0 19.94 5.36a40.4 40.4 0 0 0 10.42-1.38a40 40 0 0 0 9.64-73.28ZM104 128a24 24 0 1 1 24 24a24 24 0 0 1-24-24m74.35-56.79a24 24 0 1 1 24 41.57c-6.27 3.63-18.61 6.13-35.16 7.19a40 40 0 0 0-12.66-21.87c9.2-13.82 17.55-23.26 23.82-26.89M128 32a24 24 0 0 1 24 24c0 7.24-4 19.19-11.36 34.06a39.8 39.8 0 0 0-25.28 0C108 75.19 104 63.24 104 56a24 24 0 0 1 24-24M44.86 80a24 24 0 0 1 32.79-8.79c6.27 3.63 14.62 13.07 23.82 26.89A40 40 0 0 0 88.81 120c-16.55-1.06-28.89-3.56-35.16-7.18A24 24 0 0 1 44.86 80m32.79 104.79a24 24 0 1 1-24-41.57c6.27-3.63 18.61-6.13 35.16-7.19a40 40 0 0 0 12.66 21.87c-9.2 13.82-17.55 23.26-23.82 26.89M128 224a24 24 0 0 1-24-24c0-7.24 4-19.19 11.36-34.06a39.8 39.8 0 0 0 25.28 0C148 180.81 152 192.76 152 200a24 24 0 0 1-24 24m83.14-48a24 24 0 0 1-32.79 8.79c-6.27-3.63-14.62-13.07-23.82-26.89a40 40 0 0 0 12.66-21.9c16.55 1.06 28.89 3.56 35.16 7.18a24 24 0 0 1 8.79 32.82",1]],
+  sparkle:[["m194.82 151.43l-55.09 20.3l-20.3 55.09a7.92 7.92 0 0 1-14.86 0l-20.3-55.09l-55.09-20.3a7.92 7.92 0 0 1 0-14.86l55.09-20.3l20.3-55.09a7.92 7.92 0 0 1 14.86 0l20.3 55.09l55.09 20.3a7.92 7.92 0 0 1 0 14.86",0.2],["M197.58 129.06L146 110l-19-51.62a15.92 15.92 0 0 0-29.88 0L78 110l-51.62 19a15.92 15.92 0 0 0 0 29.88L78 178l19 51.62a15.92 15.92 0 0 0 29.88 0L146 178l51.62-19a15.92 15.92 0 0 0 0-29.88ZM137 164.22a8 8 0 0 0-4.74 4.74L112 223.85L91.78 169a8 8 0 0 0-4.78-4.78L32.15 144L87 123.78a8 8 0 0 0 4.78-4.78L112 64.15L132.22 119a8 8 0 0 0 4.74 4.74L191.85 144ZM144 40a8 8 0 0 1 8-8h16V16a8 8 0 0 1 16 0v16h16a8 8 0 0 1 0 16h-16v16a8 8 0 0 1-16 0V48h-16a8 8 0 0 1-8-8m104 48a8 8 0 0 1-8 8h-8v8a8 8 0 0 1-16 0v-8h-8a8 8 0 0 1 0-16h8v-8a8 8 0 0 1 16 0v8h8a8 8 0 0 1 8 8",1]],
+  flame:[["M208 144a80 80 0 0 1-77.94 80A40 40 0 0 0 168 184c0-40-40-64-40-64s-40 24-40 64a40 40 0 0 0 37.94 40A80 80 0 0 1 48 144c0-72 80-120 80-120s80 48 80 120",0.2],["M173.79 51.48a221.3 221.3 0 0 0-41.67-34.34a8 8 0 0 0-8.24 0a221.3 221.3 0 0 0-41.67 34.34C54.59 80.48 40 112.47 40 144a88 88 0 0 0 176 0c0-31.53-14.59-63.52-42.21-92.52M96 184c0-27.67 22.53-47.28 32-54.3c9.48 7 32 26.63 32 54.3a32 32 0 0 1-64 0m77.27 15.93A47.8 47.8 0 0 0 176 184c0-44-42.09-69.79-43.88-70.86a8 8 0 0 0-8.24 0C122.09 114.21 80 140 80 184a47.8 47.8 0 0 0 2.73 15.93A71.88 71.88 0 0 1 56 144c0-34.41 20.4-63.15 37.52-81.19A216.2 216.2 0 0 1 128 33.54a215.8 215.8 0 0 1 34.48 29.27C193.49 95.5 200 125 200 144a71.88 71.88 0 0 1-26.73 55.93",1]]
+};
+const REPLAY_ICON = "M224 128a96 96 0 0 1-94.71 96H128a95.38 95.38 0 0 1-65.9-26.2a8 8 0 0 1 11-11.63a80 80 0 1 0-1.67-114.78a3 3 0 0 1-.26.25L44.59 96H72a8 8 0 0 1 0 16H24a8 8 0 0 1-8-8V56a8 8 0 0 1 16 0v29.8L60.25 60A96 96 0 0 1 224 128";
+const duo = (p, size, color) => '<svg viewBox="0 0 256 256" width="' + size + '" height="' + size + '" style="display:block;flex:none;color:' + color + '" aria-hidden="true">' +
+  p.map(([d, o]) => '<path fill="currentColor" d="' + d + '" opacity="' + o + '"/>').join("") + "</svg>";
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const WEEK_START = 0;           // 0 = Sunday, 1 = Monday
+const BIRTHDAY = null;          // e.g. { month: 12, day: 21, name: "Maya" }
+
+/* ---------------- when things happen (months 0 to 11) ---------------- */
+const fixed = (m, d) => () => [[m, d]];
+/* festivals that follow the moon: dates for each year we know */
+const byYear = (t) => (y) => (t[y] ? [t[y]] : []);
+const nth = (m, wd, n) => (y) => [[m, 1 + ((wd - new Date(y, m, 1).getDay() + 7) % 7) + (n - 1) * 7]];
+const easter = (y) => {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+  return new Date(y, Math.floor(n / 31) - 1, (n % 31) + 1);
+};
+const fromEaster = (days) => (y) => {
+  const e = easter(y), t = new Date(e.getFullYear(), e.getMonth(), e.getDate() + days);
+  return [[t.getMonth(), t.getDate()]];
+};
+const TRICOLOUR = ["#ff9933", "#f4f4f4", "#138808", "#000080"];
+
+/* lunar and lunisolar dates for 2025 to 2028, from published calendars; Islamic dates can move a day with the moon */
+const FESTS = [
+  { title:"New Year's Day", effect:"confetti", icon:"confetti", color:"#d4a017", on:fixed(0,1) },
+  { title:"Lohri", effect:"bonfire", icon:"fire", color:"#ff6a00", on:byYear({2025:[0,13],2026:[0,13],2027:[0,14],2028:[0,14]}) },
+  { title:"Makar Sankranti and Pongal", effect:"kites", icon:"sun", color:"#ff9500", on:byYear({2025:[0,14],2026:[0,14],2027:[0,15],2028:[0,15]}) },
+  { title:"Republic Day", effect:"confetti", icon:"flag", color:"#ff9933", opts:{pal:TRICOLOUR}, on:fixed(0,26) },
+  { title:"Lunar New Year", effect:"lanterns", icon:"envelope", color:"#e8352b", opts:{mode:"hang"}, scene:"lunar", on:byYear({2025:[0,29],2026:[1,17],2027:[1,6],2028:[0,26]}) },
+  { title:"Ramadan begins", effect:"crescent", icon:"moonStars", color:"#1fa38a", on:byYear({2025:[2,1],2026:[1,18],2027:[1,8],2028:[0,28]}) },
+  { title:"Valentine's Day", effect:"hearts", icon:"heart", color:"#ff2d55", on:fixed(1,14) },
+  { title:"Carnival", effect:"confetti", icon:"mask", color:"#a855f7", opts:{pal:["#a855f7","#22c55e","#facc15","#ec4899","#06b6d4"]}, on:fromEaster(-47) },
+  { title:"International Women's Day", effect:"petals", icon:"female", color:"#af52de", opts:{pal:["#d9b3ff","#b980f0","#f3d9ff"]}, scene:"violet", on:fixed(2,8) },
+  { title:"Holi", effect:"colours", icon:"palette", color:"#ff2d95", on:byYear({2025:[2,14],2026:[2,4],2027:[2,23],2028:[2,11]}) },
+  { title:"St Patrick's Day", effect:"petals", icon:"clover", color:"#30a14e", opts:{shape:"clover",pal:["#2fb350","#5fd068","#1e8a3c"]}, scene:"green", on:fixed(2,17) },
+  { title:"Nowruz", effect:"petals", icon:"plant", color:"#34c759", opts:{pal:["#ffc4d4","#ffe3ea","#b6f0a0"]}, on:fixed(2,20) },
+  { title:"First day of spring", effect:"petals", icon:"tulip", color:"#ff6b9a", on:fixed(2,20) },
+  { title:"Eid al-Fitr", effect:"crescent", icon:"moonStars", color:"#1fa38a", on:byYear({2025:[2,30],2026:[2,20],2027:[2,10],2028:[1,27]}) },
+  { title:"April Fools' Day", effect:"prank", icon:"wink", color:"#ff9f0a", on:fixed(3,1) },
+  { title:"Songkran", effect:"splash", icon:"drop", color:"#0a84ff", on:fixed(3,13) },
+  { title:"Vaisakhi", effect:"petals", icon:"sun", color:"#f5a623", opts:{shape:"marigold",pal:["#ffb300","#ff8f00","#ffd54f"]}, scene:"marigold", on:byYear({2025:[3,13],2026:[3,14],2027:[3,14],2028:[3,13]}) },
+  { title:"Passover", effect:"glitter", icon:"star", color:"#3478f6", opts:{pal:["#ffffff","#a9c8ff","#ffe39a"]}, scene:"deepblue", on:byYear({2025:[3,13],2026:[3,2],2027:[3,22],2028:[3,11]}) },
+  { title:"Easter", effect:"eggs", icon:"egg", color:"#ffb340", on:fromEaster(0) },
+  { title:"Earth Day", effect:"petals", icon:"globe", color:"#34c759", opts:{shape:"leaf",pal:["#34c759","#7bd389","#1f8a4c"]}, scene:"green", on:fixed(3,22) },
+  { title:"Buddha Purnima", effect:"lanterns", icon:"lotus", color:"#f5b942", opts:{mode:"rise",pal:["#fff1c9","#ffd98a","#ffe9b0"]}, scene:"vesak", on:byYear({2025:[4,12],2026:[4,1],2027:[4,20],2028:[4,8]}) },
+  { title:"Mother's Day", effect:"hearts", icon:"handHeart", color:"#ff2d55", on:nth(4,0,2) },
+  { title:"Eid al-Adha", effect:"crescent", icon:"moonStars", color:"#1fa38a", on:byYear({2025:[5,6],2026:[4,27],2027:[4,17],2028:[4,5]}) },
+  { title:"Father's Day", effect:"balloons", icon:"gift", color:"#0a84ff", on:nth(5,0,3) },
+  { title:"Canada Day", effect:"fireworks", icon:"flag", color:"#ff3b30", opts:{pal:["#ff3b30","#ffffff"]}, on:fixed(6,1) },
+  { title:"Independence Day", effect:"fireworks", icon:"flag", color:"#0a84ff", opts:{pal:["#ff3b30","#ffffff","#3d7bff"]}, on:fixed(6,4) },
+  { title:"Bastille Day", effect:"fireworks", icon:"flag", color:"#2156ff", opts:{pal:["#3d6bff","#ffffff","#ff3b30"]}, on:fixed(6,14) },
+  { title:"Independence Day, India", effect:"kites", icon:"flag", color:"#ff9933", opts:{pal:["#ff9933","#ffffff","#138808"]}, on:fixed(7,15) },
+  { title:"Raksha Bandhan", effect:"hearts", icon:"handHeart", color:"#ff7a1a", opts:{pal:["#ff9500","#ff2d55","#ffcc00","#ff6b35"]}, scene:"marigold", on:byYear({2025:[7,9],2026:[7,28],2027:[7,17],2028:[7,5]}) },
+  { title:"Janmashtami", effect:"glitter", icon:"music", color:"#2f6bff", opts:{pal:["#ffd76a","#9cc3ff","#ffffff"]}, scene:"deepblue", on:byYear({2025:[7,16],2026:[8,4],2027:[7,25],2028:[7,13]}) },
+  { title:"Onam", effect:"petals", icon:"flower", color:"#ffb000", opts:{shape:"marigold",pal:["#ffb300","#ff7043","#fff3d6","#ffd54f"]}, scene:"marigold", on:byYear({2025:[8,5],2026:[7,27],2027:[8,12]}) },
+  { title:"Ganesh Chaturthi", effect:"petals", icon:"flower", color:"#ff7a00", opts:{shape:"marigold",pal:["#ff8f00","#ffb300","#e53935"]}, scene:"marigold", on:byYear({2025:[7,27],2026:[8,14],2027:[8,4],2028:[7,23]}) },
+  { title:"Rosh Hashanah", effect:"glitter", icon:"star", color:"#d4a017", opts:{pal:["#ffd76a","#fff1c2","#ffb84d"]}, scene:"plum", on:byYear({2025:[8,23],2026:[8,12],2027:[9,2],2028:[8,21]}) },
+  { title:"Mid-Autumn Festival", effect:"lanterns", icon:"moon", color:"#ff9f0a", opts:{mode:"rise",moon:true,pal:["#ff5a3c","#ff9f0a","#ffcf5a"]}, scene:"midautumn", on:byYear({2025:[9,6],2026:[8,25],2027:[8,15],2028:[9,3]}) },
+  { title:"Navratri begins", effect:"lights", icon:"music", color:"#e5398f", on:byYear({2025:[8,22],2026:[9,11],2027:[8,30],2028:[8,19]}) },
+  { title:"Dussehra", effect:"bonfire", icon:"fire", color:"#ff6a00", on:byYear({2025:[9,2],2026:[9,20],2027:[9,9],2028:[8,27]}) },
+  { title:"Halloween", effect:"bats", icon:"ghost", color:"#ff7a1a", on:fixed(9,31) },
+  { title:"Diwali", effect:"lights", icon:"lotus", color:"#f5a623", on:byYear({2025:[9,20],2026:[10,8],2027:[9,29],2028:[9,17]}) },
+  { title:"Día de los Muertos", effect:"petals", icon:"skull", color:"#ff8a00", opts:{shape:"marigold",pal:["#ff8f00","#ffb300","#ff6d00"]}, scene:"muertos", on:fixed(10,2) },
+  { title:"Bonfire Night", effect:"fireworks", icon:"fire", color:"#ff9f0a", opts:{pal:["#ffd60a","#ff9f0a","#ff6b3d","#ffffff"]}, on:fixed(10,5) },
+  { title:"Guru Nanak Jayanti", effect:"lights", icon:"pray", color:"#ffb000", on:byYear({2025:[10,5],2026:[10,24],2027:[10,14],2028:[10,2]}) },
+  { title:"Thanksgiving", effect:"petals", icon:"acorn", color:"#d2691e", opts:{shape:"leaf",pal:["#e0662c","#f2a33a","#b5402a","#d98b2b"]}, scene:"autumn", on:nth(10,4,4) },
+  { title:"Hanukkah begins", effect:"candles", icon:"star", color:"#3478f6", opts:{kind:"menorah"}, scene:"candles", on:byYear({2025:[11,14],2026:[11,4],2027:[11,24],2028:[11,12]}) },
+  { title:"Christmas Day", effect:"snow", icon:"tree", color:"#34c759", on:fixed(11,25) },
+  { title:"Kwanzaa begins", effect:"candles", icon:"flame", color:"#34a853", opts:{kind:"kinara"}, scene:"lights", on:fixed(11,26) },
+  { title:"New Year's Eve", effect:"fireworks", icon:"champagne", color:"#bf5af2", on:fixed(11,31) }
+];
+const COLOR_OF = { snow:"#34c759", fireworks:"#bf5af2", confetti:"#d4a017", hearts:"#ff2d55", colours:"#ff2d95", petals:"#ff6b9a", prank:"#ff9f0a",
+  bats:"#ff7a1a", lights:"#f5a623", balloons:"#0a84ff", lanterns:"#e8352b", crescent:"#1fa38a", candles:"#3478f6", kites:"#ff9500",
+  eggs:"#ffb340", bonfire:"#ff6a00", splash:"#0a84ff", glitter:"#d4a017" };
+
+/* how the card looks while a day is being celebrated */
+const SCENES = {
+  snow:{night:true,bg:"radial-gradient(120% 60% at 50% 115%, #5b7fbf 0%, transparent 60%), linear-gradient(180deg, #0a1633 0%, #16295a 55%, #26427c 100%)"},
+  fireworks:{night:true,bg:"radial-gradient(130% 70% at 50% 120%, #2f2466 0%, transparent 62%), linear-gradient(180deg, #04050e 0%, #0b0f2a 60%, #151a40 100%)"},
+  bats:{night:true,bg:"radial-gradient(60% 45% at 80% 12%, rgba(255,150,70,.45) 0%, transparent 60%), linear-gradient(180deg, #3b1d5e 0%, #4a2163 55%, #5e2550 100%)"},
+  lights:{night:true,bg:"radial-gradient(110% 70% at 50% 125%, #8a3a10 0%, transparent 62%), linear-gradient(180deg, #160809 0%, #2a110b 60%, #3a170c 100%)"},
+  confetti:{night:false,bg:"linear-gradient(180deg, #fffaf0 0%, #fff1cf 100%)"},
+  hearts:{night:false,bg:"linear-gradient(180deg, #fff6f8 0%, #ffe2ea 100%)"},
+  colours:{night:false,bg:"linear-gradient(180deg, #ffffff 0%, #fbf4ff 100%)"},
+  petals:{night:false,bg:"linear-gradient(180deg, #fff9fb 0%, #ffeef3 100%)"},
+  balloons:{night:false,bg:"linear-gradient(180deg, #f7fbff 0%, #e6f1ff 100%)"},
+  lunar:{night:true,bg:"radial-gradient(90% 55% at 50% 0%, #a8141c 0%, transparent 70%), linear-gradient(180deg, #4d0a10 0%, #2c0609 100%)"},
+  crescent:{night:true,bg:"radial-gradient(60% 40% at 80% 12%, rgba(255,226,150,.18) 0%, transparent 60%), linear-gradient(180deg, #04182a 0%, #0a2f44 60%, #134f60 100%)"},
+  vesak:{night:true,bg:"radial-gradient(100% 60% at 50% 120%, #5a3b6a 0%, transparent 62%), linear-gradient(180deg, #0d0f2c 0%, #1b1a48 60%, #2c2456 100%)"},
+  midautumn:{night:true,bg:"radial-gradient(55% 38% at 80% 13%, rgba(255,214,140,.35) 0%, transparent 60%), linear-gradient(180deg, #091230 0%, #17204a 60%, #29275a 100%)"},
+  candles:{night:true,bg:"radial-gradient(100% 60% at 50% 70%, rgba(255,190,90,.16) 0%, transparent 60%), linear-gradient(180deg, #060f27 0%, #0d1d45 60%, #152f69 100%)"},
+  bonfire:{night:true,bg:"radial-gradient(100% 60% at 50% 118%, #c2510f 0%, transparent 62%), linear-gradient(180deg, #0c0605 0%, #221008 60%, #34150a 100%)"},
+  splash:{night:false,bg:"linear-gradient(180deg, #f3fbff 0%, #d6efff 100%)"},
+  eggs:{night:false,bg:"linear-gradient(180deg, #fbfff4 0%, #eaf6d8 100%)"},
+  kites:{night:false,bg:"linear-gradient(180deg, #e3f2ff 0%, #fff4e0 100%)"},
+  glitter:{night:true,bg:"linear-gradient(180deg, #120c1f 0%, #241638 60%, #33204a 100%)"},
+  plum:{night:true,bg:"radial-gradient(90% 60% at 50% 115%, #6b3a1a 0%, transparent 62%), linear-gradient(180deg, #160c1d 0%, #2a1631 60%, #3a1d38 100%)"},
+  deepblue:{night:true,bg:"linear-gradient(180deg, #050e27 0%, #0b1d4c 60%, #142f6c 100%)"},
+  muertos:{night:true,bg:"radial-gradient(90% 60% at 50% 115%, #a3420c 0%, transparent 62%), linear-gradient(180deg, #1c0a2a 0%, #351247 60%, #4a1850 100%)"},
+  marigold:{night:false,bg:"linear-gradient(180deg, #fffaf0 0%, #ffecc7 100%)"},
+  green:{night:false,bg:"linear-gradient(180deg, #f6fff4 0%, #e1f5df 100%)"},
+  violet:{night:false,bg:"linear-gradient(180deg, #fbf7ff 0%, #eee2ff 100%)"},
+  autumn:{night:false,bg:"linear-gradient(180deg, #fffaf2 0%, #fde8cf 100%)"}
+};
+
+/* ---------------- drawing helpers ---------------- */
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const rgbOf = (hex) => { const n = parseInt(hex.slice(1, 7), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgba = (hex, a) => { const [r, g, b] = rgbOf(hex); return "rgba(" + r + "," + g + "," + b + "," + a + ")"; };
+/* lighter (k > 0) or darker (k < 0) */
+const lift = (hex, k) => {
+  const [r, g, b] = rgbOf(hex);
+  const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+  return "rgb(" + f(r) + "," + f(g) + "," + f(b) + ")";
+};
+const sprites = new Map();
+/* a soft round glow in one colour, drawn once and reused */
+const glow = (color) => {
+  let s = sprites.get(color);
+  if (s) return s;
+  s = document.createElement("canvas"); s.width = s.height = 64;
+  const g = s.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(color, 1)); gr.addColorStop(0.2, rgba(color, 0.6));
+  gr.addColorStop(0.5, rgba(color, 0.16)); gr.addColorStop(1, rgba(color, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  sprites.set(color, s);
+  return s;
+};
+const blit = (g, color, x, y, r) => g.drawImage(glow(color), x - r, y - r, r * 2, r * 2);
+/* rounded rectangle path (r is a number or [tl, tr, br, bl]); works where ctx.roundRect is missing */
+function rrect(g, x, y, w, h, r) {
+  const q = Array.isArray(r) ? r : [r, r, r, r], a = q[0], b = q[1], c = q[2], d = q[3];
+  g.moveTo(x + a, y); g.lineTo(x + w - b, y); g.quadraticCurveTo(x + w, y, x + w, y + b);
+  g.lineTo(x + w, y + h - c); g.quadraticCurveTo(x + w, y + h, x + w - c, y + h);
+  g.lineTo(x + d, y + h); g.quadraticCurveTo(x, y + h, x, y + h - d);
+  g.lineTo(x, y + a); g.quadraticCurveTo(x, y, x + a, y); g.closePath();
+}
+/* an effect: it steps, draws over the calendar, and can paint a backdrop behind it */
+const fxOf = (step, draw, back) => ({ dying: false, alpha: 1, step, draw, back });
+
+/* ================= effects ================= */
+
+/* Christmas: snow, settling in a drift */
+function snowFx({ W, H }) {
+  const flakes = [];
+  const B = 3, n = Math.ceil(W / B) + 2, drift = new Float32Array(n);
+  let t = 0, acc = 0;
+  const add = () => {
+    const z = 0.25 + Math.pow(Math.random(), 1.5) * 0.75;
+    flakes.push({ x: rand(-30, W + 10), y: rand(-30, -4), z, r: 0.7 + z * 2.3, vy: 34 + z * 62, ph: rand(0, 6.28), fr: rand(0.5, 1.3),
+      rot: rand(0, 6.28), vr: rand(-0.8, 0.8), crystal: z > 0.88 && Math.random() < 0.4 });
+  };
+  [1568, 1319, 1175, 1047, 1319, 1568, 2093].forEach((f, i) => sfx.note(f, { at: i * 0.17, dur: 1.2, gain: 0.026, bell: 0.85 }));
+  const crystal = (g, x, y, s, rot, a) => {
+    g.globalAlpha = a * 0.5; blit(g, "#cfe3ff", x, y, s * 1.8);
+    g.save(); g.translate(x, y); g.rotate(rot);
+    g.globalAlpha = a; g.strokeStyle = "#ffffff"; g.lineWidth = Math.max(0.8, s * 0.15); g.lineCap = "round";
+    g.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const an = (k * Math.PI) / 3, cx = Math.cos(an), sy = Math.sin(an);
+      g.moveTo(0, 0); g.lineTo(cx * s, sy * s);
+      const bx = cx * s * 0.55, by = sy * s * 0.55, l = s * 0.34;
+      for (const sg of [-1, 1]) { const a2 = an + sg * 0.85; g.moveTo(bx, by); g.lineTo(bx + Math.cos(a2) * l, by + Math.sin(a2) * l); }
+    }
+    g.stroke(); g.restore();
+  };
+  return fxOf(
+    (dt) => {
+      t += dt; acc += (t < 6 ? 80 : 26) * dt;
+      while (acc > 1 && flakes.length < 340) { acc--; add(); }
+      const wind = 9 + Math.sin(t * 0.35) * 9;
+      for (let i = flakes.length - 1; i >= 0; i--) {
+        const f = flakes[i];
+        f.y += f.vy * dt; f.x += (wind * f.z + Math.sin(t * f.fr + f.ph) * 16 * f.z) * dt; f.rot += f.vr * dt;
+        const bi = Math.max(0, Math.min(n - 1, Math.round(f.x / B)));
+        if (f.y >= H - drift[bi] - f.r * 0.4) {
+          if (f.x > 0 && f.x < W)
+            for (let k = -3; k <= 3; k++) {
+              const j = bi + k;
+              if (j >= 0 && j < n) drift[j] = Math.min(20, drift[j] + f.r * 0.32 * (1 - Math.abs(k) * 0.22));
+            }
+          flakes.splice(i, 1);
+        } else if (f.x > W + 30) f.x = -20;
+      }
+      for (let i = 1; i < n - 1; i++) drift[i] += (drift[i - 1] + drift[i + 1] - 2 * drift[i]) * Math.min(0.45, dt * 6);
+      return true;
+    },
+    (g, A) => {
+      g.beginPath(); g.moveTo(-2, H + 2);
+      for (let i = 0; i < n; i++) g.lineTo(i * B, H - drift[i]);
+      g.lineTo(W + 2, H + 2); g.closePath();
+      const gr = g.createLinearGradient(0, H - 22, 0, H);
+      gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#c6d8f5");
+      g.fillStyle = gr; g.globalAlpha = A * 0.96; g.fill();
+      for (const f of flakes) {
+        const a = A * (0.4 + 0.6 * f.z);
+        if (f.crystal) crystal(g, f.x, f.y, 2.6 + f.z * 4.4, f.rot, a);
+        else { g.globalAlpha = a; blit(g, "#ffffff", f.x, f.y, f.r * 2.6); }
+      }
+    }
+  );
+}
+
+/* New Year's Eve: fireworks */
+function fireworksFx({ W, H, ox, still, o }) {
+  const G = 230;
+  const rockets = [], parts = [], flashes = [];
+  const PAL = o && o.pal ? o.pal.map((c, i, a) => [c, a[(i + 1) % a.length]]) : [
+    ["#ff4d6d","#ffd166"],["#64d2ff","#ffffff"],["#c77dff","#ff8fd8"],["#5cff9d","#e6ff8a"],["#ffd60a","#ff9f0a"],["#ffffff","#9ad8ff"]];
+  let t = 0, next = 0.1, n = 0;
+  const launch = () => {
+    const x = n === 0 ? ox : rand(W * 0.14, W * 0.86);
+    const ty = rand(H * 0.1, H * 0.4), y0 = H + 6;
+    rockets.push({ x, y: y0, vx: rand(-18, 18), vy: -Math.sqrt(2 * G * (y0 - ty)), hx: x, hy: y0, pal: pick(PAL), type: n === 0 ? 0 : Math.floor(Math.random() * 4) });
+    n++;
+    sfx.whoosh(260, 1100, { dur: 0.8, gain: 0.018 });
+  };
+  const burst = (r) => {
+    const x = r.x, y = r.y, type = r.type;
+    const count = type === 2 ? 90 : type === 1 ? 54 : 110;
+    const sp = type === 2 ? 140 : rand(150, 215);
+    for (let i = 0; i < count; i++) {
+      let vx, vy;
+      if (type === 1) {
+        const a = (i / count) * Math.PI * 2 + rand(-0.04, 0.04), k = rand(0.92, 1.04);
+        vx = Math.cos(a) * sp * k; vy = Math.sin(a) * sp * 0.5 * k;
+      } else {
+        const u = rand(-1, 1), th = rand(0, Math.PI * 2), s = Math.sqrt(1 - u * u), k = rand(0.9, 1);
+        vx = s * Math.cos(th) * sp * k; vy = s * Math.sin(th) * sp * k;
+      }
+      const willow = type === 2;
+      parts.push({ x, y, hx: x, hy: y, vx, vy, life: 0, max: willow ? rand(2.2, 3) : rand(1.3, 1.9),
+        col: willow ? pick(["#ffd27a","#ffb347","#ffe7a8"]) : Math.random() < 0.72 ? r.pal[0] : r.pal[1],
+        w: willow ? 1.3 : 1.8, drag: willow ? 2.3 : 1.25, k: willow ? 3.2 : 11, crackle: type === 3 && Math.random() < 0.55, tw: rand(0, 6) });
+    }
+    flashes.push({ x, y, col: r.pal[0], a: 1 });
+    sfx.note(62, { dur: 1.1, gain: 0.16, bell: 0, glide: 34 });
+    sfx.whoosh(3600, 600, { dur: 0.6, gain: 0.03 });
+    if (type === 3) for (let i = 0; i < 12; i++) sfx.tick({ at: 0.85 + Math.random() * 0.7, freq: rand(2600, 5200), gain: 0.012 });
+  };
+  return fxOf(
+    (dt) => {
+      t += dt; next -= dt;
+      if (next <= 0) { launch(); next = t < 6 ? rand(0.45, 0.85) : rand(1.6, 3); }
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.vy += G * dt; r.x += r.vx * dt; r.y += r.vy * dt;
+        r.hx += (r.x - r.hx) * Math.min(1, dt * 9); r.hy += (r.y - r.hy) * Math.min(1, dt * 9);
+        if (r.vy > -28) { burst(r); rockets.splice(i, 1); }
+      }
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.life += dt;
+        const d = Math.exp(-p.drag * dt);
+        p.vx *= d; p.vy = p.vy * d + 72 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        p.hx += (p.x - p.hx) * Math.min(1, dt * p.k); p.hy += (p.y - p.hy) * Math.min(1, dt * p.k);
+        if (p.crackle && p.life > p.max * 0.55) {
+          p.crackle = false;
+          for (let k = 0; k < 3; k++)
+            parts.push({ x: p.x, y: p.y, hx: p.x, hy: p.y, vx: rand(-60, 60), vy: rand(-60, 60), life: 0, max: rand(0.25, 0.45),
+              col: "#fff6dc", w: 1, drag: 3, k: 20, crackle: false, tw: rand(0, 6) });
+        }
+        if (p.life > p.max) parts.splice(i, 1);
+      }
+      for (let i = flashes.length - 1; i >= 0; i--) if ((flashes[i].a -= dt * 2.4) <= 0) flashes.splice(i, 1);
+      return true;
+    },
+    (g, A) => {
+      g.globalCompositeOperation = "lighter";
+      if (!still) for (const f of flashes) { g.globalAlpha = A * f.a * 0.4; blit(g, f.col, f.x, f.y, 190); }
+      g.lineCap = "round";
+      if (!still) for (const r of rockets) {
+        g.globalAlpha = A * 0.9; g.strokeStyle = "#ffd9a0"; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(r.hx, r.hy + 10); g.lineTo(r.x, r.y); g.stroke();
+        blit(g, "#ffe2b0", r.x, r.y, 6);
+      }
+      for (const p of parts) {
+        const k = 1 - p.life / p.max;
+        let a = k * k * 1.4;
+        if (p.max < 0.5) a *= 0.55 + 0.45 * Math.sin(p.life * 60 + p.tw);
+        g.globalAlpha = Math.min(1, A * a);
+        g.strokeStyle = p.col; g.lineWidth = p.w * (0.55 + 0.45 * k);
+        g.beginPath(); g.moveTo(p.hx, p.hy); g.lineTo(p.x, p.y); g.stroke();
+        blit(g, p.col, p.x, p.y, 3.2 * (0.5 + k * 0.5));
+      }
+    }
+  );
+}
+
+/* New Year's Day (and birthdays): confetti out of the date */
+function confettiFx(c, count, rain, quiet) {
+  count = count == null ? 160 : count; rain = rain == null ? 60 : rain;
+  const { W, H, ox, oy, o } = c;
+  const COLS = (o && o.pal) || ["#f5c542","#ffd60a","#e8a400","#ff375f","#0a84ff","#30d158","#bf5af2","#ff9f0a","#ffe08a"];
+  const ps = [];
+  const mk = (x, y, vx, vy, delay) => {
+    const col = pick(COLS), shape = Math.random() < 0.65 ? 0 : Math.random() < 0.5 ? 1 : 2;
+    ps.push({ x, y, vx, vy, rot: rand(0, 6.28), vr: rand(-8, 8), fl: rand(0, 6.28), vf: rand(6, 14),
+      w: shape === 2 ? 3 : rand(5, 8), h: shape === 2 ? rand(12, 17) : rand(8, 12), col, back: lift(col, -0.3), shape, delay });
+  };
+  for (let i = 0; i < count; i++) {
+    const a = -Math.PI / 2 + rand(-0.95, 0.95), sp = rand(360, 820);
+    mk(ox, oy, Math.cos(a) * sp, Math.sin(a) * sp, 0);
+  }
+  for (let i = 0; i < rain; i++) mk(rand(0, W), rand(-60, -10), rand(-20, 20), rand(30, 110), 0.35 + Math.random() * 1.2);
+  if (!quiet) {
+    sfx.note(170, { glide: 70, dur: 0.14, gain: 0.12, bell: 0 });
+    sfx.whoosh(2600, 500, { dur: 0.35, gain: 0.04 });
+    [784, 988, 1175, 1568].forEach((f, i) => sfx.note(f, { at: 0.12 + i * 0.08, dur: 0.55, gain: 0.03, bell: 0.6 }));
+  }
+  let t = 0;
+  return fxOf(
+    (dt) => {
+      t += dt;
+      for (let i = ps.length - 1; i >= 0; i--) {
+        const p = ps[i];
+        if (t < p.delay) continue;
+        const d = Math.exp(-3 * dt);
+        p.vx *= d; p.vy = p.vy * d + 430 * dt; p.fl += p.vf * dt; p.rot += p.vr * dt;
+        p.x += p.vx * dt + Math.sin(p.fl * 0.5) * 26 * dt; p.y += p.vy * dt;
+        if (p.y > H + 30) ps.splice(i, 1);
+      }
+      return ps.length > 0;
+    },
+    (g, A) => {
+      g.globalAlpha = A;
+      for (const p of ps) {
+        if (t < p.delay) continue;
+        const cc = Math.cos(p.fl);
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.max(0.08, Math.abs(cc)));
+        g.fillStyle = cc > 0 ? p.col : p.back;
+        if (p.shape === 1) { g.beginPath(); g.arc(0, 0, 3.6, 0, Math.PI * 2); g.fill(); }
+        else g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Valentine's Day: hearts */
+function heartsFx({ W, H, ox, oy, o }) {
+  const hs = [];
+  const COLS = (o && o.pal) || ["#ff375f","#ff5c7f","#ff8aa5","#e8174a","#ffb3c4"];
+  for (let i = 0; i < 18; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(110, 260);
+    hs.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, s: rand(6, 12), ph: rand(0, 6), age: 0, col: pick(COLS), float: false });
+  }
+  let t = 0, acc = 0;
+  const rings = [0, 0.18];
+  [659, 880, 1047, 1319].forEach((f, i) => sfx.note(f, { at: i * 0.13, dur: 0.8, gain: 0.032, bell: 0.4 }));
+  const heart = (g, s) => {
+    g.beginPath(); g.moveTo(0, s * 0.9);
+    g.bezierCurveTo(-s * 1.25, s * 0.05, -s * 0.85, -s * 1.0, 0, -s * 0.35);
+    g.bezierCurveTo(s * 0.85, -s * 1.0, s * 1.25, s * 0.05, 0, s * 0.9);
+    g.closePath();
+  };
+  return fxOf(
+    (dt) => {
+      t += dt; acc += (t < 4 ? 9 : t < 30 ? 0.8 : 0) * dt;
+      while (acc > 1) {
+        acc--;
+        hs.push({ x: rand(16, W - 16), y: H + 20, vx: 0, vy: rand(-55, -95), s: rand(6, 13), ph: rand(0, 6), age: 0, col: pick(COLS), float: true });
+      }
+      for (let i = hs.length - 1; i >= 0; i--) {
+        const h = hs[i];
+        h.age += dt;
+        const d = Math.exp(-2.4 * dt);
+        h.vx *= d; h.vy = h.float ? h.vy : h.vy * d - 40 * dt;
+        h.x += (h.vx + Math.sin(h.age * 2.2 + h.ph) * 18) * dt; h.y += h.vy * dt;
+        if (h.y < -30 || h.age > 9) hs.splice(i, 1);
+      }
+      return t < 30 || hs.length > 0;
+    },
+    (g, A) => {
+      rings.forEach((d) => {
+        const k = (t - d) / 0.9;
+        if (k <= 0 || k >= 1) return;
+        g.globalAlpha = A * (1 - k) * 0.6; g.strokeStyle = "#ff375f"; g.lineWidth = 2;
+        g.beginPath(); g.arc(ox, oy, 18 + k * 80, 0, Math.PI * 2); g.stroke();
+      });
+      for (const h of hs) {
+        const pop = Math.min(1, h.age / 0.3);
+        const sc = h.s * (0.4 + 0.6 * (1 - Math.pow(1 - pop, 3))) * (1 + 0.06 * Math.sin(h.age * 6 + h.ph));
+        const fade = Math.min(1, (h.y + 20) / 60, (9 - h.age) / 1.5);
+        g.globalAlpha = A * Math.max(0, fade);
+        g.save(); g.translate(h.x, h.y); g.rotate(Math.sin(h.age * 2 + h.ph) * 0.18);
+        heart(g, sc); g.fillStyle = h.col; g.fill();
+        g.globalAlpha *= 0.5; g.fillStyle = "#ffffff";
+        g.beginPath(); g.ellipse(-sc * 0.42, -sc * 0.42, sc * 0.2, sc * 0.12, -0.6, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Halloween: bats past a rising moon */
+function batsFx({ W, H, ox, oy }) {
+  const bats = [];
+  for (let i = 0; i < 18; i++) {
+    const a = rand(-Math.PI * 0.95, -Math.PI * 0.05), sp = rand(110, 220);
+    bats.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ph: rand(0, 6), fs: rand(10, 15), s: rand(1.3, 2.4), age: 0, delay: i * 0.07 });
+  }
+  const fog = Array.from({ length: 7 }, (_, i) => ({ x: (i / 6) * W, y: H - rand(0, 40), r: rand(70, 120), v: rand(6, 14) * (i % 2 ? 1 : -1) }));
+  let t = 0, next = 4;
+  sfx.note(110, { dur: 1.9, gain: 0.05, bell: 0, type: "triangle", glide: 96 });
+  for (let i = 0; i < 6; i++) sfx.whoosh(900, 320, { at: 0.08 + i * 0.12, dur: 0.22, gain: 0.018 });
+  const bat = (g, b) => {
+    const f = Math.sin(b.ph), wy = -f * 3.2;
+    g.save(); g.translate(b.x, b.y); g.scale(b.s * (b.vx < 0 ? -1 : 1), b.s);
+    g.beginPath();
+    for (const sg of [1, -1]) {
+      g.moveTo(sg * 0.6, -0.6);
+      g.quadraticCurveTo(sg * 3, -1.8 + wy * 0.5, sg * 6.2, -0.8 + wy);
+      g.quadraticCurveTo(sg * 5.4, 0.5 + wy * 0.4, sg * 4.6, 1.3 + wy * 0.2);
+      g.quadraticCurveTo(sg * 3.8, 0.4 + wy * 0.1, sg * 2.9, 1.5);
+      g.quadraticCurveTo(sg * 2, 0.6, sg * 0.6, 1.3);
+      g.closePath();
+    }
+    g.moveTo(1.1, 0); g.ellipse(0, 0.2, 1.1, 1.8, 0, 0, Math.PI * 2);
+    g.moveTo(-0.9, -1.2); g.lineTo(-0.6, -2.6); g.lineTo(-0.1, -1.5); g.lineTo(0.1, -1.5); g.lineTo(0.6, -2.6); g.lineTo(0.9, -1.2);
+    g.fillStyle = "#0b0612"; g.fill(); g.restore();
+  };
+  return fxOf(
+    (dt) => {
+      t += dt; next -= dt;
+      if (next <= 0) {
+        next = rand(3, 5);
+        const left = Math.random() < 0.5;
+        bats.push({ x: left ? -20 : W + 20, y: rand(H * 0.1, H * 0.5), vx: (left ? 1 : -1) * rand(90, 140), vy: rand(-15, 15), ph: 0, fs: rand(10, 14), s: rand(1.2, 1.9), age: 0, delay: 0 });
+        sfx.whoosh(800, 320, { dur: 0.25, gain: 0.012 });
+      }
+      for (let i = bats.length - 1; i >= 0; i--) {
+        const b = bats[i];
+        if (t < b.delay) continue;
+        b.age += dt; b.ph += b.fs * dt;
+        b.vy += Math.sin(b.age * 4 + b.fs) * 60 * dt; b.vx *= 1 + dt * 0.25;
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        if (b.x < -60 || b.x > W + 60 || b.y < -60 || b.y > H + 60) bats.splice(i, 1);
+      }
+      for (const f of fog) {
+        f.x += f.v * dt;
+        if (f.x < -f.r) f.x = W + f.r;
+        if (f.x > W + f.r) f.x = -f.r;
+      }
+      return true;
+    },
+    (g, A) => { g.globalAlpha = A; for (const b of bats) if (t >= b.delay) bat(g, b); },
+    (g, A) => {
+      const mx = W * 0.8, my = H * 0.13 + 18 * (1 - Math.min(1, t / 1.6)), mr = 26, rise = Math.min(1, t / 1.2);
+      g.globalAlpha = A * rise * 0.45; blit(g, "#ff8a3d", mx, my, mr * 5);
+      g.globalAlpha = A * rise * 0.85;
+      const mg = g.createRadialGradient(mx - 8, my - 8, 2, mx, my, mr);
+      mg.addColorStop(0, "#f7a65c"); mg.addColorStop(1, "#c8642c");
+      g.fillStyle = mg; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(120,50,20,.22)";
+      [[-7,-4,5],[8,6,4],[2,-10,3],[-4,10,3]].forEach(([dx, dy, r]) => { g.beginPath(); g.arc(mx + dx, my + dy, r, 0, Math.PI * 2); g.fill(); });
+      for (const f of fog) { g.globalAlpha = A * 0.16 * Math.min(1, t / 1.5); blit(g, "#d9c6ff", f.x, f.y, f.r); }
+    }
+  );
+}
+
+/* Diwali: string lights, a sparkler, lanterns */
+function lightsFx({ W, H, ox, oy }) {
+  const BULB = ["#ffd36e","#ff9f0a","#ff6b5a","#fff1c9","#ffb347"];
+  const bulbs = [];
+  const swags = [[0, W / 2, 26], [W / 2, W, 26]];
+  const wires = [];
+  swags.forEach(([a, b, sag]) => {
+    wires.push([a, b, sag]);
+    const len = b - a, count = Math.round(len / 17);
+    for (let i = 1; i < count; i++) {
+      const u = i / count, x = a + u * len, y = -2 + sag * 4 * u * (1 - u);
+      bulbs.push({ x, y: y + 4, col: BULB[i % BULB.length], on: x / W, ph: rand(0, 6), rate: rand(1.5, 3.2) });
+    }
+  });
+  const sparks = [], lanterns = [];
+  let t = 0, acc = 0, lacc = 0;
+  [523, 587, 659, 784, 880, 1047, 1175, 1319].forEach((f, i) => sfx.note(f, { at: i * 0.12, dur: 0.9, gain: 0.022, bell: 0.9 }));
+  for (let i = 0; i < 26; i++) sfx.tick({ at: 0.2 + i * 0.11 + Math.random() * 0.05, freq: rand(3200, 6200), gain: 0.008 });
+  return fxOf(
+    (dt) => {
+      t += dt;
+      if (t < 3.2) {
+        acc += 170 * dt;
+        while (acc > 1) {
+          acc--;
+          const a = rand(0, Math.PI * 2), sp = rand(50, 230);
+          sparks.push({ x: ox, y: oy, hx: ox, hy: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0, max: rand(0.3, 0.7), col: Math.random() < 0.6 ? "#ffd27a" : "#fff4d6" });
+        }
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.life += dt;
+        const d = Math.exp(-1.6 * dt);
+        s.vx *= d; s.vy = s.vy * d + 170 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+        s.hx += (s.x - s.hx) * Math.min(1, dt * 16); s.hy += (s.y - s.hy) * Math.min(1, dt * 16);
+        if (s.life > s.max) sparks.splice(i, 1);
+      }
+      lacc += (t < 4 ? 3.2 : 1.1) * dt;
+      while (lacc > 1) { lacc--; lanterns.push({ x: rand(20, W - 20), y: H + 20, vy: rand(-22, -38), ph: rand(0, 6), s: rand(0.8, 1.25), age: 0 }); }
+      for (let i = lanterns.length - 1; i >= 0; i--) {
+        const l = lanterns[i];
+        l.age += dt; l.y += l.vy * dt; l.x += Math.sin(l.age * 0.9 + l.ph) * 8 * dt;
+        if (l.y < -30) lanterns.splice(i, 1);
+      }
+      return true;
+    },
+    (g, A) => {
+      g.globalCompositeOperation = "lighter";
+      for (const l of lanterns) {
+        const fade = Math.min(1, l.age / 1.2, (l.y + 20) / 80), fl = 0.85 + 0.15 * Math.sin(l.age * 9 + l.ph);
+        g.globalAlpha = A * fade * 0.55 * fl; blit(g, "#ff9a3c", l.x, l.y, 20 * l.s);
+        g.globalAlpha = A * fade * 0.95;
+        const w = 6 * l.s, h = 8 * l.s;
+        const lg = g.createLinearGradient(0, l.y - h / 2, 0, l.y + h / 2);
+        lg.addColorStop(0, "#ffe0a0"); lg.addColorStop(1, "#ff7a1a");
+        g.fillStyle = lg; g.beginPath(); rrect(g, l.x - w / 2, l.y - h / 2, w, h, 2 * l.s); g.fill();
+      }
+      g.globalCompositeOperation = "source-over";
+      g.globalAlpha = A * Math.min(1, t / 0.6) * 0.5; g.strokeStyle = "rgba(255,220,170,.55)"; g.lineWidth = 1;
+      for (const [a, b, sag] of wires) { g.beginPath(); g.moveTo(a, 2); g.quadraticCurveTo((a + b) / 2, 2 + sag * 2, b, 2); g.stroke(); }
+      g.globalCompositeOperation = "lighter";
+      for (const b of bulbs) {
+        const on = Math.max(0, Math.min(1, (t - b.on * 1.1) / 0.25));
+        if (on <= 0) continue;
+        const tw = 0.6 + 0.4 * Math.sin(t * b.rate + b.ph);
+        g.globalAlpha = A * on * tw * 0.85; blit(g, b.col, b.x, b.y, 11);
+        g.globalAlpha = A * on; blit(g, "#fff8e6", b.x, b.y, 2.4);
+      }
+      g.lineCap = "round";
+      for (const s of sparks) {
+        const k = 1 - s.life / s.max;
+        g.globalAlpha = A * k; g.strokeStyle = s.col; g.lineWidth = 1.3;
+        g.beginPath(); g.moveTo(s.hx, s.hy); g.lineTo(s.x, s.y); g.stroke();
+      }
+      if (t < 3.3) { g.globalAlpha = A * Math.min(1, (3.3 - t) * 2) * (0.75 + 0.25 * Math.sin(t * 40)); blit(g, "#ffcf7a", ox, oy, 30); }
+    }
+  );
+}
+
+/* Holi: clouds of coloured powder */
+function coloursFx({ W, H, ox, oy }) {
+  const COLS = ["#ff2d95","#ffd60a","#2ecc71","#0a84ff","#a64dff","#ff8a00"];
+  const clouds = [], dust = [];
+  const times = [0, 0.35, 0.7, 1.05, 1.45, 1.85];
+  const spots = times.map((_, i) => (i === 0 ? [ox, oy] : [rand(W * 0.12, W * 0.88), rand(H * 0.12, H * 0.8)]));
+  const cols = COLS.slice().sort(() => Math.random() - 0.5);
+  let t = 0, fired = 0;
+  const burst = (i) => {
+    const x = spots[i][0], y = spots[i][1], col = cols[i % cols.length];
+    for (let k = 0; k < 13; k++) { const a = rand(0, Math.PI * 2), sp = rand(40, 170); clouds.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r0: rand(14, 26), col, born: t }); }
+    for (let k = 0; k < 44; k++) { const a = rand(0, Math.PI * 2), sp = rand(120, 380); dust.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, s: rand(0.8, 2.2), col, born: t }); }
+    sfx.whoosh(1300, 200, { dur: 0.4, gain: 0.05 });
+    sfx.note(pick([659, 784, 880, 988, 1175]), { dur: 0.5, gain: 0.025, bell: 0.5 });
+  };
+  return fxOf(
+    (dt) => {
+      t += dt;
+      while (fired < times.length && t >= times[fired]) burst(fired++);
+      const d = Math.exp(-2.4 * dt);
+      for (const c of clouds) { c.vx *= d; c.vy = c.vy * d - 6 * dt; c.x += c.vx * dt; c.y += c.vy * dt; }
+      for (const p of dust) { p.vx *= Math.exp(-2 * dt); p.vy = p.vy * Math.exp(-2 * dt) + 60 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+      return t < 6.5;
+    },
+    (g, A) => {
+      g.globalCompositeOperation = "multiply";
+      for (const c of clouds) {
+        const age = t - c.born, r = c.r0 + 72 * (1 - Math.exp(-age * 1.5));
+        const a = Math.min(1, age * 6) * Math.max(0, 1 - Math.max(0, age - 2.2) / 1.8);
+        g.globalAlpha = A * a * 0.34; blit(g, c.col, c.x, c.y, r);
+      }
+      g.globalCompositeOperation = "source-over";
+      for (const p of dust) {
+        const age = t - p.born, a = Math.max(0, 1 - age / 1.8);
+        if (a <= 0) continue;
+        g.globalAlpha = A * a * 0.8; g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, p.s, 0, Math.PI * 2); g.fill();
+      }
+    }
+  );
+}
+
+/* a petal, a clover leaf, a maple-ish leaf or a marigold head, centred, size s */
+function drawPetal(g, shape, s, col) {
+  g.fillStyle = col; g.beginPath();
+  if (shape === "clover") {
+    for (let k = 0; k < 3; k++) {
+      g.save(); g.rotate((k * Math.PI * 2) / 3);
+      g.moveTo(0, 0);
+      g.bezierCurveTo(-s * 0.9, -s * 0.5, -s * 0.55, -s * 1.25, 0, -s * 0.75);
+      g.bezierCurveTo(s * 0.55, -s * 1.25, s * 0.9, -s * 0.5, 0, 0);
+      g.restore();
+    }
+    g.fill();
+    g.strokeStyle = lift(col, -0.3); g.lineWidth = Math.max(0.6, s * 0.12);
+    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(s * 0.2, s * 0.6, s * 0.1, s * 1.05); g.stroke();
+  } else if (shape === "leaf") {
+    const N = 60;
+    for (let i = 0; i <= N; i++) {
+      const th = (i / N) * Math.PI * 2 - Math.PI / 2;
+      const lobe = Math.pow(Math.abs(Math.cos((th + Math.PI / 2) * 2.5)), 0.6);
+      const r = s * (0.55 + 0.6 * lobe) * (th > Math.PI * 0.3 && th < Math.PI * 0.7 ? 0.55 : 1);
+      const x = Math.cos(th) * r, y = Math.sin(th) * r;
+      if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    }
+    g.closePath(); g.fill();
+    g.strokeStyle = lift(col, -0.28); g.lineWidth = Math.max(0.5, s * 0.08);
+    g.beginPath(); g.moveTo(0, s * 1.1); g.lineTo(0, -s * 0.9);
+    g.moveTo(0, 0); g.lineTo(-s * 0.7, -s * 0.45); g.moveTo(0, 0); g.lineTo(s * 0.7, -s * 0.45); g.stroke();
+  } else if (shape === "marigold") {
+    const N = 48;
+    for (let i = 0; i <= N; i++) {
+      const th = (i / N) * Math.PI * 2;
+      const r = s * (0.8 + 0.2 * Math.sin(th * 9)) * (0.92 + 0.08 * Math.sin(th * 23));
+      if (i) g.lineTo(Math.cos(th) * r, Math.sin(th) * r); else g.moveTo(Math.cos(th) * r, Math.sin(th) * r);
+    }
+    g.closePath(); g.fill();
+    g.fillStyle = lift(col, -0.22); g.beginPath(); g.arc(0, 0, s * 0.42, 0, Math.PI * 2); g.fill();
+    g.fillStyle = lift(col, 0.25); g.beginPath(); g.arc(-s * 0.12, -s * 0.12, s * 0.16, 0, Math.PI * 2); g.fill();
+  } else {
+    g.moveTo(0, -s); g.lineTo(s * 0.18, -s * 0.78);
+    g.bezierCurveTo(s * 0.9, -s * 0.7, s * 0.75, s * 0.75, 0, s);
+    g.bezierCurveTo(-s * 0.75, s * 0.75, -s * 0.9, -s * 0.7, -s * 0.18, -s * 0.78);
+    g.closePath(); g.fill();
+  }
+}
+
+/* spring, and every other day that falls like petals */
+function petalsFx({ W, H, ox, oy, o }) {
+  const PAL = (o && o.pal) || ["#ffc4d4","#ffb0c4","#ffd9e3"];
+  const shape = (o && o.shape) || "petal";
+  const ps = [];
+  for (let i = 0; i < 20; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(40, 140);
+    ps.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: rand(0, 6), vr: rand(-2, 2), fl: rand(0, 6), vf: rand(3, 6), s: rand(4, 7) * (shape === "petal" ? 1 : 1.35), age: 0, col: pick(PAL) });
+  }
+  let t = 0, acc = 0;
+  sfx.whoosh(380, 900, { dur: 1.6, gain: 0.02 });
+  [880, 988, 1175, 1319, 1568].forEach((f, i) => sfx.note(f, { at: i * 0.22, dur: 1, gain: 0.02, bell: 0.5 }));
+  return fxOf(
+    (dt) => {
+      t += dt; acc += (t < 5 ? 20 : 2.5) * dt;
+      while (acc > 1) {
+        acc--;
+        const fromLeft = Math.random() < 0.35;
+        ps.push({ x: fromLeft ? -16 : rand(-20, W * 0.85), y: fromLeft ? rand(0, H * 0.6) : -16, vx: rand(28, 60), vy: rand(26, 54), rot: rand(0, 6), vr: rand(-2, 2), fl: rand(0, 6), vf: rand(3, 6), s: rand(4, 7.5) * (shape === "petal" ? 1 : 1.35), age: 0, col: pick(PAL) });
+      }
+      const gust = 24 + Math.sin(t * 0.7) * 22;
+      for (let i = ps.length - 1; i >= 0; i--) {
+        const p = ps[i];
+        p.age += dt;
+        p.vx += (gust - p.vx) * Math.min(1, dt * 0.8); p.vy += (42 - p.vy) * Math.min(1, dt * 0.8);
+        p.fl += p.vf * dt; p.rot += p.vr * dt;
+        p.x += (p.vx + Math.sin(p.fl * 0.6) * 18) * dt; p.y += p.vy * dt;
+        if (p.y > H + 20 || p.x > W + 20) ps.splice(i, 1);
+      }
+      return true;
+    },
+    (g, A) => {
+      for (const p of ps) {
+        const c = Math.cos(p.fl);
+        g.globalAlpha = A * Math.min(1, p.age * 3) * 0.95;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.max(0.15, Math.abs(c)));
+        drawPetal(g, shape, p.s, c > 0 ? p.col : lift(p.col, -0.15));
+        g.restore();
+      }
+    }
+  );
+}
+
+/* birthdays and Father's Day: balloons and confetti */
+function balloonsFx(c) {
+  const { W, H } = c;
+  const COLS = ["#ff375f","#0a84ff","#ffcc00","#30d158","#bf5af2","#ff9f0a"];
+  const bs = Array.from({ length: 11 }, (_, i) => ({ x: ((i + 0.5) / 11) * W + rand(-10, 10), y: H + 40, vy: rand(-80, -130), r: rand(13, 19), col: COLS[i % COLS.length], ph: rand(0, 6), delay: rand(0, 1.6), age: 0 }));
+  const conf = confettiFx(c, 90, 0, true);
+  let t = 0;
+  sfx.note(200, { glide: 90, dur: 0.12, gain: 0.1, bell: 0 });
+  [523, 659, 784, 1047, 784, 1047].forEach((f, i) => sfx.note(f, { at: 0.1 + i * 0.12, dur: 0.6, gain: 0.03, bell: 0.5 }));
+  return fxOf(
+    (dt) => {
+      t += dt;
+      const more = conf.step(dt);
+      let up = false;
+      for (const b of bs) {
+        if (t < b.delay) { up = true; continue; }
+        b.age += dt; b.vy -= 8 * dt; b.y += b.vy * dt; b.x += Math.sin(b.age * 1.4 + b.ph) * 12 * dt;
+        if (b.y > -80) up = true;
+      }
+      return more || up;
+    },
+    (g, A) => {
+      for (const b of bs) {
+        if (t < b.delay) continue;
+        const sx = b.x + Math.sin(b.age * 2 + b.ph) * 6;
+        g.globalAlpha = A * 0.5; g.strokeStyle = "#8e8e93"; g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(b.x, b.y + b.r * 1.2); g.quadraticCurveTo(sx + 6, b.y + b.r * 1.2 + 24, sx, b.y + b.r * 1.2 + 50); g.stroke();
+        g.globalAlpha = A;
+        const gr = g.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.45, 1, b.x, b.y, b.r * 1.25);
+        gr.addColorStop(0, lift(b.col, 0.45)); gr.addColorStop(0.45, b.col); gr.addColorStop(1, lift(b.col, -0.3));
+        g.fillStyle = gr; g.beginPath(); g.ellipse(b.x, b.y, b.r, b.r * 1.18, 0, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.moveTo(b.x, b.y + b.r * 1.12); g.lineTo(b.x - 3, b.y + b.r * 1.28); g.lineTo(b.x + 3, b.y + b.r * 1.28); g.closePath();
+        g.fillStyle = lift(b.col, -0.2); g.fill();
+        g.globalAlpha = A * 0.55; g.fillStyle = "#ffffff";
+        g.beginPath(); g.ellipse(b.x - b.r * 0.4, b.y - b.r * 0.5, b.r * 0.18, b.r * 0.3, -0.5, 0, Math.PI * 2); g.fill();
+      }
+      conf.draw(g, A);
+    }
+  );
+}
+
+/* Lunar New Year, Mid-Autumn, Vesak: lanterns */
+function lanternsFx(c) {
+  const { W, H, o } = c;
+  const hang = o && o.mode === "hang";
+  const PAL = (o && o.pal) || ["#ff3b2f","#e8231b","#ff5a3c"];
+  const hung = hang ? [0.1, 0.3, 0.7, 0.9].map((u, i) => ({ x: u * W, len: [34, 54, 46, 30][i], r: [15, 18, 17, 14][i], a: rand(-0.4, 0.4), va: 0, drop: 0, delay: i * 0.12 })) : [];
+  const rising = [];
+  const gold = hang ? confettiFx(Object.assign({}, c, { o: { pal: ["#f5c542","#ffd60a","#ff3b30","#e8a400"] } }), 70, 30, true) : null;
+  let t = 0, acc = 0;
+  if (hang) {
+    for (let i = 0; i < 14; i++) sfx.tick({ at: i * 0.06 + Math.random() * 0.04, freq: rand(1800, 3600), gain: 0.03 });
+    [587, 659, 784, 880, 1175].forEach((f, i) => sfx.note(f, { at: 0.5 + i * 0.13, dur: 0.8, gain: 0.03, bell: 0.7 }));
+  } else [523, 659, 784, 988, 1047].forEach((f, i) => sfx.note(f, { at: i * 0.2, dur: 1.2, gain: 0.024, bell: 0.8 }));
+  const lantern = (g, x, y, r, col, A) => {
+    g.globalAlpha = A * 0.55; blit(g, "#ff6a3c", x, y, r * 3.2);
+    g.globalAlpha = A;
+    const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r * 1.2);
+    gr.addColorStop(0, "#ffb08a"); gr.addColorStop(0.45, col); gr.addColorStop(1, lift(col, -0.35));
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, r, r * 0.82, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = lift(col, -0.4); g.lineWidth = 0.8;
+    for (const k of [-0.55, 0, 0.55]) {
+      g.beginPath(); g.ellipse(x, y, r * Math.abs(k) || 0.5, r * 0.82, 0, -Math.PI / 2, Math.PI / 2, k < 0); g.stroke();
+    }
+    g.fillStyle = "#e9b949"; g.fillRect(x - r * 0.45, y - r * 0.82 - 3, r * 0.9, 4); g.fillRect(x - r * 0.45, y + r * 0.82 - 1, r * 0.9, 4);
+    g.strokeStyle = "#e9b949"; g.lineWidth = 1;
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x + k * 1.6, y + r * 0.82 + 3); g.lineTo(x + k * 1.9, y + r * 0.82 + 3 + r * 0.9); g.stroke(); }
+  };
+  return fxOf(
+    (dt) => {
+      t += dt;
+      if (gold) gold.step(dt);
+      for (const h of hung) {
+        if (t < h.delay) continue;
+        h.drop = Math.min(1, h.drop + dt * 2.2);
+        h.va += (-9.8 / (h.len / 30 + 1)) * Math.sin(h.a) * dt + Math.sin(t * 0.8 + h.x) * 0.3 * dt;
+        h.va *= Math.exp(-0.6 * dt); h.a += h.va * dt;
+      }
+      if (!hang) {
+        acc += (t < 4 ? 3.2 : 0.9) * dt;
+        while (acc > 1) { acc--; rising.push({ x: rand(18, W - 18), y: H + 30, vy: rand(-24, -42), ph: rand(0, 6), s: rand(0.75, 1.3), age: 0, col: pick(PAL) }); }
+        for (let i = rising.length - 1; i >= 0; i--) {
+          const l = rising[i];
+          l.age += dt; l.y += l.vy * dt; l.x += Math.sin(l.age * 0.8 + l.ph) * 9 * dt;
+          if (l.y < -40) rising.splice(i, 1);
+        }
+      }
+      return true;
+    },
+    (g, A) => {
+      if (gold) gold.draw(g, A);
+      for (const l of rising) {
+        const fade = Math.min(1, l.age / 1.2, (l.y + 30) / 90), fl = 0.85 + 0.15 * Math.sin(l.age * 8 + l.ph);
+        g.globalCompositeOperation = "lighter"; g.globalAlpha = A * fade * 0.5 * fl; blit(g, l.col, l.x, l.y, 26 * l.s);
+        g.globalCompositeOperation = "source-over"; g.globalAlpha = A * fade;
+        const w = 11 * l.s, h = 14 * l.s;
+        const lg = g.createLinearGradient(0, l.y - h / 2, 0, l.y + h / 2);
+        lg.addColorStop(0, lift(l.col, 0.5)); lg.addColorStop(1, l.col);
+        g.fillStyle = lg; g.beginPath(); rrect(g, l.x - w / 2, l.y - h / 2, w, h, [w * 0.45, w * 0.45, 2, 2]); g.fill();
+        g.globalAlpha = A * fade * 0.9; g.fillStyle = "#fff6d8";
+        g.beginPath(); g.ellipse(l.x, l.y + h * 0.28, w * 0.18, h * 0.12, 0, 0, Math.PI * 2); g.fill();
+      }
+    },
+    (g, A) => {
+      if (o && o.moon) {
+        const mx = W * 0.8, my = H * 0.14, rise = Math.min(1, t / 1.4);
+        g.globalAlpha = A * rise * 0.5; blit(g, "#ffd58a", mx, my, 120);
+        g.globalAlpha = A * rise;
+        const mg = g.createRadialGradient(mx - 6, my - 6, 2, mx, my, 26);
+        mg.addColorStop(0, "#fff8df"); mg.addColorStop(1, "#ffd88a");
+        g.fillStyle = mg; g.beginPath(); g.arc(mx, my, 26, 0, Math.PI * 2); g.fill();
+      }
+      for (const h of hung) {
+        if (t < h.delay) continue;
+        const e = 1 - Math.pow(1 - h.drop, 3), len = h.len * e;
+        const x = h.x + Math.sin(h.a) * len, y = -4 + Math.cos(h.a) * len + h.r * 0.82;
+        g.globalAlpha = A * 0.8; g.strokeStyle = "#e9b949"; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(h.x, -4); g.lineTo(x, y - h.r * 0.82 - 3); g.stroke();
+        lantern(g, x, y, h.r, PAL[0], A);
+      }
+    }
+  );
+}
+
+/* Ramadan and Eid: a crescent, stars and hanging lanterns */
+function crescentFx({ W, H, ox, oy }) {
+  const stars = Array.from({ length: 70 }, () => ({ x: rand(0, W), y: rand(0, H * 0.85), r: rand(0.4, 1.3), ph: rand(0, 6), f: rand(1, 3) }));
+  const fanous = [
+    { x: W * 0.07, len: 52, a: 0.25, va: 0, s: 1, col: "#ffcf6a" },
+    { x: W * 0.17, len: 30, a: -0.2, va: 0, s: 0.75, col: "#6ad1ff" },
+    { x: W * 0.95, len: 40, a: -0.3, va: 0, s: 0.9, col: "#ff8fb1" }
+  ];
+  const sparks = [];
+  for (let i = 0; i < 26; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(40, 150);
+    sparks.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rand(1.4, 2.6), s: rand(2, 4), rot: rand(0, 1) });
+  }
+  let t = 0;
+  [440, 554, 659, 880].forEach((f, i) => sfx.note(f, { at: i * 0.22, dur: 1.4, gain: 0.025, bell: 0.9, type: "triangle" }));
+  const star4 = (g, x, y, s, rot) => {
+    g.save(); g.translate(x, y); g.rotate(rot); g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const r = k % 2 ? s * 0.28 : s, th = (k / 8) * Math.PI * 2;
+      if (k) g.lineTo(Math.cos(th) * r, Math.sin(th) * r); else g.moveTo(Math.cos(th) * r, Math.sin(th) * r);
+    }
+    g.closePath(); g.fill(); g.restore();
+  };
+  return fxOf(
+    (dt) => {
+      t += dt;
+      for (const f of fanous) { f.va += -6 * Math.sin(f.a) * dt + Math.sin(t * 0.7 + f.x) * 0.25 * dt; f.va *= Math.exp(-0.5 * dt); f.a += f.va * dt; }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i];
+        p.life += dt; p.vx *= Math.exp(-1.8 * dt); p.vy = p.vy * Math.exp(-1.8 * dt) + 14 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt;
+        if (p.life > p.max) sparks.splice(i, 1);
+      }
+      return true;
+    },
+    (g, A) => {
+      g.fillStyle = "#ffe7a3";
+      for (const p of sparks) {
+        const k = 1 - p.life / p.max;
+        g.globalAlpha = A * k * (0.6 + 0.4 * Math.sin(p.life * 14));
+        star4(g, p.x, p.y, p.s * (0.6 + 0.4 * k), p.rot);
+      }
+    },
+    (g, A) => {
+      const intro = Math.min(1, t / 1.2);
+      for (const s of stars) {
+        g.globalAlpha = A * intro * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.f + s.ph)));
+        g.fillStyle = "#ffffff"; g.beginPath(); g.arc(s.x, s.y, s.r, 0, Math.PI * 2); g.fill();
+      }
+      const mx = W * 0.8, my = H * 0.14 + 10 * (1 - intro), mr = 22;
+      g.globalAlpha = A * intro * 0.45; blit(g, "#ffe39a", mx, my, mr * 4);
+      g.globalAlpha = A * intro; g.fillStyle = "#ffe9a8"; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+      g.globalCompositeOperation = "destination-out"; g.beginPath(); g.arc(mx + mr * 0.42, my - mr * 0.18, mr * 0.86, 0, Math.PI * 2); g.fill();
+      g.globalCompositeOperation = "source-over"; g.fillStyle = "#ffe9a8"; star4(g, mx + mr * 0.55, my - mr * 0.05, 5, 0);
+      for (const f of fanous) {
+        const x = f.x + Math.sin(f.a) * f.len * intro, y = Math.cos(f.a) * f.len * intro, s = f.s;
+        g.globalAlpha = A * intro * 0.7; g.strokeStyle = "#d9b66a"; g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(f.x, 0); g.lineTo(x, y); g.stroke();
+        g.save(); g.translate(x, y); g.rotate(-f.a);
+        g.globalCompositeOperation = "lighter"; g.globalAlpha = A * intro * (0.55 + 0.1 * Math.sin(t * 6 + f.x)); blit(g, f.col, 0, 16 * s, 26 * s);
+        g.globalCompositeOperation = "source-over"; g.globalAlpha = A * intro;
+        g.fillStyle = "#c9a24a"; g.beginPath(); g.moveTo(-3 * s, 0); g.lineTo(3 * s, 0); g.lineTo(7 * s, 6 * s); g.lineTo(-7 * s, 6 * s); g.closePath(); g.fill();
+        const gg = g.createLinearGradient(0, 6 * s, 0, 24 * s);
+        gg.addColorStop(0, lift(f.col, 0.5)); gg.addColorStop(1, f.col);
+        g.fillStyle = gg; g.beginPath(); g.moveTo(-7 * s, 6 * s); g.lineTo(7 * s, 6 * s); g.lineTo(5 * s, 24 * s); g.lineTo(-5 * s, 24 * s); g.closePath(); g.fill();
+        g.strokeStyle = "#c9a24a"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 6 * s); g.lineTo(0, 24 * s); g.stroke();
+        g.fillStyle = "#c9a24a"; g.beginPath(); g.moveTo(-6 * s, 24 * s); g.lineTo(6 * s, 24 * s); g.lineTo(0, 30 * s); g.closePath(); g.fill();
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Hanukkah and Kwanzaa: candles lit one by one */
+function candlesFx({ W, H, o }) {
+  const kinara = o && o.kind === "kinara";
+  const n = kinara ? 7 : 9;
+  const span = Math.min(W * 0.72, 300), x0 = (W - span) / 2, base = H * 0.66;
+  const order = kinara ? [3, 2, 4, 1, 5, 0, 6] : [4, 8, 7, 6, 5, 3, 2, 1, 0];
+  const cols = kinara ? ["#e53935","#e53935","#e53935","#2b2b2b","#2e9e4f","#2e9e4f","#2e9e4f"] : Array.from({ length: 9 }, (_, i) => (i === 4 ? "#e8eefc" : "#bcd0ff"));
+  const lit = new Array(n).fill(-1);
+  order.forEach((k, i) => (lit[k] = 0.5 + i * 0.35));
+  order.forEach((_, i) => sfx.note([523, 587, 659, 698, 784, 880, 988, 1047, 1175][i], { at: 0.5 + i * 0.35, dur: 1, gain: 0.022, bell: 0.9 }));
+  let t = 0;
+  const xs = Array.from({ length: n }, (_, i) => x0 + (i / (n - 1)) * span);
+  const top = (i) => base - 54 - (kinara ? 0 : i === 4 ? 14 : 0);
+  return fxOf(
+    (dt) => { t += dt; return true; },
+    () => {},
+    (g, A) => {
+      const intro = Math.min(1, t / 0.8);
+      g.globalAlpha = A * intro * 0.5; g.strokeStyle = kinara ? "#8a5a2b" : "#d9b66a"; g.lineWidth = 3; g.lineCap = "round";
+      g.beginPath(); g.moveTo(xs[0], base - 2); g.lineTo(xs[n - 1], base - 2);
+      if (!kinara) for (let i = 0; i < 4; i++) {
+        const a = xs[i], b = xs[n - 1 - i], mid = (a + b) / 2;
+        g.moveTo(a, base - 2); g.quadraticCurveTo(a, base + 30 - i * 5, mid, base + 30 - i * 5); g.quadraticCurveTo(b, base + 30 - i * 5, b, base - 2);
+      }
+      g.moveTo(W / 2, base - 2); g.lineTo(W / 2, base + 44); g.moveTo(W / 2 - 22, base + 46); g.lineTo(W / 2 + 22, base + 46); g.stroke();
+      for (let i = 0; i < n; i++) {
+        const x = xs[i], tp = top(i);
+        g.globalAlpha = A * intro * 0.85; g.fillStyle = cols[i]; g.fillRect(x - 3, tp, 6, base - 4 - tp);
+        g.globalAlpha = A * intro * 0.35; g.fillStyle = "#ffffff"; g.fillRect(x - 3, tp, 1.6, base - 4 - tp);
+        const on = lit[i] >= 0 ? Math.max(0, Math.min(1, (t - lit[i]) / 0.25)) : 0;
+        if (on <= 0) continue;
+        const fl = Math.sin(t * 13 + i * 1.7) * 0.6 + Math.sin(t * 7.3 + i) * 0.4;
+        g.globalCompositeOperation = "lighter"; g.globalAlpha = A * on * (0.6 + 0.08 * fl); blit(g, "#ffb347", x, tp - 8, 34);
+        g.globalCompositeOperation = "source-over";
+        g.save(); g.translate(x, tp - 2); g.rotate(fl * 0.06);
+        const h = 13 * on * (1 + 0.06 * fl);
+        const fg = g.createLinearGradient(0, -h, 0, 0);
+        fg.addColorStop(0, "#fff4c8"); fg.addColorStop(0.55, "#ffc04d"); fg.addColorStop(1, "#ff7a1a");
+        g.globalAlpha = A * on; g.fillStyle = fg;
+        g.beginPath(); g.moveTo(0, -h); g.bezierCurveTo(4, -h * 0.5, 4, -1, 0, 0); g.bezierCurveTo(-4, -1, -4, -h * 0.5, 0, -h); g.fill();
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Makar Sankranti, Independence Day: kites */
+function kitesFx({ W, H, o }) {
+  const PAL = (o && o.pal) || ["#ff3b30","#ffcc00","#0a84ff","#ff2d95","#30d158","#ff9500","#af52de"];
+  const ks = [];
+  let t = 0, acc = 3;
+  sfx.whoosh(300, 900, { dur: 1.4, gain: 0.025 });
+  [659, 784, 988, 1175, 1319].forEach((f, i) => sfx.note(f, { at: 0.2 + i * 0.16, dur: 0.8, gain: 0.025, bell: 0.6 }));
+  const add = () => {
+    const x = rand(30, W - 30);
+    ks.push({ x, y: H + 30, vy: rand(-38, -62), s: rand(10, 16), ph: rand(0, 6), col: pick(PAL), col2: pick(PAL), age: 0, anchor: rand(0, W), tail: Array.from({ length: 7 }, () => [x, H + 40]) });
+  };
+  return fxOf(
+    (dt) => {
+      t += dt; acc += (t < 3 ? 2.6 : 0.6) * dt;
+      while (acc > 1) { acc--; add(); }
+      for (let i = ks.length - 1; i >= 0; i--) {
+        const k = ks[i];
+        k.age += dt; k.y += k.vy * dt; k.x += Math.sin(k.age * 1.3 + k.ph) * 22 * dt;
+        let px = k.x, py = k.y + k.s * 1.25;
+        for (const p of k.tail) {
+          p[0] += (px - p[0]) * Math.min(1, dt * 9); p[1] += (py + 5 - p[1]) * Math.min(1, dt * 9);
+          px = p[0]; py = p[1];
+        }
+        if (k.y < -80) ks.splice(i, 1);
+      }
+      return true;
+    },
+    (g, A) => {
+      for (const k of ks) {
+        const tilt = Math.sin(k.age * 1.3 + k.ph) * 0.25;
+        g.globalAlpha = A * 0.35; g.strokeStyle = "#8e8e93"; g.lineWidth = 0.6;
+        g.beginPath(); g.moveTo(k.x, k.y + k.s * 0.4); g.quadraticCurveTo((k.x + k.anchor) / 2, (k.y + H) / 2 + 40, k.anchor, H + 10); g.stroke();
+        g.globalAlpha = A; g.strokeStyle = k.col2; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(k.x, k.y + k.s * 1.25);
+        for (const p of k.tail) g.lineTo(p[0], p[1]);
+        g.stroke();
+        g.fillStyle = k.col2;
+        k.tail.forEach((p, j) => {
+          if (j % 2) return;
+          g.beginPath(); g.moveTo(p[0] - 3, p[1] - 2); g.lineTo(p[0] + 3, p[1] + 2); g.lineTo(p[0] + 3, p[1] - 2); g.lineTo(p[0] - 3, p[1] + 2); g.closePath(); g.fill();
+        });
+        g.save(); g.translate(k.x, k.y); g.rotate(tilt);
+        const s = k.s;
+        g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.8, 0); g.lineTo(0, s * 1.25); g.lineTo(-s * 0.8, 0); g.closePath(); g.fillStyle = k.col; g.fill();
+        g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.8, 0); g.lineTo(0, 0); g.closePath(); g.fillStyle = lift(k.col, 0.25); g.fill();
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(-s * 0.8, 0); g.lineTo(0, s * 1.25); g.closePath(); g.fillStyle = lift(k.col, -0.2); g.fill();
+        g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = 0.7;
+        g.beginPath(); g.moveTo(0, -s); g.lineTo(0, s * 1.25); g.moveTo(-s * 0.8, 0); g.lineTo(s * 0.8, 0); g.stroke();
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Easter: painted eggs that drop and settle */
+function eggsFx({ W, H }) {
+  const PAL = ["#ffb3c7","#a8d8ff","#ffe08a","#b9f2b0","#d9c2ff","#ffc9a3"];
+  const floor = H - 4;
+  const eggs = Array.from({ length: 11 }, (_, i) => ({ x: ((i + 0.5) / 11) * W + rand(-8, 8), y: -30, vx: rand(-20, 20), vy: 0, rot: rand(-0.6, 0.6), vr: rand(-3, 3), s: rand(11, 15), col: PAL[i % PAL.length], pat: i % 3, delay: rand(0, 1.4), rest: false }));
+  let t = 0;
+  const bounced = new Set();
+  return fxOf(
+    (dt) => {
+      t += dt;
+      for (const e of eggs) {
+        if (t < e.delay || e.rest) continue;
+        e.vy += 900 * dt; e.x += e.vx * dt; e.y += e.vy * dt; e.rot += e.vr * dt;
+        const bottom = floor - e.s * 1.15;
+        if (e.y > bottom) {
+          e.y = bottom;
+          if (!bounced.has(e)) { bounced.add(e); sfx.note(rand(700, 1100), { dur: 0.12, gain: 0.03, bell: 0.3, type: "triangle" }); }
+          e.vy *= -0.38; e.vx *= 0.7; e.vr = e.vr * 0.5 - e.rot * 3;
+          if (Math.abs(e.vy) < 30) { e.vy = 0; e.rest = true; }
+        }
+        if (e.rest) e.rot *= 0.5;
+      }
+      for (const e of eggs) if (e.rest) e.rot += (0 - e.rot) * Math.min(1, dt * 4);
+      return true;
+    },
+    () => {},
+    (g, A) => {
+      for (const e of eggs) {
+        if (t < e.delay) continue;
+        const s = e.s;
+        g.save(); g.translate(e.x, e.y); g.rotate(e.rot);
+        g.globalAlpha = A * 0.18; g.fillStyle = "#000";
+        if (e.rest) { g.beginPath(); g.ellipse(0, s * 1.15, s * 0.75, 2.5, 0, 0, Math.PI * 2); g.fill(); }
+        g.globalAlpha = A;
+        const egg = () => {
+          g.beginPath(); g.moveTo(0, -s * 1.15);
+          g.bezierCurveTo(s * 0.62, -s * 1.15, s * 0.9, -s * 0.1, s * 0.85, s * 0.35);
+          g.bezierCurveTo(s * 0.8, s * 0.95, s * 0.4, s * 1.15, 0, s * 1.15);
+          g.bezierCurveTo(-s * 0.4, s * 1.15, -s * 0.8, s * 0.95, -s * 0.85, s * 0.35);
+          g.bezierCurveTo(-s * 0.9, -s * 0.1, -s * 0.62, -s * 1.15, 0, -s * 1.15);
+          g.closePath();
+        };
+        egg();
+        const gr = g.createRadialGradient(-s * 0.35, -s * 0.5, 1, 0, 0, s * 1.4);
+        gr.addColorStop(0, lift(e.col, 0.5)); gr.addColorStop(0.5, e.col); gr.addColorStop(1, lift(e.col, -0.18));
+        g.fillStyle = gr; g.fill();
+        g.save(); egg(); g.clip();
+        const deco = lift(e.col, -0.35);
+        g.fillStyle = deco; g.strokeStyle = deco; g.lineWidth = 1.6;
+        if (e.pat === 0) {
+          g.beginPath();
+          for (let k = -6; k <= 6; k++) g.lineTo(k * s * 0.18, (k % 2 ? -1 : 1) * s * 0.14);
+          g.stroke(); g.fillRect(-s, s * 0.45, s * 2, 2);
+        } else if (e.pat === 1) {
+          for (const [dx, dy] of [[-0.35,-0.4],[0.3,-0.2],[-0.25,0.3],[0.35,0.55],[0,0.05],[-0.5,0.75]]) { g.beginPath(); g.arc(dx * s, dy * s, s * 0.11, 0, Math.PI * 2); g.fill(); }
+        } else {
+          g.fillRect(-s, -s * 0.25, s * 2, s * 0.16); g.fillRect(-s, s * 0.25, s * 2, s * 0.16);
+          g.fillStyle = "#ffffff"; g.globalAlpha = A * 0.7; g.fillRect(-s, s * 0.02, s * 2, s * 0.08);
+        }
+        g.restore();
+        g.globalAlpha = A * 0.55; g.fillStyle = "#ffffff";
+        g.beginPath(); g.ellipse(-s * 0.32, -s * 0.55, s * 0.14, s * 0.26, -0.4, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Lohri, Dussehra: a bonfire and rising embers */
+function bonfireFx({ W, H, ox }) {
+  const em = [];
+  const cx = W / 2, base = H + 6;
+  let t = 0, acc = 0;
+  sfx.whoosh(200, 900, { dur: 1.2, gain: 0.05 });
+  sfx.note(98, { dur: 1.6, gain: 0.05, bell: 0, type: "triangle", glide: 82 });
+  for (let i = 0; i < 30; i++) sfx.tick({ at: 0.3 + Math.random() * 3, freq: rand(1500, 4000), gain: 0.012 });
+  return fxOf(
+    (dt) => {
+      t += dt; acc += (t < 4 ? 70 : 28) * dt;
+      while (acc > 1) {
+        acc--;
+        const fromDate = t < 1.2 && Math.random() < 0.3;
+        em.push({ x: fromDate ? ox : cx + rand(-W * 0.3, W * 0.3), y: fromDate ? H * 0.5 : base - rand(0, 20), vx: rand(-20, 20), vy: rand(-60, -150), life: 0, max: rand(1.4, 3.4), s: rand(0.8, 2.2), ph: rand(0, 6) });
+      }
+      for (let i = em.length - 1; i >= 0; i--) {
+        const e = em[i];
+        e.life += dt; e.vx += Math.sin(e.life * 3 + e.ph) * 50 * dt; e.vy *= Math.exp(-0.25 * dt);
+        e.x += e.vx * dt; e.y += e.vy * dt;
+        if (e.life > e.max) em.splice(i, 1);
+      }
+      return true;
+    },
+    (g, A) => {
+      g.globalCompositeOperation = "lighter";
+      for (const e of em) {
+        const k = 1 - e.life / e.max, tw = 0.6 + 0.4 * Math.sin(e.life * 20 + e.ph);
+        g.globalAlpha = A * k * tw; blit(g, k > 0.5 ? "#ffcf6a" : "#ff6a1a", e.x, e.y, e.s * 3.4);
+      }
+    },
+    (g, A) => {
+      const intro = Math.min(1, t / 1);
+      g.globalCompositeOperation = "lighter"; g.globalAlpha = A * intro * (0.55 + 0.08 * Math.sin(t * 9)); blit(g, "#ff7a1a", cx, base, W * 0.55);
+      for (let i = 0; i < 9; i++) {
+        const x = cx + (i - 4) * (W * 0.055);
+        const h = (60 - Math.abs(i - 4) * 10) * intro * (0.8 + 0.25 * Math.sin(t * (7 + i) + i * 2));
+        const fg = g.createLinearGradient(0, base - h, 0, base);
+        fg.addColorStop(0, "rgba(255,240,180,0)"); fg.addColorStop(0.3, "rgba(255,200,90,.55)"); fg.addColorStop(1, "rgba(255,90,20,.75)");
+        g.globalAlpha = A * 0.8; g.fillStyle = fg;
+        g.beginPath(); g.moveTo(x - 12, base);
+        g.quadraticCurveTo(x - 10 + Math.sin(t * 6 + i) * 4, base - h * 0.5, x + Math.sin(t * 5 + i) * 6, base - h);
+        g.quadraticCurveTo(x + 10 + Math.sin(t * 7 + i) * 4, base - h * 0.5, x + 12, base);
+        g.closePath(); g.fill();
+      }
+    }
+  );
+}
+
+/* Songkran: water thrown and splashing */
+function splashFx({ W, H, ox, oy }) {
+  const drops = [], ripples = [];
+  let t = 0, acc = 0;
+  const throwAt = (x, y, n) => {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + rand(-1.1, 1.1), sp = rand(180, 420);
+      drops.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: rand(2, 5), life: 0 });
+    }
+    sfx.whoosh(1600, 300, { dur: 0.35, gain: 0.05 });
+  };
+  throwAt(ox, oy, 34);
+  const bursts = [0.7, 1.4, 2.2, 3];
+  let fired = 0;
+  return fxOf(
+    (dt) => {
+      t += dt;
+      while (fired < bursts.length && t >= bursts[fired]) { throwAt(rand(W * 0.15, W * 0.85), H + 4, 22); fired++; }
+      acc += (t < 4 ? 14 : 0) * dt;
+      while (acc > 1) { acc--; drops.push({ x: rand(0, W), y: -10, vx: rand(-10, 10), vy: rand(200, 320), r: rand(1.5, 3), life: 0 }); }
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        d.life += dt; d.vy += 620 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+        if (d.vy > 0 && d.life > 0.25 && Math.random() < dt * 1.6) {
+          ripples.push({ x: d.x, y: d.y, age: 0, r: d.r * 3 });
+          if (Math.random() < 0.3) sfx.tick({ freq: rand(1200, 2400), gain: 0.012 });
+          drops.splice(i, 1); continue;
+        }
+        if (d.y > H + 20) drops.splice(i, 1);
+      }
+      for (let i = ripples.length - 1; i >= 0; i--) if ((ripples[i].age += dt) > 1) ripples.splice(i, 1);
+      return t < 7 || drops.length + ripples.length > 0;
+    },
+    (g, A) => {
+      for (const r of ripples) {
+        const k = r.age;
+        g.globalAlpha = A * (1 - k) * 0.6; g.strokeStyle = "#3aa0ff"; g.lineWidth = 1.2;
+        g.beginPath(); g.ellipse(r.x, r.y, r.r + k * 18, (r.r + k * 18) * 0.45, 0, 0, Math.PI * 2); g.stroke();
+      }
+      for (const d of drops) {
+        const sp = Math.hypot(d.vx, d.vy), a = Math.atan2(d.vy, d.vx);
+        g.save(); g.translate(d.x, d.y); g.rotate(a);
+        const stretch = 1 + Math.min(1.6, sp / 400);
+        g.globalAlpha = A * 0.75;
+        const gr = g.createRadialGradient(-d.r * 0.3, -d.r * 0.3, 0.5, 0, 0, d.r * stretch);
+        gr.addColorStop(0, "#e9f6ff"); gr.addColorStop(0.5, "#7cc4ff"); gr.addColorStop(1, "#2f8ff0");
+        g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, d.r * stretch, d.r, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+    }
+  );
+}
+
+/* Rosh Hashanah, Passover, Janmashtami: golden glitter */
+function glitterFx({ W, H, ox, oy, o }) {
+  const PAL = (o && o.pal) || ["#ffd76a","#fff1c2","#ffb84d"];
+  const gs = [];
+  for (let i = 0; i < 60; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(40, 240);
+    gs.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, s: rand(2, 5), rot: rand(0, 1), vr: rand(-1, 1), ph: rand(0, 6), f: rand(6, 14), col: pick(PAL), age: 0, max: rand(2.5, 5) });
+  }
+  let t = 0, acc = 0;
+  [784, 988, 1175, 1568, 1976].forEach((f, i) => sfx.note(f, { at: i * 0.1, dur: 1.2, gain: 0.02, bell: 1 }));
+  return fxOf(
+    (dt) => {
+      t += dt; acc += (t < 5 ? 26 : 6) * dt;
+      while (acc > 1) {
+        acc--;
+        gs.push({ x: rand(0, W), y: rand(-20, H * 0.3), vx: rand(-8, 8), vy: rand(10, 30), s: rand(1.5, 4), rot: rand(0, 1), vr: rand(-1, 1), ph: rand(0, 6), f: rand(5, 12), col: pick(PAL), age: 0, max: rand(3, 6) });
+      }
+      for (let i = gs.length - 1; i >= 0; i--) {
+        const p = gs[i];
+        p.age += dt; p.vx *= Math.exp(-1.5 * dt); p.vy = p.vy * Math.exp(-1.5 * dt) + 12 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+        if (p.age > p.max) gs.splice(i, 1);
+      }
+      return true;
+    },
+    (g, A) => {
+      g.globalCompositeOperation = "lighter";
+      for (const p of gs) {
+        const k = Math.min(1, p.age * 3, (p.max - p.age) / 1);
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(p.age * p.f + p.ph), 3);
+        g.globalAlpha = A * k * (0.25 + 0.75 * tw); blit(g, p.col, p.x, p.y, p.s * 2.4);
+        if (tw > 0.5) {
+          g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.strokeStyle = p.col; g.lineWidth = 0.8;
+          const l = p.s * 2.2 * tw;
+          g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.moveTo(0, -l); g.lineTo(0, l); g.stroke();
+          g.restore();
+        }
+      }
+    }
+  );
+}
+
+const MAKERS = { snow:snowFx, fireworks:fireworksFx, confetti:(c) => confettiFx(c), hearts:heartsFx, bats:batsFx, lights:lightsFx, colours:coloursFx,
+  petals:petalsFx, balloons:balloonsFx, lanterns:lanternsFx, crescent:crescentFx, candles:candlesFx, kites:kitesFx, eggs:eggsFx,
+  bonfire:bonfireFx, splash:splashFx, glitter:glitterFx };
+
+/* ============================================================
+   the calendar
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+const card = $("card"), inner = $("inner"), scenesEl = $("scenes"), gridwrap = $("gridwrap"), titleEl = $("title"), panelEl = $("panel");
+const canvasFront = $("front"), canvasBack = $("back");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const anim = (el, frames, opts) => (el.animate ? el.animate(frames, opts) : { onfinish: null, finished: Promise.resolve() });
+
+const now = new Date();
+const today = { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
+let view = { y: today.y, m: today.m };
+let sel = { y: today.y, m: today.m, d: today.d };
+let focusDay = today.d, which = 0, night = false, narrow = false, touched = false, kbd = false;
+let cur = null;                   // the grid on screen: { grid, bub, map, first, dim, y, m }
+
+/* the moments in a month, by day: a day can hold more than one (cached) */
+const monthCache = new Map();
+function momentsOf(y, m) {
+  const key = y + "-" + m;
+  if (monthCache.has(key)) return monthCache.get(key);
+  const out = new Map();
+  const put = (d, mo) => out.set(d, (out.get(d) || []).concat([mo]));
+  FESTS.forEach((f) => f.on(y).forEach(([mm, d]) => { if (mm === m) put(d, Object.assign({}, f, { icon: D[f.icon] })); }));
+  if (BIRTHDAY && BIRTHDAY.month - 1 === m) put(BIRTHDAY.day, { title: BIRTHDAY.name ? BIRTHDAY.name + "'s birthday" : "Birthday", effect: "balloons", color: COLOR_OF.balloons, icon: D.cake });
+  monthCache.set(key, out);
+  return out;
+}
+const selList = () => momentsOf(sel.y, sel.m).get(sel.d) || [];
+const selMoment = () => { const l = selList(); return l.length ? l[which % l.length] : null; };
+
+/* ---- the effects loop ---- */
+let fxs = [], raf = 0, running = false, inView = true;
+new IntersectionObserver((es) => { inView = es[0].isIntersecting; if (inView && fxs.length) ensureLoop(); }, { rootMargin: "120px" }).observe(card);
+
+function paint(dt) {
+  const W = card.clientWidth, H = card.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (const c of [canvasFront, canvasBack])
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = canvasFront.getContext("2d"), gb = canvasBack.getContext("2d");
+  for (const x of [g, gb]) { x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); }
+  for (let i = fxs.length - 1; i >= 0; i--) {
+    const f = fxs[i];
+    if (f.dying) f.alpha -= dt * 1.8;
+    const alive = dt > 0 ? f.step(dt) : true;
+    if (!alive || f.alpha <= 0) fxs.splice(i, 1);
+  }
+  for (const f of fxs) {
+    if (f.back) { gb.save(); f.back(gb, Math.max(0, f.alpha)); gb.restore(); }
+    g.save(); f.draw(g, Math.max(0, f.alpha)); g.restore();
+  }
+  return fxs.length > 0;
+}
+function ensureLoop() {
+  if (running || reduce) return;
+  running = true;
+  let last = performance.now();
+  const frame = (t) => {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    const more = paint(dt);
+    if (more && inView) raf = requestAnimationFrame(frame); else running = false;
+  };
+  raf = requestAnimationFrame(frame);
+}
+function stopFx() {
+  fxs.forEach((f) => (f.dying = true));
+  if (reduce) { fxs = []; paint(0); } else ensureLoop();
+}
+function prank() {
+  sfx.note(300, { glide: 640, type: "triangle", dur: 0.32, gain: 0.05, bell: 0 });
+  sfx.note(640, { at: 1.55, glide: 300, type: "triangle", dur: 0.32, gain: 0.05, bell: 0 });
+  if (reduce) return;
+  inner.classList.add("flip");
+  setTimeout(() => inner.classList.remove("flip"), 1600);
+}
+function play(mo, cell) {
+  fxs.forEach((f) => (f.dying = true));
+  if (mo.effect === "prank") { prank(); ensureLoop(); return; }
+  const W = card.clientWidth, H = card.clientHeight;
+  let ox = W / 2, oy = H / 2;
+  if (cell) {
+    const a = card.getBoundingClientRect(), b = cell.getBoundingClientRect();
+    ox = b.left - a.left + b.width / 2; oy = b.top - a.top + b.height / 2;
+  }
+  const fx = MAKERS[mo.effect]({ W, H, ox, oy, still: reduce, o: mo.opts || {} });
+  if (reduce) { for (let i = 0; i < 150; i++) fx.step(1 / 60); fxs = [fx]; paint(0); return; }
+  fxs.push(fx); ensureLoop();
+}
+
+/* ---- the card's mood ---- */
+let sceneKey = null;
+function setVars() {
+  const v = night
+    ? { "--fg":"#ffffff","--fg2":"rgba(255,255,255,.7)","--fg3":"rgba(255,255,255,.42)","--line":"rgba(255,255,255,.14)","--hover":"rgba(255,255,255,.1)","--sel":"#ffffff","--selfg":"#0b1020","--today":"#ff6961" }
+    : { "--fg":"#1d1d1f","--fg2":"#6e6e73","--fg3":"#a1a1a6","--line":"rgba(0,0,0,.08)","--hover":"rgba(0,0,0,.045)","--sel":"#1d1d1f","--selfg":"#ffffff","--today":"#ff3b30" };
+  for (const k in v) card.style.setProperty(k, v[k]);
+  card.classList.toggle("night", night);
+}
+function updateScene() {
+  const mo = selMoment();
+  const key = mo ? (mo.scene || mo.effect) : null;
+  const sc = key ? SCENES[key] : null;
+  night = !!(sc && sc.night);
+  setVars();
+  if (key === sceneKey) return;
+  sceneKey = key;
+  Array.from(scenesEl.children).forEach((el) => { el.style.opacity = 0; setTimeout(() => el.remove(), 950); });
+  if (sc) {
+    const el = document.createElement("div");
+    el.className = "scene"; el.style.background = sc.bg;
+    scenesEl.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => (el.style.opacity = 1)));
+  }
+}
+
+/* ---- header ---- */
+function renderTitle(dir, animate) {
+  const h = document.createElement("h3");
+  h.innerHTML = "<b>" + MONTHS[view.m] + "</b> " + (narrow ? "" : "<i>" + view.y + "</i>");
+  h.setAttribute("aria-live", "polite");
+  const old = titleEl.firstElementChild;
+  titleEl.appendChild(h);
+  if (old && animate && !reduce) {
+    anim(old, [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(" + (-dir * 18) + "px)" }], { duration: 260, easing: "cubic-bezier(.3,1,.5,1)", fill: "forwards" }).onfinish = () => old.remove();
+    anim(h, [{ opacity: 0, transform: "translateY(" + (dir * 18) + "px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 320, easing: "cubic-bezier(.3,1,.5,1)" });
+  } else if (old) old.remove();
+}
+function updateToday() {
+  const notToday = view.y !== today.y || view.m !== today.m || sel.d !== today.d || sel.m !== today.m || sel.y !== today.y;
+  $("todayBtn").classList.toggle("off", !notToday);
+}
+const SPK_ON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+const SPK_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+function paintSound() {
+  const b = $("snd");
+  b.innerHTML = soundOn ? SPK_ON : SPK_OFF;
+  b.setAttribute("aria-pressed", String(soundOn));
+  b.setAttribute("aria-label", soundOn ? "Sound on" : "Sound off");
+}
+
+/* ---- the month grid ---- */
+function buildGrid(y, m) {
+  const first = (new Date(y, m, 1).getDay() - WEEK_START + 7) % 7, dim = new Date(y, m + 1, 0).getDate();
+  const grid = document.createElement("div");
+  grid.className = "grid"; grid.setAttribute("role", "grid"); grid.setAttribute("aria-label", MONTHS[m] + " " + y);
+  const bub = document.createElement("span"); bub.className = "bub none"; grid.appendChild(bub);
+  const list = momentsOf(y, m), map = new Map();
+  for (let w = 0; w < 6; w++) {
+    const row = document.createElement("div"); row.className = "row"; row.setAttribute("role", "row");
+    for (let i = 0; i < 7; i++) {
+      const d = w * 7 + i - first + 1;
+      const cell = document.createElement("div"); cell.className = "cell"; cell.setAttribute("role", "gridcell");
+      if (d >= 1 && d <= dim) {
+        const wd = new Date(y, m, d).getDay(), ms = list.get(d) || [];
+        const isT = y === today.y && m === today.m && d === today.d;
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "day" + (wd === 0 || wd === 6 ? " we" : "") + (isT ? " t" : "");
+        b.dataset.d = d; b.dataset.w = w; b.dataset.i = i;
+        b.setAttribute("aria-label", DAYS[wd] + " " + d + " " + MONTHS[m] + " " + y + (isT ? ", today" : "") + (ms.length ? ", " + ms.map((x) => x.title).join(" and ") : ""));
+        if (isT) b.setAttribute("aria-current", "date");
+        b.innerHTML = '<span class="hov"></span><span class="n">' + d + "</span>" +
+          (ms.length ? '<span class="dots">' + ms.slice(0, 3).map((x) => '<span class="dot" style="background:' + x.color + '"></span>').join("") + "</span>" : "");
+        map.set(d, b); cell.appendChild(b);
+      }
+      row.appendChild(cell);
+    }
+    grid.appendChild(row);
+  }
+  return { grid, bub, map, first, dim, y, m };
+}
+function placeBub(instant) {
+  if (!cur) return;
+  const here = sel.y === cur.y && sel.m === cur.m;
+  cur.bub.classList.toggle("none", !here);
+  if (!here) return;
+  const idx = cur.first + sel.d - 1, row = Math.floor(idx / 7), col = idx % 7;
+  const x = (col + 0.5) * (cur.grid.clientWidth / 7) - 20, y = row * 46 + 3;
+  if (instant) cur.bub.style.transition = "none";
+  cur.bub.style.transform = "translate(" + x + "px," + y + "px)";
+  if (instant) { cur.bub.getBoundingClientRect(); cur.bub.style.transition = ""; }
+  cur.bub.classList.toggle("today", sel.y === today.y && sel.m === today.m && sel.d === today.d);
+}
+function paintSel() {
+  if (!cur) return;
+  const list = momentsOf(cur.y, cur.m);
+  cur.map.forEach((b, d) => {
+    const s = cur.y === sel.y && cur.m === sel.m && d === sel.d;
+    b.classList.toggle("s", s);
+    b.setAttribute("aria-selected", String(s));
+    b.tabIndex = d === focusDay ? 0 : -1;
+    const ms = list.get(d) || [];
+    b.querySelectorAll(".dot").forEach((dot, k) => { dot.style.background = s ? (night ? ms[k].color : "#fff") : ms[k].color; });
+  });
+  placeBub(false);
+}
+function renderMonth(dir) {
+  const next = buildGrid(view.y, view.m);
+  const old = cur;
+  cur = next;
+  gridwrap.appendChild(next.grid);
+  next.grid.addEventListener("click", onGridClick);
+  next.grid.addEventListener("keydown", onGridKey);
+  next.grid.addEventListener("focusin", (e) => { const b = e.target.closest(".day"); if (b) { focusDay = +b.dataset.d; cur.map.forEach((x, d) => (x.tabIndex = d === focusDay ? 0 : -1)); } });
+  if (old) {
+    if (dir && !reduce) {
+      anim(old.grid, [{ opacity: 1, transform: "translateX(0)", filter: "blur(0)" }, { opacity: 0, transform: "translateX(" + (-dir * 28) + "px)", filter: "blur(4px)" }], { duration: 260, easing: "ease", fill: "forwards" }).onfinish = () => old.grid.remove();
+      anim(next.grid, [{ opacity: 0, transform: "translateX(" + (dir * 28) + "px)" }, { opacity: 1, transform: "translateX(0)" }], { duration: 340, easing: "cubic-bezier(.3,1,.5,1)" });
+      next.map.forEach((b) => anim(b, [{ opacity: 0, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 300, delay: (+b.dataset.w + +b.dataset.i) * 14, easing: "ease-out", fill: "backwards" }));
+    } else old.grid.remove();
+  }
+  paintSel(); placeBub(true);
+  renderTitle(dir, !!old);
+  updateToday(); renderChips();
+}
+function changeMonth(n) {
+  const d = new Date(view.y, view.m + n, 1);
+  view = { y: d.getFullYear(), m: d.getMonth() };
+  focusDay = Math.min(focusDay, new Date(view.y, view.m + 1, 0).getDate());
+  renderMonth(n);
+}
+
+/* ---- the day panel ---- */
+function upcoming() {
+  for (let i = 1; i <= 400; i++) {
+    const t = new Date(sel.y, sel.m, sel.d + i);
+    const l = momentsOf(t.getFullYear(), t.getMonth()).get(t.getDate());
+    if (l) return { mo: l[0], days: i };
+  }
+  return null;
+}
+function renderPanel(animate) {
+  const list = selList(), mo = selMoment(), dt = new Date(sel.y, sel.m, sel.d);
+  const sub = (narrow ? DAYS[dt.getDay()].slice(0, 3) : DAYS[dt.getDay()]) + ", " + (narrow ? MONTHS[sel.m].slice(0, 3) : MONTHS[sel.m]) + " " + sel.y;
+  let ttl;
+  if (mo) ttl = duo(mo.icon, 19, mo.color) + '<span class="tt">' + mo.title + "</span>" + (list.length > 1 ? '<span class="plus">+' + (list.length - 1) + "</span>" : "");
+  else {
+    const up = upcoming();
+    ttl = '<span class="tt">' + (up ? up.mo.title + ' <span class="soft">' + (up.days === 1 ? "tomorrow" : "in " + up.days + " days") + "</span>" : "Nothing planned") + "</span>";
+  }
+  const row = document.createElement("div");
+  row.className = "prow";
+  row.innerHTML = '<span class="big" style="color:' + (mo ? mo.color : "var(--fg)") + '">' + sel.d + '</span>' +
+    '<div class="pt"><div class="sub">' + sub + '</div><div class="ttl">' + ttl + "</div></div>" +
+    (mo ? '<button class="again" type="button" aria-label="' + (list.length > 1 ? "Celebrate " + list[(which + 1) % list.length].title : "Celebrate " + mo.title + " again") + '"><svg viewBox="0 0 256 256" width="16" height="16"><path fill="currentColor" d="' + REPLAY_ICON + '"/></svg></button>' : "");
+  const old = panelEl.firstElementChild;
+  panelEl.appendChild(row);
+  if (old) old.remove();
+  if (animate && !reduce) anim(row, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 300, easing: "cubic-bezier(.3,1,.5,1)" });
+  $("live").textContent = mo ? mo.title : "";
+}
+panelEl.addEventListener("click", (e) => {
+  if (!e.target.closest(".again")) return;
+  touched = true;
+  const list = selList();
+  which = list.length > 1 ? (which + 1) % list.length : which;
+  updateScene(); paintSel(); renderPanel(true);
+  play(list[which % list.length], sel.y === view.y && sel.m === view.m ? cur.map.get(sel.d) : null);
+});
+
+/* ---- under the card: the festivals of this month ---- */
+function renderChips() {
+  const l = momentsOf(view.y, view.m), days = Array.from(l.keys()).sort((a, b) => a - b);
+  const el = $("chips");
+  if (!days.length) { el.innerHTML = '<span class="none">No festivals marked this month</span>'; return; }
+  el.innerHTML = days.map((d) => l.get(d).map((x) => '<button class="chip" type="button" data-d="' + d + '"><i style="background:' + x.color + '"></i><b>' + d + "</b>" + x.title + "</button>").join("")).join("");
+}
+$("chips").addEventListener("click", (e) => {
+  const c = e.target.closest(".chip");
+  if (!c) return;
+  touched = true;
+  select(view.y, view.m, +c.dataset.d);
+});
+
+/* ---- choosing and moving ---- */
+function select(y, m, d, celebrate) {
+  if (celebrate === undefined) celebrate = true;
+  sel = { y, m, d }; focusDay = d; which = 0;
+  const list = selList(), mo = list[0];
+  updateScene(); paintSel(); renderPanel(true); updateToday();
+  if (mo && celebrate) play(mo, view.y === y && view.m === m ? cur.map.get(d) : null);
+  else if (!mo) { stopFx(); sfx.tick({ freq: 1500, gain: 0.02 }); }
+}
+function onGridClick(e) {
+  const b = e.target.closest(".day");
+  if (!b) return;
+  touched = true; kbd = false;
+  select(view.y, view.m, +b.dataset.d);
+}
+function onGridKey(e) {
+  const b = e.target.closest(".day");
+  if (!b) return;
+  const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (delta == null) { if (e.key === "Escape") stopFx(); return; }
+  e.preventDefault();
+  touched = true; kbd = true;
+  const t = new Date(view.y, view.m, +b.dataset.d + delta);
+  if (t.getMonth() !== view.m || t.getFullYear() !== view.y) {
+    const sign = Math.sign(delta);
+    view = { y: t.getFullYear(), m: t.getMonth() };
+    focusDay = t.getDate();
+    renderMonth(sign);
+  } else focusDay = t.getDate();
+  setTimeout(() => { const x = cur.map.get(focusDay); if (x) x.focus(); }, 30);
+}
+function goToday() {
+  touched = true; unlockAudio();
+  const diff = (today.y - view.y) * 12 + (today.m - view.m);
+  if (diff) { view = { y: today.y, m: today.m }; renderMonth(Math.sign(diff)); }
+  select(today.y, today.m, today.d, false);
+  if (!momentsOf(today.y, today.m).get(today.d)) stopFx();
+}
+$("prev").addEventListener("click", () => { touched = true; sfx.tick({ freq: 1300, gain: 0.015 }); changeMonth(-1); });
+$("next").addEventListener("click", () => { touched = true; sfx.tick({ freq: 1300, gain: 0.015 }); changeMonth(1); });
+$("todayBtn").addEventListener("click", goToday);
+$("snd").addEventListener("click", () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem("fxSound", soundOn ? "on" : "off"); } catch (e) {}
+  paintSound();
+  if (soundOn) { unlockAudio(); setTimeout(() => sfx.note(880, { dur: 0.4, gain: 0.05, bell: 0.6 }), 60); }
+});
+card.addEventListener("pointerdown", () => { touched = true; kbd = false; stopTour(); });
+
+/* ---- a little tour of the year ---- */
+let tourId = 0;
+function stopTour() { tourId++; $("tour").textContent = "Tour the year"; }
+$("tour").addEventListener("click", async () => {
+  if ($("tour").textContent !== "Tour the year") { stopTour(); return; }
+  unlockAudio();
+  const id = ++tourId;
+  $("tour").textContent = "Stop tour";
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const alive = () => id === tourId;
+  const at = (title, y) => { const f = FESTS.find((x) => x.title === title); return f ? f.on(y)[0] : null; };
+  const y0 = today.y, tour = [];
+  [["Christmas Day", y0, 6500], ["New Year's Eve", y0, 7000], ["Lunar New Year", y0 + 1, 5500], ["Holi", y0 + 1, 4500], ["Eid al-Fitr", y0 + 1, 5500],
+   ["Easter", y0 + 1, 5000], ["Songkran", y0 + 1, 4500], ["Mid-Autumn Festival", y0 + 1, 5500], ["Diwali", y0 + 1, 6000], ["Hanukkah begins", y0 + 1, 5500]]
+    .forEach(([name, y, dwell]) => { const d = at(name, y); if (d) tour.push([y, d[0], d[1], dwell]); });
+  let i = 0;
+  while (alive()) {
+    const [ty, tm, td, dwell] = tour[i % tour.length];
+    for (;;) {
+      if (!alive()) return;
+      const diff = (ty - view.y) * 12 + (tm - view.m);
+      if (diff === 0) break;
+      changeMonth(Math.sign(diff));
+      await wait(Math.abs(diff) > 2 ? 240 : 420);
+    }
+    await wait(550);
+    if (!alive()) return;
+    select(ty, tm, td);
+    await wait(dwell);
+    i++;
+  }
+});
+
+/* ---- start ---- */
+$("wd").innerHTML = Array.from({ length: 7 }, (_, i) => "<span>" + DAYS[(i + WEEK_START) % 7].slice(0, 1) + "</span>").join("");
+new ResizeObserver(() => {
+  const n = card.clientWidth < 340;
+  if (n === narrow) return;
+  narrow = n; card.classList.toggle("narrow", n);
+  renderTitle(0, false); renderPanel(false);
+}).observe(card);
+narrow = card.clientWidth < 340; card.classList.toggle("narrow", narrow);
+paintSound();
+updateScene();
+renderMonth(0);
+renderPanel(false);
+</script>
+</body>
+</html>

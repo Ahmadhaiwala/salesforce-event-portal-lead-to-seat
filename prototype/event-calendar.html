@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event calendar prototype</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:#efefef;color:#1d1d1f;min-height:100vh;padding:28px 16px}
+  .note{max-width:960px;margin:0 auto 14px;font-size:12px;color:#777}
+  .layout{max-width:960px;margin:0 auto;display:grid;grid-template-columns:400px minmax(0,1fr);gap:22px;align-items:start}
+  @media (max-width:880px){.layout{grid-template-columns:minmax(0,1fr);max-width:420px}}
+
+  /* ---------- the calendar card ---------- */
+  .card{position:relative;overflow:hidden;border-radius:28px;background:#fff;width:100%;max-width:400px;user-select:none;
+    box-shadow:0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04),0 12px 24px -12px rgba(0,0,0,.12),0 40px 70px -40px rgba(0,0,0,.3);
+    --fg:#1d1d1f;--fg2:#6e6e73;--fg3:#a1a1a6;--line:rgba(0,0,0,.08);--hover:rgba(0,0,0,.05);--sel:#1d1d1f;--selfg:#fff;--today:#ff3b30}
+  .card.night{--fg:#fff;--fg2:rgba(255,255,255,.72);--fg3:rgba(255,255,255,.45);--line:rgba(255,255,255,.16);--hover:rgba(255,255,255,.1);--sel:#fff;--selfg:#0b1020;--today:#ff6961}
+  .scene{position:absolute;inset:0;opacity:0;transition:opacity .8s ease}
+  .scene.on{opacity:1}
+  .s-morning{background:linear-gradient(180deg,#fff8e8 0%,#ffe3b3 100%)}
+  .s-afternoon{background:linear-gradient(180deg,#eef7ff 0%,#c9e3fa 100%)}
+  .s-evening{background:radial-gradient(120% 60% at 50% 115%,#d9648a 0%,transparent 62%),linear-gradient(180deg,#ffe9dc 0%,#f6b7a1 100%)}
+  .s-night{background:radial-gradient(120% 60% at 50% 115%,#2b4f8c 0%,transparent 62%),linear-gradient(180deg,#07122b 0%,#10224f 60%,#1b3470 100%)}
+  .s-snow{background:radial-gradient(120% 60% at 50% 115%,#5b7fbf 0%,transparent 60%),linear-gradient(180deg,#0a1633 0%,#16295a 55%,#26427c 100%)}
+  canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .inner{position:relative;padding:24px 24px 22px;transition:transform .9s cubic-bezier(.3,1.5,.5,1)}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;height:40px}
+  .title{font-size:28px;letter-spacing:-.035em;line-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;transition:opacity .25s,transform .25s}
+  .title b{font-weight:600;color:var(--fg);transition:color .6s}
+  .title span{font-weight:300;color:var(--fg3);transition:color .6s}
+  .ctrl{display:flex;align-items:center;margin-right:-8px;padding-bottom:4px}
+  .ctrl button{border:0;background:none;cursor:pointer;color:var(--fg);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:inherit;transition:background .2s,transform .2s,color .6s}
+  .ctrl button:hover{background:var(--hover)}
+  .ctrl button:active{transform:scale(.9)}
+  .ctrl .today{width:auto;padding:0 8px;font-size:14px;font-weight:500;color:var(--today);height:28px}
+  .ctrl .today[hidden]{display:none}
+  .dow{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--fg3);margin-top:20px;transition:color .6s}
+  .gridwrap{position:relative;margin-top:6px}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);transition:opacity .22s,transform .22s}
+  .grid.out{opacity:0;transform:translateX(var(--shift,24px)) }
+  .cell{height:46px;display:grid;place-items:center}
+  .day{position:relative;width:40px;height:40px;border-radius:50%;border:0;background:none;cursor:pointer;display:grid;place-items:center;font:inherit;outline:none;color:var(--fg);transition:background .2s,transform .15s}
+  .day:hover{background:var(--hover)}
+  .day:active{transform:scale(.9)}
+  .day:focus-visible{box-shadow:0 0 0 2px #0071e3}
+  .day .n{position:relative;z-index:1;font-size:17px;font-weight:500;line-height:1;transition:color .4s}
+  .day.we .n{color:var(--fg2)}
+  .day.today .n{color:var(--today);font-weight:600}
+  .day.sel .n{color:var(--selfg);font-weight:600}
+  .day.sel.today .n{color:#fff}
+  .dots{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);display:flex;gap:3px;z-index:1}
+  .dots i{width:4px;height:4px;border-radius:50%;display:block}
+  .hl{position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;background:var(--sel);pointer-events:none;
+    box-shadow:0 8px 16px -8px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14);
+    transition:transform .38s cubic-bezier(.3,1.4,.5,1),opacity .2s,background .6s}
+  .hl.today{background:var(--today)}
+  .hl.hide{opacity:0}
+
+  .info{margin-top:16px;border-top:1px solid var(--line);padding-top:14px;display:flex;align-items:center;gap:14px;min-height:76px;transition:border-color .6s}
+  .big{font-size:46px;font-weight:200;letter-spacing:-.05em;line-height:1;width:56px;flex:none;color:var(--fg);transition:color .6s}
+  .meta{min-width:0;flex:1}
+  .meta .d{font-size:13px;font-weight:500;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .6s}
+  .meta .t{margin-top:4px;font-size:17px;font-weight:600;letter-spacing:-.015em;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .6s}
+  .meta .t small{font-weight:400;color:var(--fg3);font-size:inherit}
+  .replay{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--fg2);cursor:pointer;display:grid;place-items:center;transition:background .2s,transform .2s}
+  .replay:hover{background:var(--hover)}
+  .replay:active{transform:scale(.9)}
+  .replay[hidden]{display:none}
+  .allbtn{margin-top:12px;width:100%;height:40px;border-radius:999px;border:0;cursor:pointer;font:inherit;font-size:13px;font-weight:600;background:var(--sel);color:var(--selfg);transition:background .6s,color .6s,transform .15s}
+  .allbtn:active{transform:scale(.98)}
+
+  /* ---------- the day's events ---------- */
+  .panel h2{margin:4px 0 2px;font-size:20px;letter-spacing:-.02em}
+  .panel .sub{font-size:13px;color:#777;margin-bottom:14px}
+  .list{display:grid;gap:10px}
+  .ev{background:#fff;border-radius:22px;padding:14px 16px;display:flex;gap:14px;align-items:center;box-shadow:0 1px 2px rgba(0,0,0,.04);animation:rise .35s both}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .tp{flex:none;width:76px;height:54px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;line-height:1.2;text-align:center}
+  .tp small{font-size:10px;font-weight:500;opacity:.8}
+  .tp-morning{background:#FBDDBC;color:#5A3A1E}
+  .tp-afternoon{background:#8EC5F2;color:#143A5F}
+  .tp-evening{background:#D9648A;color:#fff}
+  .tp-night{background:#0F3A66;color:#fff}
+  .ev .nm{font-size:15px;font-weight:600;letter-spacing:-.01em}
+  .ev .tg{font-size:12px;color:#888;margin-top:2px}
+  .st{margin-left:auto;flex:none;font-size:11px;font-weight:600;padding:6px 11px;border-radius:999px}
+  .st-open{background:#DDF1E5;color:#1C6B40}
+  .st-almost{background:#FFE9B8;color:#7a4b00}
+  .st-approval{background:#FBE0E1;color:#A32528}
+  .st-interest{background:#DCE8FB;color:#1650A8}
+  .empty{background:#fff;border-radius:22px;padding:34px 18px;text-align:center;color:#888;font-size:14px}
+  @media (max-width:520px){.ev{padding:12px}.tp{width:66px}.st{display:none}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="note">Prototype with sample data. Tap a day: its events show on the right (below on a phone), the card takes on the time of day of its first event, and a small celebration plays. 25 Dec snows and 31 Dec has fireworks. Arrow keys move between days.</div>
+<div class="layout">
+  <div class="card" id="card">
+    <div class="scene s-morning" data-s="morning"></div>
+    <div class="scene s-afternoon" data-s="afternoon"></div>
+    <div class="scene s-evening" data-s="evening"></div>
+    <div class="scene s-night" data-s="night"></div>
+    <div class="scene s-snow" data-s="snow"></div>
+    <div class="inner" id="inner">
+      <div class="head">
+        <h3 class="title" id="title" aria-live="polite"></h3>
+        <div class="ctrl">
+          <button class="today" id="todayBtn" type="button" hidden>Today</button>
+          <button id="prev" type="button" aria-label="Previous month"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor"><path d="M165.66 202.34a8 8 0 0 1-11.32 11.32l-80-80a8 8 0 0 1 0-11.32l80-80a8 8 0 0 1 11.32 11.32L91.31 128Z"/></svg></button>
+          <button id="next" type="button" aria-label="Next month"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor"><path d="m181.66 133.66l-80 80a8 8 0 0 1-11.32-11.32L164.69 128L90.34 53.66a8 8 0 0 1 11.32-11.32l80 80a8 8 0 0 1 0 11.32"/></svg></button>
+        </div>
+      </div>
+      <div class="dow" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div class="gridwrap" id="gridwrap"><div class="hl hide" id="hl"></div><div class="grid" id="grid" role="grid"></div></div>
+      <div class="info">
+        <div class="big" id="big"></div>
+        <div class="meta"><div class="d" id="dline"></div><div class="t" id="tline"></div></div>
+        <button class="replay" id="replay" type="button" aria-label="Play the celebration again" hidden><svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M224 128a96 96 0 0 1-94.71 96H128a95.38 95.38 0 0 1-65.9-26.2a8 8 0 0 1 11-11.63a80 80 0 1 0-1.67-114.78a3 3 0 0 1-.26.25L44.59 96H72a8 8 0 0 1 0 16H24a8 8 0 0 1-8-8V56a8 8 0 0 1 16 0v29.8L60.25 60A96 96 0 0 1 224 128"/></svg></button>
+      </div>
+      <button class="allbtn" id="allbtn" type="button">Show all dates</button>
+    </div>
+    <canvas id="fx" aria-hidden="true"></canvas>
+  </div>
+
+  <div class="panel" id="panel"><h2 id="ph"></h2><div class="sub" id="ps"></div><div class="list" id="list"></div></div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var PART_COL = { morning: '#F5B73B', afternoon: '#F28C28', evening: '#D9466F', night: '#4B4FA8' };
+  var PART_HR = { morning: 9, afternoon: 13, evening: 18, night: 21 };
+  var PART_TXT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' };
+  var STATUS = ['open', 'almost', 'open', 'approval', 'open', 'interest', 'open'];
+  var STATUS_TXT = { open: 'Seats available', almost: 'Almost full', approval: 'Needs approval', interest: 'Interest list' };
+
+  // ---------- sample events (the real page would use the event list it already loads) ----------
+  var NAMES = {
+    morning: [['Sunrise Yoga and Wellness', 'Start the day calm'], ['Founders Breakfast', 'Coffee and open mics'], ['Dawn Photography Walk', 'Golden hour, one camera'], ['Coffee and Code Morning', 'Bring a laptop']],
+    afternoon: [['Robotics 101', 'Build your first robot'], ['Afternoon Design Workshop', 'Hands-on, small groups'], ['Tech Talk: AI in Practice', 'Three short talks'], ['Lunch and Learn: Money', 'Budgets without the boring']],
+    evening: [['Sunset Music Fest', 'Live bands on the lawn'], ['Evening Networking Mixer', 'Meet the city'], ['Rooftop Cinema', 'Film under the sky'], ['Food Truck Fiesta', 'Twelve trucks, one lot']],
+    night: [['Halloween Night', 'Costumes encouraged'], ['Stargazing Camp', 'Telescopes provided'], ['Night Market Live', 'Stalls, music, lights'], ['Midnight Comedy Show', 'Late laughs']]
+  };
+  var PLAN = { 10: ['morning', 'afternoon', 'night'], 11: ['afternoon', 'evening'], 12: ['morning', 'evening', 'night'], 13: ['afternoon', 'night'], 14: ['morning', 'afternoon'], 15: ['evening', 'night'], 16: ['morning', 'afternoon', 'evening'], 17: ['afternoon', 'night'], 18: ['morning', 'evening'], 19: ['afternoon', 'evening'], 20: ['morning', 'night'], 21: ['afternoon', 'evening'], 23: ['morning', 'night'], 25: ['evening', 'night'], 27: ['morning', 'afternoon'], 28: ['evening', 'night'], 31: ['night'] };
+  var events = [], k = 0;
+  Object.keys(PLAN).forEach(function (d) {
+    PLAN[d].forEach(function (part, i) {
+      var pool = NAMES[part], pick = pool[(k + i) % pool.length];
+      events.push({ y: 2026, m: 11, d: +d, part: part, hr: PART_HR[part] + (i % 2 ? 0.5 : 0), name: pick[0], tag: pick[1], status: STATUS[k % STATUS.length], left: 4 + (k * 7) % 40 });
+      k++;
+    });
+  });
+  var byDay = {};
+  events.forEach(function (e) { var key = e.y + '-' + e.m + '-' + e.d; (byDay[key] = byDay[key] || []).push(e); });
+  var eventsOn = function (y, m, d) { return (byDay[y + '-' + m + '-' + d] || []).slice().sort(function (a, b) { return a.hr - b.hr; }); };
+  var fmtTime = function (h) { var hh = Math.floor(h), mm = h % 1 ? '30' : '00', ap = hh >= 12 ? 'PM' : 'AM'; return ((hh + 11) % 12 + 1) + ':' + mm + ' ' + ap; };
+
+  // ---------- state ----------
+  var now = new Date();
+  var today = { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
+  var view = { y: 2026, m: 11 };
+  var sel = { y: 2026, m: 11, d: 11 };
+  var focusDay = 11;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var card = $('card'), grid = $('grid'), hl = $('hl');
+
+  function sceneOf(y, m, d) {
+    if (m === 11 && d === 25) return 'snow';
+    var list = eventsOn(y, m, d);
+    return list.length ? list[0].part : null;
+  }
+  function setScene(name) {
+    var scenes = card.querySelectorAll('.scene');
+    for (var i = 0; i < scenes.length; i++) scenes[i].classList.toggle('on', scenes[i].dataset.s === name);
+    card.classList.toggle('night', name === 'night' || name === 'snow');
+  }
+
+  // ---------- drawing the month ----------
+  function render(dir) {
+    $('title').innerHTML = '<b>' + MONTHS[view.m] + '</b> <span>' + view.y + '</span>';
+    var first = new Date(view.y, view.m, 1).getDay();
+    var dim = new Date(view.y, view.m + 1, 0).getDate();
+    var html = '';
+    for (var w = 0; w < 6; w++) {
+      for (var i = 0; i < 7; i++) {
+        var d = w * 7 + i - first + 1;
+        if (d < 1 || d > dim) { html += '<div class="cell" role="gridcell"></div>'; continue; }
+        var list = eventsOn(view.y, view.m, d);
+        var wd = (i === 0 || i === 6);
+        var isT = view.y === today.y && view.m === today.m && d === today.d;
+        var isS = view.y === sel.y && view.m === sel.m && d === sel.d;
+        var parts = [], seen = {};
+        list.forEach(function (e) { if (!seen[e.part]) { seen[e.part] = 1; parts.push(e.part); } });
+        var dots = parts.slice(0, 3).map(function (p) {
+          return '<i style="background:' + (isS ? (card.classList.contains('night') ? PART_COL[p] : '#fff') : PART_COL[p]) + '"></i>';
+        }).join('');
+        html += '<div class="cell" role="gridcell"><button type="button" class="day' + (wd ? ' we' : '') + (isT ? ' today' : '') + (isS ? ' sel' : '') + '" data-d="' + d + '" tabindex="' + (d === focusDay ? 0 : -1) + '" aria-label="' + DAYS[new Date(view.y, view.m, d).getDay()] + ' ' + d + ' ' + MONTHS[view.m] + (list.length ? ', ' + list.length + ' events' : '') + '"><span class="n">' + d + '</span>' + (dots ? '<span class="dots">' + dots + '</span>' : '') + '</button></div>';
+      }
+    }
+    grid.innerHTML = html;
+    $('todayBtn').hidden = (view.y === today.y && view.m === today.m && sel.d === today.d && sel.m === today.m && sel.y === today.y);
+    placeHighlight();
+  }
+  function placeHighlight() {
+    var b = grid.querySelector('.day.sel');
+    if (!b) { hl.classList.add('hide'); return; }
+    var gb = $('gridwrap').getBoundingClientRect(), bb = b.getBoundingClientRect();
+    hl.style.transform = 'translate(' + (bb.left - gb.left) + 'px,' + (bb.top - gb.top) + 'px)';
+    hl.classList.toggle('today', b.classList.contains('today'));
+    hl.classList.remove('hide');
+  }
+  function changeMonth(n) {
+    var d = new Date(view.y, view.m + n, 1);
+    var go = function () {
+      view = { y: d.getFullYear(), m: d.getMonth() };
+      focusDay = Math.min(focusDay, new Date(view.y, view.m + 1, 0).getDate());
+      render(n);
+      grid.style.setProperty('--shift', (-n * 24) + 'px');
+      grid.classList.add('out');
+      requestAnimationFrame(function () { requestAnimationFrame(function () { grid.classList.remove('out'); placeHighlight(); }); });
+    };
+    if (reduce) { go(); return; }
+    grid.style.setProperty('--shift', (n * -24) + 'px');
+    grid.classList.add('out');
+    hl.classList.add('hide');
+    setTimeout(go, 170);
+  }
+
+  // ---------- the day panel ----------
+  function describe() {
+    var list = eventsOn(sel.y, sel.m, sel.d);
+    var dt = new Date(sel.y, sel.m, sel.d);
+    $('big').textContent = sel.d;
+    $('dline').textContent = DAYS[dt.getDay()] + ', ' + MONTHS[sel.m] + ' ' + sel.y;
+    if (list.length) {
+      var seats = list.reduce(function (s, e) { return s + (e.status === 'open' || e.status === 'almost' ? e.left : 0); }, 0);
+      $('tline').innerHTML = list.length + (list.length === 1 ? ' event' : ' events') + ' <small>' + seats + ' seats left</small>';
+    } else {
+      var nx = null;
+      for (var i = 1; i <= 120 && !nx; i++) {
+        var t = new Date(sel.y, sel.m, sel.d + i), l = eventsOn(t.getFullYear(), t.getMonth(), t.getDate());
+        if (l.length) nx = { e: l[0], days: i };
+      }
+      $('tline').innerHTML = nx ? 'Next: ' + nx.e.name.split(' ').slice(0, 2).join(' ') + ' <small>' + (nx.days === 1 ? 'tomorrow' : 'in ' + nx.days + ' days') + '</small>' : 'No events';
+    }
+    $('replay').hidden = !sceneOf(sel.y, sel.m, sel.d);
+    $('ph').textContent = DAYS[dt.getDay()] + ', ' + MONTHS[sel.m] + ' ' + sel.d;
+    $('ps').textContent = list.length ? list.length + (list.length === 1 ? ' event' : ' events') + ' on this day' : 'Nothing is planned for this day.';
+    $('list').innerHTML = list.length ? list.map(function (e, i) {
+      return '<div class="ev" style="animation-delay:' + i * 60 + 'ms"><div class="tp tp-' + e.part + '">' + fmtTime(e.hr) + '<small>' + PART_TXT[e.part] + '</small></div><div><div class="nm">' + e.name + '</div><div class="tg">' + e.tag + '</div></div><span class="st st-' + e.status + '">' + (e.status === 'open' || e.status === 'almost' ? e.left + ' left' : STATUS_TXT[e.status]) + '</span></div>';
+    }).join('') : '<div class="empty">Pick a day with a dot under it to see its events.</div>';
+  }
+
+  function select(y, m, d, celebrate) {
+    sel = { y: y, m: m, d: d };
+    focusDay = d;
+    setScene(sceneOf(y, m, d));
+    describe();
+    render(0);
+    if (celebrate !== false) celebrateDay();
+  }
+
+  // ---------- celebrations (one canvas over the card) ----------
+  var cv = $('fx'), g = cv.getContext('2d'), W = 0, H = 0, P = [], Q = [], raf = 0, last = 0;
+  var rand = function (a, b) { return a + Math.random() * (b - a); };
+  var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+  function size() {
+    var r = card.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = r.width; H = r.height;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function loop(t) {
+    var dt = Math.min(0.05, (t - last) / 1000); last = t;
+    g.clearRect(0, 0, W, H);
+    var keep = [];
+    for (var i = 0; i < P.length; i++) { if (P[i].step(dt)) keep.push(P[i]); }
+    P = keep.concat(Q); Q = [];
+    for (var j = 0; j < P.length; j++) P[j].draw(g);
+    raf = P.length ? requestAnimationFrame(loop) : 0;
+  }
+  function add(list) {
+    size();
+    P = P.concat(list);
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }
+  function glowDot(x, y, r, col, a) {
+    var gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.globalAlpha = a; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+  }
+  var COLS = ['#ff375f', '#ffd60a', '#0a84ff', '#30d158', '#bf5af2', '#ff9f0a'];
+
+  function confetti(ox, oy) {
+    var out = [];
+    for (var i = 0; i < 120; i++) (function () {
+      var a = -Math.PI / 2 + rand(-0.95, 0.95), sp = rand(300, 700);
+      var p = { x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: rand(0, 6), vr: rand(-8, 8), f: rand(0, 6), w: rand(5, 8), h: rand(8, 12), c: pick(COLS), t: 0 };
+      p.step = function (dt) { p.t += dt; p.vx *= Math.exp(-3 * dt); p.vy = p.vy * Math.exp(-3 * dt) + 430 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.f += 10 * dt; return p.y < H + 20 && p.t < 4; };
+      p.draw = function (c) { c.save(); c.globalAlpha = 1; c.translate(p.x, p.y); c.rotate(p.r); c.scale(1, Math.max(0.1, Math.abs(Math.cos(p.f)))); c.fillStyle = p.c; c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); c.restore(); };
+      out.push(p);
+    })();
+    return out;
+  }
+  function sunrise() {
+    var out = [], t0 = 0;
+    out.push({
+      step: function (dt) { t0 += dt; return t0 < 3.6; },
+      draw: function (c) {
+        var k = Math.sin(Math.min(1, t0 / 3.6) * Math.PI), cx = W * 0.82, cy = H * 0.1;
+        c.save(); c.globalAlpha = 0.5 * k;
+        c.translate(cx, cy);
+        for (var i = 0; i < 14; i++) { c.rotate(6.2832 / 14); var gr = c.createLinearGradient(0, 0, 0, H * 0.7); gr.addColorStop(0, 'rgba(255,200,80,.5)'); gr.addColorStop(1, 'rgba(255,200,80,0)'); c.fillStyle = gr; c.beginPath(); c.moveTo(-6, 0); c.lineTo(6, 0); c.lineTo(22, H * 0.7); c.lineTo(-22, H * 0.7); c.closePath(); c.fill(); }
+        c.restore();
+        glowDot(cx, cy, 90, 'rgba(255,196,70,.9)', k);
+      }
+    });
+    for (var i = 0; i < 60; i++) (function () {
+      var p = { x: rand(0, W), y: H + rand(0, 40), vy: -rand(30, 100), ph: rand(0, 6), s: rand(1.2, 3), t: 0, d: rand(0, 1.4) };
+      p.step = function (dt) { p.t += dt; if (p.t < p.d) return true; p.y += p.vy * dt; p.x += Math.sin(p.t * 2 + p.ph) * 10 * dt; return p.y > -10; };
+      p.draw = function (c) { if (p.t < p.d) return; glowDot(p.x, p.y, p.s * 4, '#ffd36e', 0.5 + 0.5 * Math.sin(p.t * 9 + p.ph)); };
+      out.push(p);
+    })();
+    return out;
+  }
+  function lanterns() {
+    var out = [];
+    for (var i = 0; i < 15; i++) (function () {
+      var p = { x: rand(20, W - 20), y: H + 30, vy: -rand(28, 56), ph: rand(0, 6), s: rand(0.8, 1.3), t: 0, d: rand(0, 2.2), c: pick(['#ff7a3c', '#ff9f0a', '#ffcf5a', '#ff5a3c']) };
+      p.step = function (dt) { p.t += dt; if (p.t < p.d) return true; p.y += p.vy * dt; p.x += Math.sin(p.t * 0.9 + p.ph) * 9 * dt; return p.y > -40; };
+      p.draw = function (c) {
+        if (p.t < p.d) return;
+        var fade = Math.min(1, (p.t - p.d) / 1, (p.y + 40) / 90), fl = 0.85 + 0.15 * Math.sin(p.t * 8 + p.ph);
+        glowDot(p.x, p.y, 28 * p.s, p.c, 0.55 * fade * fl);
+        var w = 11 * p.s, h = 14 * p.s;
+        c.globalAlpha = fade; c.fillStyle = p.c; c.beginPath();
+        if (c.roundRect) c.roundRect(p.x - w / 2, p.y - h / 2, w, h, [w * 0.45, w * 0.45, 2, 2]); else c.rect(p.x - w / 2, p.y - h / 2, w, h);
+        c.fill(); c.globalAlpha = fade * 0.9; c.fillStyle = '#fff6d8'; c.beginPath(); c.ellipse(p.x, p.y + h * 0.28, w * 0.18, h * 0.12, 0, 0, 6.2832); c.fill();
+      };
+      out.push(p);
+    })();
+    return out;
+  }
+  function fireworks() {
+    var out = [], t0 = 0, fired = 0, times = [0.1, 0.7, 1.3, 1.9, 2.6, 3.3];
+    out.push({
+      step: function (dt) {
+        t0 += dt;
+        while (fired < times.length && t0 >= times[fired]) { fired++; burst(rand(W * 0.2, W * 0.8), rand(H * 0.12, H * 0.45)); }
+        return t0 < 4;
+      },
+      draw: function () {}
+    });
+    for (var i = 0; i < 40; i++) (function () {
+      var s = { x: rand(0, W), y: rand(0, H * 0.8), r: rand(0.5, 1.4), ph: rand(0, 6) }, t = 0;
+      s.step = function (dt) { t += dt; return t < 5; };
+      s.draw = function (c) { c.globalAlpha = Math.min(1, t * 2, 5 - t) * (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + s.ph))); c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x, s.y, s.r, 0, 6.2832); c.fill(); };
+      out.push(s);
+    })();
+    function burst(x, y) {
+      var pal = pick([['#ff4d6d', '#ffd166'], ['#64d2ff', '#ffffff'], ['#c77dff', '#ff8fd8'], ['#5cff9d', '#e6ff8a'], ['#ffd60a', '#ff9f0a']]);
+      for (var i = 0; i < 70; i++) (function () {
+        var a = rand(0, 6.2832), sp = rand(60, 190) * Math.sqrt(Math.random());
+        var p = { x: x, y: y, hx: x, hy: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, max: rand(1.1, 1.8), c: Math.random() < 0.7 ? pal[0] : pal[1] };
+        p.step = function (dt) { p.t += dt; p.vx *= Math.exp(-1.3 * dt); p.vy = p.vy * Math.exp(-1.3 * dt) + 70 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.hx += (p.x - p.hx) * Math.min(1, dt * 10); p.hy += (p.y - p.hy) * Math.min(1, dt * 10); return p.t < p.max; };
+        p.draw = function (c) { var k = 1 - p.t / p.max; c.globalAlpha = k * k * 1.3; c.strokeStyle = p.c; c.lineWidth = 1.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.hx, p.hy); c.lineTo(p.x, p.y); c.stroke(); glowDot(p.x, p.y, 5, p.c, k); };
+        Q.push(p);
+      })();
+    }
+    return out;
+  }
+  function snow() {
+    var out = [], t0 = 0, acc = 0;
+    out.push({
+      step: function (dt) {
+        t0 += dt; acc += (t0 < 6 ? 55 : 0) * dt;
+        while (acc > 1) { acc--; Q.push(flake()); }
+        return t0 < 7;
+      },
+      draw: function () {}
+    });
+    function flake() {
+      var z = 0.3 + Math.random() * 0.7, p = { x: rand(-20, W), y: -8, z: z, vy: 30 + z * 60, ph: rand(0, 6), t: 0 };
+      p.step = function (dt) { p.t += dt; p.y += p.vy * dt; p.x += (10 * z + Math.sin(p.t * 1.2 + p.ph) * 14 * z) * dt; return p.y < H + 6; };
+      p.draw = function (c) { c.globalAlpha = 0.4 + 0.6 * z; c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 0.8 + z * 2.2, 0, 6.2832); c.fill(); };
+      return p;
+    }
+    return out;
+  }
+  function celebrateDay() {
+    if (reduce) return;
+    P = []; Q = []; g.clearRect(0, 0, W, H);
+    var s = sceneOf(sel.y, sel.m, sel.d), b = grid.querySelector('.day.sel');
+    if (!s) return;
+    var cr = card.getBoundingClientRect(), br = b ? b.getBoundingClientRect() : null;
+    var ox = br ? br.left - cr.left + br.width / 2 : W / 2, oy = br ? br.top - cr.top + br.height / 2 : H / 2;
+    if (sel.m === 11 && sel.d === 31) { add(fireworks()); return; }
+    if (s === 'snow') add(snow());
+    else if (s === 'morning') add(sunrise());
+    else if (s === 'afternoon') add(confetti(ox, oy));
+    else if (s === 'evening') add(lanterns());
+    else add(fireworks());
+  }
+
+  // ---------- wiring ----------
+  grid.addEventListener('click', function (e) {
+    var b = e.target.closest('.day'); if (!b) return;
+    select(view.y, view.m, +b.dataset.d);
+  });
+  grid.addEventListener('keydown', function (e) {
+    var b = e.target.closest('.day'); if (!b) return;
+    var d = +b.dataset.d, delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (e.key === 'Enter' || e.key === ' ') return;
+    if (delta == null) return;
+    e.preventDefault();
+    var t = new Date(view.y, view.m, d + delta);
+    if (t.getMonth() !== view.m || t.getFullYear() !== view.y) { changeMonth(delta > 0 ? 1 : -1); focusDay = t.getDate(); setTimeout(function () { var x = grid.querySelector('[data-d="' + focusDay + '"]'); if (x) x.focus(); }, 260); return; }
+    focusDay = t.getDate();
+    var x = grid.querySelector('[data-d="' + focusDay + '"]'); if (x) { x.focus(); }
+  });
+  $('prev').onclick = function () { changeMonth(-1); };
+  $('next').onclick = function () { changeMonth(1); };
+  $('replay').onclick = celebrateDay;
+  $('todayBtn').onclick = function () {
+    var diff = (today.y - view.y) * 12 + (today.m - view.m);
+    if (diff) changeMonth(diff > 0 ? 1 : -1);
+    setTimeout(function () { view = { y: today.y, m: today.m }; select(today.y, today.m, today.d, false); }, diff ? 200 : 0);
+  };
+  $('allbtn').onclick = function () {
+    $('list').innerHTML = events.slice().sort(function (a, b) { return a.d - b.d || a.hr - b.hr; }).map(function (e, i) {
+      return '<div class="ev" style="animation-delay:' + Math.min(i, 12) * 30 + 'ms"><div class="tp tp-' + e.part + '">' + e.d + ' Dec<small>' + fmtTime(e.hr) + '</small></div><div><div class="nm">' + e.name + '</div><div class="tg">' + e.tag + '</div></div><span class="st st-' + e.status + '">' + (e.status === 'open' || e.status === 'almost' ? e.left + ' left' : STATUS_TXT[e.status]) + '</span></div>';
+    }).join('');
+    $('ph').textContent = 'All dates';
+    $('ps').textContent = events.length + ' events in total';
+    setScene(null);
+  };
+  window.addEventListener('resize', function () { size(); placeHighlight(); });
+
+  size();
+  setScene(sceneOf(sel.y, sel.m, sel.d));
+  describe();
+  render(0);
+  setTimeout(placeHighlight, 60);
+})();
+</script>
+</body>
+</html>

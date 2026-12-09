@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service Cloud for the Event Portal</title>
+<style>
+/* One file, no external fonts or libraries, so it opens instantly offline.
+   Layout: sticky side menu on desktop, sticky top menu on phones. Teal = technical, amber = payments/refunds, slate = general. */
+:root{
+  --bg:#f4f6f8; --surface:#fff; --ink:#13202b; --muted:#566673; --line:#d6dee5;
+  --accent:#0b6e75; --accent-bg:#dff1f2;
+  --pay:#a85a00; --pay-bg:#fbebd3;
+  --gen:#46576a; --gen-bg:#e4e9ee;
+  --hl:#ffe58a; --ok:#2d7a3e; --bad:#b3261e;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0e151b; --surface:#16202a; --ink:#e7eef3; --muted:#9bacb9; --line:#2a3a47;
+    --accent:#55c3ca; --accent-bg:#11353a;
+    --pay:#f2ae5c; --pay-bg:#3b2a11;
+    --gen:#aebdcb; --gen-bg:#22303b;
+    --hl:#6b5a14; --ok:#6cc57d; --bad:#ff8a80;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--font)}
+a{color:inherit}
+code{font-family:var(--mono);font-size:.88em;background:var(--gen-bg);padding:1px 6px;border-radius:4px}
+
+/* highlight + underline helpers */
+mark{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit;padding:0 2px;font-weight:600}
+u{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:3px;text-underline-offset:3px;font-weight:600}
+.pay-u{text-decoration-color:var(--pay)}
+
+/* shell */
+.shell{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;padding:0 24px}
+aside{position:sticky;top:0;align-self:start;height:100vh;padding:32px 0;overflow:auto}
+aside .brand{font:600 13px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
+aside nav{display:flex;flex-direction:column;gap:2px;border-left:2px solid var(--line)}
+aside nav a{display:block;padding:7px 14px;margin-left:-2px;border-left:3px solid transparent;text-decoration:none;font-size:15px;color:var(--muted)}
+aside nav a:hover{color:var(--ink)}
+aside nav a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent);background:var(--accent-bg)}
+aside nav a:focus-visible,.topnav a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.topnav{display:none}
+main{padding:40px 0 80px;min-width:0}
+
+/* hero */
+.hero{padding-bottom:28px;border-bottom:3px solid var(--ink);margin-bottom:8px}
+.eyebrow{margin:0 0 10px;font:600 13px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--accent)}
+h1{margin:0 0 14px;font-size:clamp(30px,5vw,46px);line-height:1.12;text-wrap:balance}
+.lede{margin:0 0 22px;font-size:19px;color:var(--muted);max-width:60ch}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.fact{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:12px 14px}
+.fact:nth-child(2){border-top-color:var(--pay)}
+.fact:nth-child(3){border-top-color:var(--gen)}
+.fact b{display:block;font-size:15px;margin-bottom:2px}
+.fact span{font-size:14px;color:var(--muted)}
+
+/* sections */
+section{padding:40px 0 12px;border-bottom:1px solid var(--line)}
+section:last-child{border-bottom:0}
+h2{margin:0 0 6px;font-size:27px;line-height:1.2;text-wrap:balance}
+h2 .num{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-right:10px;border-radius:50%;background:var(--ink);color:var(--bg);font:600 16px var(--font);vertical-align:2px}
+h3{margin:26px 0 8px;font-size:18px}
+p{margin:0 0 14px;max-width:70ch}
+.sub{color:var(--muted);font-size:17px;margin-bottom:20px}
+
+/* tables */
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:14px 0 20px}
+table{width:100%;border-collapse:collapse;min-width:560px;font-size:15px}
+th,td{text-align:left;padding:12px 16px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--ink);color:var(--bg);font:600 12.5px var(--mono);letter-spacing:.05em;text-transform:uppercase;border-bottom:0}
+tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 60%,var(--surface))}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;white-space:nowrap}
+.chip{display:inline-block;padding:2px 11px;border-radius:99px;font-size:13.5px;font-weight:600;white-space:nowrap}
+.c-t{background:var(--accent-bg);color:var(--accent)}
+.c-p{background:var(--pay-bg);color:var(--pay)}
+.c-g{background:var(--gen-bg);color:var(--gen)}
+.pri{display:inline-flex;align-items:center;gap:7px;font-weight:600}
+.pri::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--gen)}
+.pri.h::before{background:var(--bad)}.pri.m::before{background:var(--pay)}.pri.l::before{background:var(--ok)}
+
+/* cards */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0 18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.card.cust{border-top:4px solid var(--accent)}
+.card.agent{border-top:4px solid var(--pay)}
+.card h3{margin:0 0 8px;font-size:17px}
+.card p{margin:0;font-size:15.5px}
+
+/* steps */
+ol.steps{list-style:none;margin:0 0 18px;padding:0;counter-reset:s;display:grid;gap:10px;max-width:760px}
+ol.steps li{counter-increment:s;position:relative;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px 12px 58px}
+ol.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+ol.steps b{display:block}
+
+/* refund flow */
+.flow{max-width:760px;margin:16px 0 22px}
+.trig{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.trig div{background:var(--pay-bg);color:var(--pay);border:1px solid var(--pay);border-radius:8px;padding:10px 14px;font-weight:600;font-size:14.5px}
+.fstep{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:11px 16px;margin:0}
+.fstep.pay{border-left-color:var(--pay)}
+.fstep span{display:block;font-size:14px;color:var(--muted);font-weight:400}
+.fstep b{font-size:15.5px}
+.arrow{height:26px;position:relative;margin-left:30px;width:2px;background:var(--ink)}
+.arrow::after{content:"";position:absolute;bottom:-1px;left:-5px;border:6px solid transparent;border-top:8px solid var(--ink);border-bottom:0}
+
+/* callouts */
+.note{border-left:5px solid var(--pay);background:var(--pay-bg);padding:14px 18px;border-radius:0 8px 8px 0;margin:18px 0;max-width:72ch}
+.note.info{border-left-color:var(--accent);background:var(--accent-bg)}
+.note b{display:block;margin-bottom:2px}
+.note p{margin:0}
+.next{background:var(--ink);color:var(--bg);border-radius:12px;padding:22px 24px;margin:8px 0 0}
+.next h3{margin:0 0 6px;color:inherit}
+.next p{margin:0;max-width:62ch}
+.next mark{background:linear-gradient(transparent 55%,rgba(255,229,138,.45) 55%);color:inherit}
+
+/* phones */
+@media (max-width:880px){
+  .shell{display:block;padding:0 16px}
+  aside{display:none}
+  .topnav{display:flex;gap:6px;position:sticky;top:0;z-index:5;margin:0 -16px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto}
+  .topnav a{flex:none;padding:6px 13px;border-radius:99px;background:var(--surface);border:1px solid var(--line);text-decoration:none;font-size:14px;color:var(--muted)}
+  .topnav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+  main{padding-top:24px}
+  html{scroll-padding-top:64px}
+  td:first-child{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{aside,.topnav{display:none}.shell{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <aside>
+    <p class="brand">Service Cloud plan</p>
+    <nav id="menu" aria-label="Sections">
+      <a href="#top">Overview</a>
+      <a href="#what">1. What it is</a>
+      <a href="#daily">2. Day to day</a>
+      <a href="#routing">3. Team assignment</a>
+      <a href="#refunds">4. Refunds</a>
+      <a href="#build">5. Build order</a>
+      <a href="#caveats">Caveats and next step</a>
+    </nav>
+  </aside>
+
+  <main>
+    <nav class="topnav" id="topnav" aria-label="Sections">
+      <a href="#top">Overview</a>
+      <a href="#what">What it is</a>
+      <a href="#daily">Day to day</a>
+      <a href="#routing">Assignment</a>
+      <a href="#refunds">Refunds</a>
+      <a href="#build">Build order</a>
+      <a href="#caveats">Next step</a>
+    </nav>
+
+    <div class="hero" id="top">
+      <p class="eyebrow">Event Portal &middot; Customer support</p>
+      <h1>Service Cloud for the Event Portal</h1>
+      <p class="lede">Service Cloud is Salesforce's customer-support layer. Your project already has the data it needs, because <mark>a booking is an <code>Opportunity</code></mark> and <mark>a payment is <code>Payment__c</code></mark>. What's missing is the <u>Case</u> object and the support tooling around it.</p>
+      <div class="facts">
+        <div class="fact"><b>FAQs</b><span>Knowledge articles on the public site</span></div>
+        <div class="fact"><b>Payments and refunds</b><span>Cases with a refund button</span></div>
+        <div class="fact"><b>Team assignment</b><span>Queues and rules by category</span></div>
+      </div>
+    </div>
+
+    <!-- 1 -->
+    <section id="what">
+      <h2><span class="num">1</span>What Service Cloud is</h2>
+      <p class="sub">It's mostly <u>one object plus tools around it</u>.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Concept</th><th>Plain meaning</th><th>Your project</th></tr></thead>
+        <tbody>
+          <tr><td>Case</td><td>One support ticket from one person. It has a status, priority, owner, category and a conversation.</td><td>New: "I paid but got no ticket", "refund please", "site won't load"</td></tr>
+          <tr><td>Knowledge</td><td>A library of FAQ articles with a search box.</td><td>New: "How do I get my ticket?", "Refund policy"</td></tr>
+          <tr><td>Queue</td><td>A shared inbox for a team. Cases wait there until someone takes them.</td><td>New: Technical, Payments &amp; Refunds, General</td></tr>
+          <tr><td>Assignment rule</td><td>If a case looks like X, put it in queue Y.</td><td>New: <mark>your team assignment logic</mark></td></tr>
+          <tr><td>Omni-Channel</td><td>Pushes cases to available agents, balanced by workload and skills.</td><td>Optional later</td></tr>
+          <tr><td>Service Console</td><td>The agent's workspace, with tabs, case feed and article search.</td><td>New app</td></tr>
+          <tr><td>Escalation / SLA</td><td>If a case sits too long, flag it or reassign it.</td><td>New</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- 2 -->
+    <section id="daily">
+      <h2><span class="num">2</span>How you would use it day to day</h2>
+      <p class="sub">Two sides: the customer on the public site, and the agent in the Console.</p>
+      <div class="cols">
+        <div class="card cust">
+          <h3>Customer side</h3>
+          <p>A <u>"Help" button</u> on your public site opens an FAQ search backed by Knowledge. If nothing helps, <u>"Contact support"</u> shows a small form with a category and the booking reference (e.g. <code>REG-0042</code>). That form creates a Case through Apex, <mark>the same way <code>RegistrationHandler</code> creates bookings</mark>. The same Turnstile check you already have keeps bots out.</p>
+        </div>
+        <div class="card agent">
+          <h3>Agent side</h3>
+          <p>The agent opens the <u class="pay-u">Service Console</u> and sees their queue. In the case they see the <mark>linked booking and payment</mark>. They search Knowledge, reply by email, and close the case. For a refund they click <mark>one button</mark> (see section 4).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section id="routing">
+      <h2><span class="num">3</span>Team assignment logic</h2>
+      <p class="sub">The logic to build, <u>in this order</u>:</p>
+      <ol class="steps">
+        <li><b>The customer picks a category.</b>This is the most reliable signal, so the form requires it: <mark>Technical, Payment, Refund, General</mark>.</li>
+        <li><b>Email cases are scanned for keywords.</b>A Flow reads the subject and body. "refund", "money deducted" and "payment" go to Payments. "error", "can't login" and "page not loading" go to Technical.</li>
+        <li><b>Anything unmatched goes to General.</b>A human triages it. <u>It never gets lost.</u></li>
+        <li><b>Priority overrides.</b>"Paid but no ticket" is <mark>High</mark>. A refund over a set amount goes to a manager queue.</li>
+      </ol>
+
+      <div class="tbl"><table>
+        <thead><tr><th>Category / signal</th><th>Queue</th><th>Priority</th></tr></thead>
+        <tbody>
+          <tr><td>Technical (site, login, QR)</td><td><span class="chip c-t">Technical Support</span></td><td><span class="pri m">Medium</span></td></tr>
+          <tr><td>Payment failed or deducted</td><td><span class="chip c-p">Payments &amp; Refunds</span></td><td><span class="pri h">High</span></td></tr>
+          <tr><td>Refund request</td><td><span class="chip c-p">Payments &amp; Refunds</span></td><td><span class="pri m">Medium</span></td></tr>
+          <tr><td>Anything else</td><td><span class="chip c-g">General Support</span></td><td><span class="pri l">Low</span></td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="note info"><b>Mechanism</b>
+        <p>Start with <u>Case Assignment Rules</u>. They are declarative, ordered, and live in your repo as metadata. Add <u>Omni-Channel</u> later only if you want auto-push by agent capacity or skills (for example, a "Payments" skill).</p>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section id="refunds">
+      <h2><span class="num">4</span>Refunds, and how they connect to what you have</h2>
+      <p class="sub">You already built most of this. <code>PaymentService</code> has <code>RefundJob</code> and <code>RazorpayClient.refund(...)</code>, but <mark>only for the sold-out race</mark>. If that refund fails, the payment stays <code>Needs Refund</code> and "someone does it by hand". <u class="pay-u">That someone is a support agent</u>, so the design becomes:</p>
+
+      <div class="flow" role="img" aria-label="Refund flow: three triggers open a Refund case, which goes through the queue, review, optional manager approval, the Issue refund button, and closes with an email">
+        <div class="trig">
+          <div>Payment goes to "Needs Refund" (or the refund callout fails)</div>
+          <div>Customer submits a refund request on the site</div>
+          <div>Customer emails support</div>
+        </div>
+        <div class="arrow"></div>
+        <p class="fstep pay"><b>Case (Refund)</b><span>Lands in the Payments &amp; Refunds queue</span></p>
+        <div class="arrow"></div>
+        <p class="fstep"><b>Agent reviews booking + payment</b></p>
+        <div class="arrow"></div>
+        <p class="fstep"><b>Manager approval</b><span>Only when the amount is above the limit, like your Event approval</span></p>
+        <div class="arrow"></div>
+        <p class="fstep pay"><b>"Issue refund" button</b><span><code>RazorpayClient.refund</code>, then Payment = Refunded</span></p>
+        <div class="arrow"></div>
+        <p class="fstep"><b>Case closed + confirmation email</b></p>
+      </div>
+
+      <h3>Two automations that make this feel professional</h3>
+      <div class="cols">
+        <div class="card"><p><u>A failed payment or failed refund opens a Case on its own.</u> A record-triggered Flow on <code>Payment__c</code> does this.</p></div>
+        <div class="card"><p><u>A refund policy</u>, such as full refund until X days before the event, lives in Knowledge and in the Apex check.</p></div>
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section id="build">
+      <h2><span class="num">5</span>Suggested build order</h2>
+      <p class="sub">Six phases, in this order.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Phase</th><th>What gets built</th></tr></thead>
+        <tbody>
+          <tr><td>1. Foundation</td><td>Enable Case features. Add record types and fields (a <mark>Booking lookup</mark> and a <mark>Payment lookup</mark>). Create the 3 queues and the assignment rules. Set up the Service Console app and permission sets.</td></tr>
+          <tr><td>2. FAQs</td><td>Enable Knowledge, write about 10 articles, and add an FAQ and search panel to the site.</td></tr>
+          <tr><td>3. Case intake</td><td>Add the "Contact support" form and the auto-created cases from payment problems.</td></tr>
+          <tr><td>4. Refund workflow</td><td>Add the approval process and the "Issue refund" action.</td></tr>
+          <tr><td>5. SLA and reports</td><td>SLA, escalation, reports and dashboard.</td></tr>
+          <tr><td>6. Optional</td><td>Omni-Channel and skills-based routing.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- caveats -->
+    <section id="caveats">
+      <h2>Caveats and next step</h2>
+      <div class="note"><b>Two things to check before you start</b>
+        <p><mark>Knowledge</mark> is a Setup checkbox plus a "Knowledge User" box on your own user, and <u class="pay-u">neither can be deployed from the repo</u>. Also, which features a free Developer org includes has not been confirmed: <mark>check in Setup that Cases, Knowledge and Omni-Channel are available</mark>. That is cheap to check before building anything.</p>
+      </div>
+      <div class="next">
+        <h3>Next step</h3>
+        <p>Phase 1 builds the Case record types and the Booking and Payment lookups. It also adds the three queues, the assignment rules, and the Service Console app with permission sets, <mark>all as metadata you can deploy</mark>. Phases 2 to 6 follow after that, and each can be adjusted as the team goes.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* Highlights the current section in both menus. Small and passive, so the page stays fast. */
+(function(){
+  var links=[].slice.call(document.querySelectorAll('#menu a,#topnav a'));
+  var ids=['top','what','daily','routing','refunds','build','caveats'];
+  var secs=ids.map(function(i){return document.getElementById(i)});
+  function set(id){
+    links.forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+id)});
+    var on=document.querySelector('#topnav a.on');
+    if(on&&on.scrollIntoView&&window.innerWidth<=880){
+      var bar=document.getElementById('topnav');
+      bar.scrollLeft=on.offsetLeft-16;
+    }
+  }
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){
+      es.forEach(function(e){if(e.isIntersecting)set(e.target.id)});
+    },{rootMargin:'-20% 0px -70% 0px'});
+    secs.forEach(function(s){if(s)io.observe(s)});
+  }
+  set('top');
+})();
+</script>
+</body>
+</html>
