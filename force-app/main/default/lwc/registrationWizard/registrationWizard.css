@@ -1027,3 +1027,18 @@
     .sub b { color: var(--ink); }
     .sub button { background: none; border: 0; padding: 0; font-size: 13px; font-weight: 800; color: #1F6FD6; text-decoration: underline; cursor: pointer; }
 }
+
+/* ===== phone: the home page scrolls as one piece, so the dates and filter buttons are pushed up at the speed of the finger; the search stays pinned ===== */
+.fbtn { display: none; }
+.fshade { display: contents; }
+.srch.srch-m { display: none; }
+@media (max-width: 640px) {
+    .srch.srch-pc { display: none; }
+    .srch.srch-m { display: flex; position: sticky; top: 0; z-index: 6; box-shadow: 0 0 0 6px var(--bg); }
+    .home { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .home::-webkit-scrollbar { display: none; }
+    .fshade { display: flex; flex-direction: column; order: 2; flex: none; }
+    .home .cards { flex: none; overflow: visible; padding-bottom: 14px; }
+    .home.fk .srchcal { display: none; }
+    .home.fk .fbtn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
+}

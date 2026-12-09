@@ -110,6 +110,7 @@ export default class RegistrationWizard extends LightningElement {
     selectedDate = null;      // 'YYYY-MM-DD' or null for all dates
     statusFilter = 'all';
     timeFilter = 'all';
+    fCollapsed = false;       // phone: the home page is scrolled past the dates and filter buttons
     eventsLoaded = false;
     // calendar popup: the month being shown (calMonthIdx is 0 to 11)
     calendarOpen = false;
@@ -1837,6 +1838,31 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     get srchCls() { return 'srch' + (this.query ? ' has' : ''); }
+    get srchClsPc() { return this.srchCls + ' srch-pc'; }
+    get srchClsM() { return this.srchCls + ' srch-m'; }
+
+    // ---------- phone: the whole home page scrolls, so the dates and filter buttons are pushed up at the speed of the finger ----------
+    get homeCls() { return 'home' + (this.fCollapsed ? ' fk' : ''); }
+    get filterCount() {
+        return (this.selectedDate !== null ? 1 : 0) + (this.statusFilter !== 'all' ? 1 : 0) + (this.timeFilter !== 'all' ? 1 : 0);
+    }
+    get filtersLabel() { return this.filterCount > 0 ? 'Filters \u00B7 ' + this.filterCount : 'Filters'; }
+
+    handleHomeScroll(event) {
+        if (typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches) {
+            return;
+        }
+        // once the buttons have mostly gone, the search shows a Filters button instead of the calendar
+        const folded = event.currentTarget.scrollTop > 110;
+        if (folded !== this.fCollapsed) { this.fCollapsed = folded; }
+    }
+
+    // Filters button: glide back up to the dates and filter buttons
+    toggleFilters(event) {
+        const home = this.template.querySelector('.home');
+        if (home && home.scrollTo) { home.scrollTo({ top: 0, behavior: 'smooth' }); }
+        if (event && event.currentTarget) { event.currentTarget.blur(); }
+    }
 
     // status line under the filters (PC): how many events are showing, and a way to reset
     get listCount() { return this.cards.length; }
