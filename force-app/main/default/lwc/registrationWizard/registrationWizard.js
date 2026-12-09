@@ -54,6 +54,13 @@ function formatPrice(price) {
     return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 }
 const MAX_SEATS_PER_TICKET = 5;   // same limit as RegistrationHandler
+// the greeting and the line shown over the event picture on a computer, for each time of day
+const SCENE_WORDS = {
+    morning: { greeting: 'Good morning', quote: 'The sun is up, and so are the ideas.' },
+    afternoon: { greeting: 'Good afternoon', quote: 'Bring your curiosity. We\u2019ll bring the afternoon.' },
+    evening: { greeting: 'Good evening', quote: 'Where the sun sets, the stories begin.' },
+    night: { greeting: 'Tonight', quote: 'Under the stars, ideas shine brighter.' }
+};
 const TABLE_CENTER = 85;          // the round table on the seat step: its middle and how far the chairs sit from it, in px
 const TABLE_RADIUS = 64;
 const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, kept between visits
@@ -123,6 +130,9 @@ export default class RegistrationWizard extends LightningElement {
     // Set when the visitor already holds seats for the chosen event: the seat step then offers to add more
     // ({ existing: seats held, ref: reference of the first booking }). The extra seats are one more booking.
     addSeatsInfo = null;
+    // Set for a moment when the server says the visitor already holds seats: a popup asks whether to add the new seats to
+    // that booking. The form behind it is left exactly as it was ({ existing, ref }).
+    addSeatsAsk = null;
 
     @wire(getPaymentSettings)
     wiredPayment({ data, error }) {
@@ -603,7 +613,10 @@ export default class RegistrationWizard extends LightningElement {
         // which picture the event gets, from the hour it starts: morning, afternoon, evening or night
         const hr = d ? d.getHours() : 17;
         const part = hr >= 5 && hr < 11 ? 'morning' : hr >= 11 && hr < 16 ? 'afternoon' : hr >= 16 && hr < 20 ? 'evening' : 'night';
+        const words = SCENE_WORDS[part];
         return {
+            greeting: words.greeting,
+            quote: words.quote,
             isMorning: part === 'morning',
             isAfternoon: part === 'afternoon',
             isEvening: part === 'evening',
@@ -867,6 +880,7 @@ export default class RegistrationWizard extends LightningElement {
         const p = this.priceSummary;
         const bar = this.eventBar;
         const parts = [];
+        if (this.addSeatsInfo && this.addSeatsInfo.ref) parts.push('Adding to ' + this.addSeatsInfo.ref);
         if (p) parts.push(p.showTotal ? p.unit + ' each' : 'Free');
         if (bar) parts.push(bar.seats);
         return parts.join(' \u00B7 ');
@@ -1752,8 +1766,8 @@ export default class RegistrationWizard extends LightningElement {
                 // Pay first, then book: the server makes the order and the Razorpay window opens right here on the page.
                 const start = await startPayment({ input });
                 if (start && start.alreadyRegistered) {
-                    // they already hold seats: offer to add more instead of failing
-                    this.offerMoreSeats(start.existingSeats, start.registrationRef);
+                    // they already hold seats: ask whether to add more instead of failing
+                    this.askMoreSeats(start.existingSeats, start.registrationRef);
                     return;
                 }
                 const checkout = this.template.querySelector('c-razorpay-checkout');
@@ -1774,7 +1788,7 @@ export default class RegistrationWizard extends LightningElement {
             }
             const res = await registerCandidate({ input });
             if (res.outcome === 'ALREADY' && this.step === 4 && !this.addSeatsInfo) {
-                this.offerMoreSeats(res.existingSeats, res.registrationName);
+                this.askMoreSeats(res.existingSeats, res.registrationName);
                 return;
             }
             await refreshApex(this.wiredEventsResult);
@@ -1799,25 +1813,63 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
 
-    // The visitor already holds seats for this event: stay on the seat step and offer to add more.
-    offerMoreSeats(existing, ref) {
-        this.addSeatsInfo = { existing: Number(existing) || 1, ref: ref || '' };
-        this.seatQty = 1;
-        this.resetGuests();
+    // The visitor already holds seats for this event. Nothing on the form changes: a popup asks whether to add the new
+    // seats to that booking. "Keep editing" closes it; the button adds them.
+    askMoreSeats(existing, ref) {
+        this.addSeatsAsk = { existing: Number(existing) || 1, ref: ref || '' };
         this.errorText = '';
     }
-
-    get addNoteTitle() {
-        const i = this.addSeatsInfo;
-        if (!i) return '';
-        return 'You already have ' + i.existing + (i.existing === 1 ? ' seat' : ' seats') + ' for this event' + (i.ref ? ' (' + i.ref + ')' : '') + '.';
+    get hasAddAsk() { return !!this.addSeatsAsk; }
+    // The booker's own seat is already on the booking, so the attendees typed so far are the new seats. With no
+    // attendee typed (one seat) it is one more seat, whose person is filled in next.
+    get askNewSeats() { return Math.max(1, (Number(this.seatQty) || 1) - 1); }
+    get askTitle() {
+        const a = this.addSeatsAsk;
+        return a ? 'You already have ' + a.existing + (a.existing === 1 ? ' seat' : ' seats') : '';
     }
-    get addNoteSub() {
-        return this.payNow
-            ? 'Choose how many more seats to add. You only pay for the extra seats.'
-            : this.isRequest
-                ? 'Choose how many more seats to ask for. A person will decide on the extra seats.'
-                : 'Choose how many more seats to add.';
+    get askSub() {
+        const a = this.addSeatsAsk;
+        const e = this.selectedEvent;
+        if (!a) return '';
+        return (e ? e.name : 'This event') + (a.ref ? ' \u00B7 ' + a.ref : '');
+    }
+    get askBody() {
+        const k = this.askNewSeats;
+        const seats = k + (k === 1 ? ' more seat' : ' more seats');
+        const lead = this.seatQty > 1
+            ? 'Add ' + (k === 1 ? 'the attendee' : 'the ' + k + ' attendees') + ' you filled in to this booking as ' + seats + '.'
+            : 'Add ' + seats + ' to this booking? You will enter that person\'s details next.';
+        const tail = this.payNow
+            ? ' You only pay for the extra seats.'
+            : this.isRequest ? ' A person will decide on the extra seats.' : '';
+        return lead + tail;
+    }
+    get askPrice() {
+        const p = this.priceSummary;
+        if (!p || !p.showTotal || this.isRequest) return '';
+        const e = this.selectedEvent;
+        return formatPrice(Number(e.ticketPrice) * this.askNewSeats);
+    }
+    get askButton() { return (this.isRequest ? 'Ask for ' : 'Add ') + this.askNewSeats + (this.askNewSeats === 1 ? ' more seat' : ' more seats'); }
+    handleAskCancel() { this.addSeatsAsk = null; }
+    handleAskConfirm() {
+        const a = this.addSeatsAsk;
+        if (!a) return;
+        this.addSeatsAsk = null;
+        this.addSeatsInfo = a;
+        // what was typed stays: the attendees are now the new seats
+        this.seatQty = this.askNewSeats;
+        this.ensureGuests();
+        this.clampGuestPage();
+        this.errorText = '';
+        const list = this.guests.slice(0, this.guestsNeeded);
+        const first = list.findIndex((g, i) => this.guestHasProblems(g, i));
+        if (first === -1) {
+            this.handleSubmit();
+        } else {
+            this.openGuest = first;
+            this.focusOpenAttendee();
+        }
     }
 
     // "Register for another event": keep the person's details and go straight back to choosing an event.

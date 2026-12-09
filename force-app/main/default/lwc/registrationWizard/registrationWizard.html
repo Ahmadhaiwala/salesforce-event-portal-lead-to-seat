@@ -444,6 +444,11 @@
                                 <div class="s3pill"><small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i></div>
                                 <div class="s3ht"><b>{eventBar.name}</b><span>{eventBar.timeText} &middot; {eventBar.seats}</span></div>
                             </div>
+                            <div class="s3quote">
+                                <div class="s3qg">{eventBar.greeting}</div>
+                                <div class="s3ql"></div>
+                                <p>{eventBar.quote}</p>
+                            </div>
                             <button type="button" class="s3chg" onclick={handleChangeEvent}>Change event</button>
                         </div>
                     </template>
@@ -463,10 +468,6 @@
                             </div>
                             <span class="s3cnt" aria-live="polite">{seatsText}</span>
                         </div>
-                        <template lwc:if={addSeatsInfo}>
-                            <div class="addnote"><b>{addNoteTitle}</b><span>{addNoteSub}</span></div>
-                        </template>
-
                         <div class="s3rule"></div>
                         <div class="s3mid">
                             <div class="s3tbl">
@@ -544,6 +545,27 @@
                     </aside>
                 </div>
             </section>
+            <template lwc:if={hasAddAsk}>
+                <div class="overlay" onclick={handleAskCancel}>
+                    <div class="modal askmodal" role="dialog" aria-label={askTitle} onclick={stopClick}>
+                        <div class="askhead">
+                            <span class="askicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v8H7z"></path><path d="M5 12h14v3H5z"></path><path d="M7 15v5M17 15v5"></path></svg></span>
+                            <h2>{askTitle}</h2>
+                            <p>{askSub}</p>
+                        </div>
+                        <div class="askbody">
+                            <p class="askmsg">{askBody}</p>
+                            <template lwc:if={askPrice}>
+                                <div class="askprice"><span>Extra seats</span><b>{askPrice}</b></div>
+                            </template>
+                            <div class="mbtns">
+                                <button type="button" class="btn ghost" onclick={handleAskCancel}>Keep editing</button>
+                                <button type="button" class="btn blk" onclick={handleAskConfirm}>{askButton}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
         </template>
 
         <!-- ================= MY TICKETS ================= -->
