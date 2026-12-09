@@ -247,7 +247,7 @@
                                             <input class={cls.lastName} type="text" name="lastName" value={form.lastName} onchange={handleChange} autocomplete="family-name"/>
                                             <span class="err">{errors.lastName}</span></label>
                                         <label class="field"><span class="lbl">Email <i>*</i></span>
-                                            <input class={cls.email} type="email" name="email" value={form.email} onchange={handleChange} autocomplete="email"/>
+                                            <input class={cls.email} type="email" name="email" value={form.email} oninput={handleEmailInput} onchange={handleChange} autocomplete="email"/>
                                             <span class="err">{errors.email}</span></label>
                                         <label class="field"><span class="lbl">Phone</span>
                                             <input class="input" type="tel" name="phone" value={form.phone} onchange={handleChange} autocomplete="tel"/></label>
@@ -350,7 +350,7 @@
                                 <input class={cls.lastName} type="text" name="lastName" value={form.lastName} onchange={handleChange} autocomplete="family-name"/>
                                 <span class="err">{errors.lastName}</span></label>
                             <label class="field"><span class="lbl">Email <i>*</i></span>
-                                <input class={cls.email} type="email" name="email" value={form.email} onchange={handleChange} autocomplete="email"/>
+                                <input class={cls.email} type="email" name="email" value={form.email} oninput={handleEmailInput} onchange={handleChange} autocomplete="email"/>
                                 <span class="err">{errors.email}</span></label>
                             <label class="field"><span class="lbl">Phone</span>
                                 <input class="input" type="tel" name="phone" value={form.phone} onchange={handleChange} autocomplete="tel"/></label>
@@ -430,85 +430,118 @@
             </section>
         </template>
 
-        <!-- ================= HOW MANY SEATS ================= -->
+        <!-- ================= SEATS AND ATTENDEES (one screen) ================= -->
         <template lwc:if={isStep4}>
-            <section class="seat2">
-                <template lwc:if={eventBar}>
-                    <div class={eventBar.bannerClass}>
-                        <div class="sbstub"><small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i></div>
-                        <div class="sbperf" aria-hidden="true"></div>
-                        <div class="sbtext">
-                            <div class="sbhead">
-                                <template lwc:if={eventBar.soldOut}>
-                                    <div class="sbstatus"><span class="sbstamp">SOLD OUT</span><span class="sbnote">{eventBar.soldOutNote}</span></div>
-                                </template>
-                                <template lwc:else>
-                                    <div class={eventBar.ringClass}>
-                                        <svg viewBox="0 0 40 40" role="img" aria-label={eventBar.seats}>
-                                            <circle class="trk" cx="20" cy="20" r="15"></circle>
-                                            <circle class="arc" cx="20" cy="20" r="15" transform="rotate(-90 20 20)" style={eventBar.ringStyle}></circle>
-                                            <text x="20" y="24.5" text-anchor="middle">{eventBar.leftNum}</text>
-                                        </svg>
-                                        <div><b>{eventBar.leftWord}</b><small>{eventBar.bookedText}</small></div>
-                                    </div>
-                                </template>
-                                <button type="button" class="sbchange" onclick={handleChangeEvent} aria-label="Choose another event">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="M11 6l-6 6 6 6"></path></svg>
-                                    All events
-                                </button>
+            <section class="seat3">
+                <div class="s3grid">
+                    <template lwc:if={eventBar}>
+                        <div class="s3hero">
+                            <template lwc:if={eventBar.isMorning}><svg class="s3art" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="300" height="300" fill="#FDECCF"></rect><circle cx="90" cy="205" r="48" fill="#FFD36B" opacity="0.3"></circle><circle cx="90" cy="205" r="30" fill="#FFD36B"></circle><ellipse cx="200" cy="110" rx="34" ry="9" fill="#FFFFFF" opacity="0.85"></ellipse><ellipse cx="226" cy="102" rx="22" ry="7" fill="#FFFFFF" opacity="0.85"></ellipse><ellipse cx="60" cy="95" rx="26" ry="7" fill="#FFFFFF" opacity="0.7"></ellipse><path d="M0 205 Q80 175 160 200 T300 190 V300 H0Z" fill="#CFE8CF"></path><path d="M0 245 Q90 215 170 240 T300 228 V300 H0Z" fill="#9CCFA6"></path><path d="M200 150 q4 -5 8 0 M214 142 q4 -5 8 0" stroke="#5B6B5F" stroke-width="1.3" fill="none"></path><path d="M10 150 Q150 200 290 140" stroke="#8A5A3A" stroke-width="1.2" fill="none"></path><circle cx="38" cy="159" r="4" fill="#FFF7D6"></circle><circle cx="94" cy="170" r="4" fill="#FFF7D6"></circle><circle cx="150" cy="172" r="4" fill="#FFF7D6"></circle><circle cx="206" cy="166" r="4" fill="#FFF7D6"></circle><circle cx="262" cy="151" r="4" fill="#FFF7D6"></circle><rect x="75" y="205" width="150" height="46" rx="6" fill="#2B3A33"></rect><rect x="88" y="216" width="124" height="4" rx="2" fill="#FFD36B"></rect><circle cx="52" cy="268" r="10" fill="#1F8A57"></circle><rect x="42" y="278" width="20" height="40" rx="9" fill="#1F8A57"></rect><circle cx="232" cy="266" r="10" fill="#0B0B0B"></circle><rect x="222" y="276" width="20" height="40" rx="9" fill="#0B0B0B"></rect><circle cx="262" cy="272" r="9" fill="#E8743B"></circle><rect x="253" y="281" width="18" height="36" rx="8" fill="#E8743B"></rect></svg></template>
+                            <template lwc:if={eventBar.isAfternoon}><svg class="s3art" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="300" height="300" fill="#BFE3F7"></rect><circle cx="232" cy="108" r="36" fill="#FFD23F" opacity="0.28"></circle><circle cx="232" cy="108" r="24" fill="#FFD23F"></circle><ellipse cx="80" cy="100" rx="38" ry="10" fill="#FFFFFF"></ellipse><ellipse cx="108" cy="90" rx="24" ry="8" fill="#FFFFFF"></ellipse><ellipse cx="170" cy="128" rx="28" ry="7" fill="#FFFFFF" opacity="0.9"></ellipse><path d="M0 205 Q80 175 160 200 T300 190 V300 H0Z" fill="#A8D99A"></path><path d="M0 245 Q90 215 170 240 T300 228 V300 H0Z" fill="#74BD6C"></path><path d="M10 150 Q150 200 290 140" stroke="#8A5A3A" stroke-width="1.2" fill="none"></path><circle cx="38" cy="159" r="4" fill="#FFFFFF"></circle><circle cx="94" cy="170" r="4" fill="#FFFFFF"></circle><circle cx="150" cy="172" r="4" fill="#FFFFFF"></circle><circle cx="206" cy="166" r="4" fill="#FFFFFF"></circle><circle cx="262" cy="151" r="4" fill="#FFFFFF"></circle><rect x="75" y="205" width="150" height="46" rx="6" fill="#1F2D3D"></rect><rect x="88" y="216" width="124" height="4" rx="2" fill="#7CC4EE"></rect><circle cx="52" cy="268" r="10" fill="#E8743B"></circle><rect x="42" y="278" width="20" height="40" rx="9" fill="#E8743B"></rect><circle cx="232" cy="266" r="10" fill="#0B0B0B"></circle><rect x="222" y="276" width="20" height="40" rx="9" fill="#0B0B0B"></rect><circle cx="262" cy="272" r="9" fill="#2563EB"></circle><rect x="253" y="281" width="18" height="36" rx="8" fill="#2563EB"></rect></svg></template>
+                            <template lwc:if={eventBar.isEvening}><svg class="s3art" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="300" height="300" fill="#FBE3C8"></rect><circle cx="222" cy="120" r="38" fill="#F6A45B"></circle><path d="M0 205 Q80 175 160 200 T300 190 V300 H0Z" fill="#F3C29A"></path><path d="M0 245 Q90 215 170 240 T300 228 V300 H0Z" fill="#E8A877"></path><path d="M10 150 Q150 200 290 140" stroke="#8A5A3A" stroke-width="1.2" fill="none"></path><circle cx="38" cy="159" r="4" fill="#FFF6C9"></circle><circle cx="94" cy="170" r="4" fill="#FFF6C9"></circle><circle cx="150" cy="172" r="4" fill="#FFF6C9"></circle><circle cx="206" cy="166" r="4" fill="#FFF6C9"></circle><circle cx="262" cy="151" r="4" fill="#FFF6C9"></circle><rect x="75" y="205" width="150" height="46" rx="6" fill="#0B0B0B"></rect><rect x="88" y="216" width="124" height="4" rx="2" fill="#F6A45B"></rect><circle cx="52" cy="268" r="10" fill="#1F8A57"></circle><rect x="42" y="278" width="20" height="40" rx="9" fill="#1F8A57"></rect><circle cx="232" cy="266" r="10" fill="#0B0B0B"></circle><rect x="222" y="276" width="20" height="40" rx="9" fill="#0B0B0B"></rect><circle cx="262" cy="272" r="9" fill="#E8743B"></circle><rect x="253" y="281" width="18" height="36" rx="8" fill="#E8743B"></rect></svg></template>
+                            <template lwc:if={eventBar.isNight}><svg class="s3art" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="300" height="300" fill="#1B2340"></rect><circle cx="30" cy="30" r="1.4" fill="#FFFFFF"></circle><circle cx="70" cy="70" r="1.2" fill="#FFFFFF"></circle><circle cx="120" cy="24" r="1.6" fill="#FFFFFF"></circle><circle cx="160" cy="82" r="1.2" fill="#FFFFFF"></circle><circle cx="205" cy="20" r="1.4" fill="#FFFFFF"></circle><circle cx="262" cy="64" r="1.3" fill="#FFFFFF"></circle><circle cx="285" cy="28" r="1.5" fill="#FFFFFF"></circle><circle cx="14" cy="96" r="1.2" fill="#FFFFFF"></circle><circle cx="100" cy="120" r="1.1" fill="#FFFFFF"></circle><circle cx="190" cy="130" r="1.3" fill="#FFFFFF"></circle><circle cx="40" cy="140" r="1.2" fill="#FFFFFF"></circle><circle cx="236" cy="100" r="22" fill="#F4ECD0"></circle><circle cx="246" cy="94" r="20" fill="#1B2340"></circle><path d="M0 205 Q80 175 160 200 T300 190 V300 H0Z" fill="#2B3558"></path><path d="M0 245 Q90 215 170 240 T300 228 V300 H0Z" fill="#222B4A"></path><circle cx="150" cy="230" r="90" fill="#FFD96B" opacity="0.12"></circle><path d="M10 150 Q150 200 290 140" stroke="#8A5A3A" stroke-width="1.2" fill="none"></path><circle cx="38" cy="159" r="4" fill="#FFD96B"></circle><circle cx="94" cy="170" r="4" fill="#FFD96B"></circle><circle cx="150" cy="172" r="4" fill="#FFD96B"></circle><circle cx="206" cy="166" r="4" fill="#FFD96B"></circle><circle cx="262" cy="151" r="4" fill="#FFD96B"></circle><rect x="75" y="205" width="150" height="46" rx="6" fill="#0B0E1A"></rect><rect x="88" y="216" width="124" height="4" rx="2" fill="#FFD96B"></rect><circle cx="52" cy="268" r="10" fill="#4FB58A"></circle><rect x="42" y="278" width="20" height="40" rx="9" fill="#4FB58A"></rect><circle cx="232" cy="266" r="10" fill="#C9D3FF"></circle><rect x="222" y="276" width="20" height="40" rx="9" fill="#C9D3FF"></rect><circle cx="262" cy="272" r="9" fill="#F08A5D"></circle><rect x="253" y="281" width="18" height="36" rx="8" fill="#F08A5D"></rect></svg></template>
+                            <div class="s3hrow">
+                                <div class="s3pill"><small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i></div>
+                                <div class="s3ht"><b>{eventBar.name}</b><span>{eventBar.timeText} &middot; {eventBar.seats}</span></div>
                             </div>
-                            <h2>{eventBar.name}</h2>
-                            <template lwc:if={eventBar.description}><p class="sbdesc">{eventBar.description}</p></template>
-                            <div class="sbcols">
-                                <div><small>TIME</small><b>{eventBar.timeText}</b></div>
-                                <template lwc:if={eventBar.seatsTotalText}><div><small>SEATS</small><b>{eventBar.seatsTotalText}</b></div></template>
-                                <template lwc:if={eventBar.ticketText}><div><small>TICKET</small><b>{eventBar.ticketText}</b></div></template>
-                            </div>
+                            <button type="button" class="s3chg" onclick={handleChangeEvent}>Change event</button>
                         </div>
-                    </div>
-                </template>
-                <div class="sbrow">
-                    <div class="sbcard">
-                        <h1>{seatStepTitle}</h1>
-                        <p class="sub">{seatStepSub}</p>
+                    </template>
+
+                    <div class="s3main">
+                        <div class="s3seats">
+                            <div class="s3t">
+                                <h1>{seatStepTitle}</h1>
+                                <p>{seatsSubline}</p>
+                            </div>
+                            <div class="s3pickrow" role="group" aria-label="Number of seats">
+                                <template for:each={seatPicks} for:item="p">
+                                    <button key={p.key} type="button" class={p.cls} data-k={p.k} disabled={p.disabled} onclick={handleSeatPick} aria-label={p.label}>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v8H7z"></path><path d="M5 12h14v3H5z"></path><path d="M7 15v5M17 15v5"></path></svg><em>{p.k}</em>
+                                    </button>
+                                </template>
+                            </div>
+                            <span class="s3cnt" aria-live="polite">{seatsText}</span>
+                        </div>
                         <template lwc:if={addSeatsInfo}>
                             <div class="addnote"><b>{addNoteTitle}</b><span>{addNoteSub}</span></div>
                         </template>
-                        <div class="chairs">
-                            <template for:each={qtyOptions} for:item="q">
-                                <button key={q.n} type="button" class={q.cls} data-n={q.n} disabled={q.disabled} title={q.title} onclick={handleQty}>
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M7 11V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v4"></path>
-                                        <rect x="4" y="11" width="16" height="6" rx="2"></rect>
-                                        <path d="M7 17v3"></path>
-                                        <path d="M17 17v3"></path>
-                                    </svg>
-                                    <b>{q.n}</b>
-                                </button>
-                            </template>
-                        </div>
-                        <p class="sbline"><b>{seatsText}</b><span>{seatLineText}</span></p>
-                        <p class={hintClass}>{qtyHint}</p>
-                    </div>
-                    <div class="sbcard sbact">
-                        <small class="sblabel">{summaryLabel}</small>
-                        <div class="sbsum"><b>{summaryTitle}</b></div>
-                        <template lwc:if={hasPriceSummary}>
-                            <div class="sbprice">
-                                <div class="pr"><span>Ticket price</span><b>{priceSummary.unit}</b></div>
-                                <template lwc:if={priceSummary.showTotal}>
-                                    <div class="pr"><span>Seats</span><b>&times; {priceSummary.seats}</b></div>
+
+                        <div class="s3rule"></div>
+                        <div class="s3mid">
+                            <div class="s3tbl">
+                                <div class="s3disc"><b>{seatQty}</b><span>{seatWord}</span></div>
+                                <template for:each={guestChairs} for:item="c">
+                                    <button key={c.key} type="button" class={c.cls} style={c.style} data-i={c.i} disabled={c.isYou} onclick={handleGuestDot} aria-label={c.label}>
+                                        <span style={c.innerStyle}>
+                                            <template lwc:if={c.isYou}>You</template>
+                                            <template lwc:elseif={c.done}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></template>
+                                            <template lwc:else>{c.num}</template>
+                                        </span>
+                                    </button>
                                 </template>
                             </div>
-                            <template lwc:if={priceSummary.showTotal}>
-                                <div class="sbtear" aria-hidden="true"></div>
-                                <div class="sbtotal"><span>{priceSummary.totalLabel}</span><b>{priceSummary.total}</b></div>
-                            </template>
-                        </template>
-                        <button type="button" class="sbbook" onclick={handleSubmit} disabled={submitDisabled}>{seatSubmitLabel}<i>&rarr;</i></button>
-                        <button type="button" class="link" onclick={handleBack}>Back</button>
-                        <small class="sbwho">Booking as {whoName}</small>
+                            <div class="s3work">
+                                <template lwc:if={hasGuests}>
+                                    <div class="s3pager">
+                                        <button type="button" class="s3nav prev" onclick={handleGuestPrev} disabled={prevDisabled} aria-label="Previous attendee">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+                                        </button>
+                                        <div class="s3pc"><b>{pagerTitle}</b><span>{pagerSub}</span></div>
+                                        <div class="s3dots">
+                                            <template for:each={guestDots} for:item="d">
+                                                <button key={d.key} type="button" class={d.cls} data-i={d.i} disabled={d.isYou} onclick={handleGuestDot} aria-label={d.label}>
+                                                    <template lwc:if={d.done}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></template>
+                                                    <template lwc:else>{d.num}</template>
+                                                </button>
+                                            </template>
+                                        </div>
+                                        <button type="button" class="s3nav next" onclick={handleGuestNext} disabled={nextDisabled} aria-label="Next attendee">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+                                        </button>
+                                    </div>
+                                    <template lwc:if={currentGuest}>
+                                        <div class="s3form" onkeydown={handleGuestKey}>
+                                            <div class="gf">
+                                                <input class={currentGuest.firstCls} type="text" placeholder="First name *" aria-label={currentGuest.firstLabel} data-i={currentGuest.i} data-f="firstName" value={currentGuest.firstName} onchange={handleGuestChange} autocomplete="off"/>
+                                                <span class="gerr">{currentGuest.firstErr}</span></div>
+                                            <div class="gf">
+                                                <input class={currentGuest.lastCls} type="text" placeholder="Last name *" aria-label={currentGuest.lastLabel} data-i={currentGuest.i} data-f="lastName" value={currentGuest.lastName} onchange={handleGuestChange} autocomplete="off"/>
+                                                <span class="gerr">{currentGuest.lastErr}</span></div>
+                                            <div class="gf wide">
+                                                <input class={currentGuest.emailCls} type="email" placeholder="Email *" aria-label={currentGuest.emailLabel} data-i={currentGuest.i} data-f="email" value={currentGuest.email} oninput={handleGuestInput} onchange={handleGuestChange} autocomplete="off"/>
+                                                <span class="gerr">{currentGuest.emailErr}</span></div>
+                                            <div class="gf wide">
+                                                <input class="input" type="tel" placeholder="Phone (optional)" aria-label={currentGuest.phoneLabel} data-i={currentGuest.i} data-f="phone" value={currentGuest.phone} onchange={handleGuestChange} autocomplete="off"/></div>
+                                        </div>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <p class="s3solo">{soloNote}</p>
+                                </template>
+                            </div>
+                        </div>
                     </div>
+
+                    <aside class="s3side">
+                        <div class="s3sum">
+                            <template lwc:if={hasPriceLine}>
+                                <div class="s3line"><span>{priceLineText}</span><b>{priceSummary.total}</b></div>
+                                <div class="s3tot"><span>{priceSummary.totalLabel}</span><b>{priceSummary.total}</b></div>
+                            </template>
+                            <template lwc:else>
+                                <div class="s3line"><span>{freeLineText}</span></div>
+                            </template>
+                        </div>
+                        <div class="s3act">
+                            <button type="button" class="link s3back" onclick={handleBack} aria-label="Back">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+                                <span>Back</span>
+                            </button>
+                            <button type="button" class="s3go" onclick={handleSubmit} disabled={submitDisabled}>{seatActionLabel}<i>&rarr;</i></button>
+                        </div>
+                        <p class="s3hint">{qtyHint}</p>
+                    </aside>
                 </div>
             </section>
         </template>

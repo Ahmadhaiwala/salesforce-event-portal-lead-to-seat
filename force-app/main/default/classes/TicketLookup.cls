@@ -29,6 +29,8 @@ public without sharing class TicketLookup {
         @AuraEnabled public Datetime paidOn;
         // true when this booking waits for payment and can be paid on the page now (an approved request that is unpaid)
         @AuraEnabled public Boolean payable;
+        // the full names of the guests on this booking (the booker is not in this list); empty when there are none
+        @AuraEnabled public List<String> guests;
     }
 
     @AuraEnabled
@@ -83,6 +85,16 @@ public without sharing class TicketLookup {
         ]) {
             paidOn.put(p.Opportunity__c, p.Paid_On__c);
         }
+        Map<Id, List<String>> guestsOf = new Map<Id, List<String>>();
+        for (Booking_Guest__c g : [
+            SELECT Opportunity__c, First_Name__c, Last_Name__c FROM Booking_Guest__c
+            WHERE Opportunity__c IN :mine ORDER BY CreatedDate
+        ]) {
+            if (!guestsOf.containsKey(g.Opportunity__c)) {
+                guestsOf.put(g.Opportunity__c, new List<String>());
+            }
+            guestsOf.get(g.Opportunity__c).add(((g.First_Name__c == null ? '' : g.First_Name__c + ' ') + g.Last_Name__c).trim());
+        }
         Boolean paymentsOn = PaymentService.config().enabled;
         for (Opportunity o : mine) {
             Ticket t = new Ticket();
@@ -100,6 +112,7 @@ public without sharing class TicketLookup {
             t.amount = o.Amount != null && o.Amount > 0 ? o.Amount : null;
             t.bookedOn = o.CreatedDate;
             t.paidOn = paidOn.get(o.Id);
+            t.guests = guestsOf.containsKey(o.Id) ? guestsOf.get(o.Id) : new List<String>();
             t.payable = paymentsOn && o.Registration_Status__c == 'Approved' && o.Payment_Status__c != 'Paid'
                 && o.Amount != null && o.Amount > 0 && o.Event__r != null && o.Event__r.Status__c != 'Cancelled'
                 && (o.Event__r.Start_Date__c == null || o.Event__r.Start_Date__c > Datetime.now());

@@ -437,6 +437,7 @@ export default class MyTickets extends LightningElement {
         const facts = [];
         if (t.attendeeName) facts.push({ k: 'who', label: 'ATTENDEE', v: t.attendeeName, cssClass: '' });
         if (t.seats) facts.push({ k: 'seats', label: 'SEATS', v: t.seats + (t.seats === 1 ? ' seat' : ' seats'), cssClass: '' });
+        if (Array.isArray(t.guests) && t.guests.length) facts.push({ k: 'guests', label: 'OTHER ATTENDEES', v: t.guests.join(', '), cssClass: '' });
         if (t.venue) facts.push({ k: 'where', label: 'WHERE', v: t.venue, cssClass: '' });
         if (t.amount) {
             facts.push({

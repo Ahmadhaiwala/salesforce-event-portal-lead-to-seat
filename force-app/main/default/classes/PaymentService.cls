@@ -134,6 +134,9 @@ public without sharing class PaymentService {
             already.registrationRef = mine[0].Registration_Ref__c;
             return already;
         }
+        // Group booking: the guests are checked now, before any money is asked for. A guest who would be refused
+        // after payment (bad email, a seat already held) stops the payment here instead.
+        RegistrationHandler.checkedGuests(input, email, ev.Id, seats, !mine.isEmpty());
 
         Decimal amount = price.UnitPrice * seats;
         String reference = 'EVT' + EncodingUtil.convertToHex(Crypto.generateAesKey(128)).left(32);
@@ -469,6 +472,12 @@ public without sharing class PaymentService {
             res.opportunityId = opps[0].Id;
             res.registrationName = opps[0].Registration_Ref__c;
             res.seatCount = opps[0].Seat_Count__c == null ? null : Integer.valueOf(opps[0].Seat_Count__c);
+            res.guestNames = new List<String>();
+            for (Booking_Guest__c g : [
+                SELECT First_Name__c, Last_Name__c FROM Booking_Guest__c WHERE Opportunity__c = :opps[0].Id ORDER BY CreatedDate
+            ]) {
+                res.guestNames.add(((g.First_Name__c == null ? '' : g.First_Name__c + ' ') + g.Last_Name__c).trim());
+            }
             // seats added to an earlier booking: say how many they hold in all
             Integer all = seatsIn(liveBookings(opps[0].Attendee__r.Email, opps[0].Event__c));
             if (res.seatCount != null && all > res.seatCount) {

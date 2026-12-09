@@ -42,6 +42,18 @@ public without sharing class RegistrationHandler {
         // The visit pass the visitor earned from the security check when they opened the site (see TurnstileVerifier).
         // The check is made once per visit; bookings, interest-list requests and payments show the pass.
         @AuraEnabled public String visitPass { get; set; }
+        // The other people on a group booking: one per seat that is not the booker's own (seats - 1 on a new
+        // booking, every new seat when seats are added to a booking). Sent by the form whenever more than one
+        // person is coming. Blank means a caller that sends no names, and then none are saved.
+        @AuraEnabled public List<GuestInput> guests { get; set; }
+    }
+
+    // One guest on a group booking. Saved as a Booking_Guest__c under the booking.
+    public class GuestInput {
+        @AuraEnabled public String firstName { get; set; }
+        @AuraEnabled public String lastName { get; set; }
+        @AuraEnabled public String email { get; set; }
+        @AuraEnabled public String phone { get; set; }
     }
 
     // What the page needs to draw the security check. The site key is public; the secret never leaves Apex.
@@ -64,6 +76,8 @@ public without sharing class RegistrationHandler {
         @AuraEnabled public Integer existingSeats;
         // After seats were added to an earlier booking: all the seats they now hold for this event.
         @AuraEnabled public Integer totalSeats;
+        // The full names of the guests saved with this booking (empty for a booking with no guests).
+        @AuraEnabled public List<String> guestNames;
     }
 
     public static final Integer MAX_SEATS_PER_TICKET = 5;
@@ -135,7 +149,7 @@ public without sharing class RegistrationHandler {
         }
         // 2. normalise
         String email = input.email.trim().toLowerCase();
-        if (!Pattern.matches('[a-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', email)) {
+        if (!isValidEmail(email)) {
             throw fail('Enter a valid email address.');
         }
 
@@ -193,6 +207,11 @@ public without sharing class RegistrationHandler {
         // 6. one booking per email per event, whoever the person is. Checked before anything is created, so a
         //    refused booking leaves no Lead or Contact behind. "Add seats" puts the extra seats on the first booking.
         RegistrationResult dup = alreadyRegistered(email, ev);
+        if (dup != null && input.addSeats != true) {
+            return dup;
+        }
+        // 6a. the guests (group bookings): checked here, before a Lead, Contact or booking exists
+        List<GuestInput> guests = checkedGuests(input, email, ev.Id, wanted, dup != null);
         Integer seatsBefore = 0;
         Id contactId;
         Id accountId;
@@ -270,6 +289,7 @@ public without sharing class RegistrationHandler {
             Payment_Status__c = paid != null ? 'Paid' : null
         );
         insert opp;
+        saveGuests(opp.Id, guests);
         // 8b. price it: the ticket (seats x event price from the Event Tickets price book) on the booking, plus a Quote.
         //     Free events and events without a price are left as they are. Never undoes the booking.
         Boolean priced = EventPricing.priceBookings(new List<Opportunity>{ opp }) > 0;
@@ -293,12 +313,20 @@ public without sharing class RegistrationHandler {
             if (priced) {
                 TicketService.issue(new Set<Id>{ opp.Id });
             }
+            // the booking flow has already mailed the booker (before the guests existed): each guest gets their own
+            if (!guests.isEmpty()) {
+                BookingEmails.sendToGuests(new Set<Id>{ opp.Id }, 'BOOKED');
+            }
         }
 
         RegistrationResult res = new RegistrationResult();
         res.contactId = contactId;
         res.opportunityId = opp.Id;
         res.seatCount = wanted;
+        res.guestNames = new List<String>();
+        for (GuestInput g : guests) {
+            res.guestNames.add(g.firstName + ' ' + g.lastName);
+        }
         if (dup != null) {
             res.totalSeats = seatsBefore + wanted;
         }
@@ -315,6 +343,101 @@ public without sharing class RegistrationHandler {
             ensureOpenLead(input, email, ev, 'Special request pending approval', res.registrationName);
         }
         return res;
+    }
+
+    // ---------- group bookings ----------
+    public static Boolean isValidEmail(String email) {
+        return email != null && Pattern.matches('[a-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', email);
+    }
+
+    // "Attendee 2" ... : the booker is person 1 on a new booking. When seats are added the booker is already on the
+    // booking, so the new attendees start at "Attendee 1".
+    private static String guestLabel(Integer index, Boolean addingSeats) {
+        return 'Attendee ' + (index + (addingSeats == true ? 1 : 2));
+    }
+
+    // The guests of a booking, cleaned up and checked; throws a message the page shows when something is wrong.
+    //  - no guests sent (null): nothing to check, nothing is saved
+    //  - otherwise exactly one guest per seat that is not the booker's: seats - 1, or all the new seats when seats
+    //    are being added to an existing booking
+    //  - each guest has a first name, last name and a valid email
+    //  - no email repeats inside the booking, equals the booker's, or already holds a seat for this event (as a
+    //    booker, or as a guest on another booking). One seat per person per event.
+    // Called before anything is created and before a payment starts, so nobody pays for a booking that will be refused.
+    public static List<GuestInput> checkedGuests(CandidateInput input, String bookerEmail, Id eventId,
+                                                 Integer seats, Boolean addingSeats) {
+        List<GuestInput> out = new List<GuestInput>();
+        if (input == null || input.guests == null) {
+            return out;
+        }
+        Integer needed = addingSeats == true ? seats : seats - 1;
+        if (input.guests.size() != needed) {
+            throw fail(needed == 0
+                ? 'This booking has one seat, so there are no other attendees to add.'
+                : 'Add the details of ' + needed + (needed == 1 ? ' attendee' : ' attendees') + ' for these seats.');
+        }
+        Set<String> seen = new Set<String>{ bookerEmail };
+        for (Integer i = 0; i < input.guests.size(); i++) {
+            GuestInput g = input.guests[i];
+            String label = guestLabel(i, addingSeats);
+            if (g == null || String.isBlank(g.firstName) || String.isBlank(g.lastName) || String.isBlank(g.email)) {
+                throw fail(label + ': first name, last name and email are required.');
+            }
+            String e = g.email.trim().toLowerCase();
+            if (!isValidEmail(e)) {
+                throw fail(label + ': enter a valid email address.');
+            }
+            if (!seen.add(e)) {
+                throw fail(label + ': this email is already used by someone else on this booking.');
+            }
+            GuestInput c = new GuestInput();
+            c.firstName = g.firstName.trim().left(80);
+            c.lastName = g.lastName.trim().left(80);
+            c.email = e;
+            c.phone = String.isBlank(g.phone) ? null : g.phone.trim().left(40);
+            out.add(c);
+        }
+        if (out.isEmpty()) {
+            return out;
+        }
+        Set<String> asked = new Set<String>(seen);
+        asked.remove(bookerEmail);
+        Set<String> taken = new Set<String>();
+        for (Opportunity o : [
+            SELECT Attendee__r.Email FROM Opportunity
+            WHERE Event__c = :eventId AND Registration_Status__c IN (:CONFIRMED, :PENDING, :APPROVED)
+              AND Attendee__r.Email IN :asked
+        ]) {
+            taken.add(o.Attendee__r.Email.toLowerCase());
+        }
+        for (Booking_Guest__c b : [
+            SELECT Email__c FROM Booking_Guest__c
+            WHERE Opportunity__r.Event__c = :eventId
+              AND Opportunity__r.Registration_Status__c IN (:CONFIRMED, :PENDING, :APPROVED)
+              AND Email__c IN :asked
+        ]) {
+            taken.add(b.Email__c.toLowerCase());
+        }
+        for (Integer i = 0; i < out.size(); i++) {
+            if (taken.contains(out[i].email)) {
+                throw fail(guestLabel(i, addingSeats) + ': ' + out[i].email + ' already has a seat for this event.');
+            }
+        }
+        return out;
+    }
+
+    private static void saveGuests(Id bookingId, List<GuestInput> guests) {
+        if (guests == null || guests.isEmpty()) {
+            return;
+        }
+        List<Booking_Guest__c> rows = new List<Booking_Guest__c>();
+        for (GuestInput g : guests) {
+            rows.add(new Booking_Guest__c(
+                Opportunity__c = bookingId, First_Name__c = g.firstName, Last_Name__c = g.lastName,
+                Email__c = g.email, Phone__c = g.phone
+            ));
+        }
+        insert rows;
     }
 
     // A paid booking whose seats are gone: nothing is booked and the payment is refunded (see PaymentService).

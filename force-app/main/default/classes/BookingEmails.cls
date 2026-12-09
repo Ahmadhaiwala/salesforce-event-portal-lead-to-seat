@@ -43,6 +43,53 @@ public without sharing class BookingEmails {
         if (!out.isEmpty()) {
             EmailRelay.send(out);
         }
+        // Approvals and reminders go to the guests too. A new booking's mail is NOT sent here: the booking flow runs
+        // before the guests exist, so RegistrationHandler sends those itself (sendToGuests).
+        Map<String, Set<Id>> guestMails = new Map<String, Set<Id>>();
+        for (Request r : requests) {
+            String k = r == null || r.kind == null ? '' : r.kind.trim().toUpperCase();
+            if (r != null && r.bookingId != null && (k == 'APPROVED' || k == 'REMINDER')) {
+                if (!guestMails.containsKey(k)) {
+                    guestMails.put(k, new Set<Id>());
+                }
+                guestMails.get(k).add(r.bookingId);
+            }
+        }
+        for (String k : guestMails.keySet()) {
+            sendToGuests(guestMails.get(k), k);
+        }
+    }
+
+    // The same mail, once for each guest on these bookings, written to that guest: their name, their own email,
+    // one seat, and the booking's reference (the guest shows it at the door with the booker). Guests never see a price.
+    public static void sendToGuests(Set<Id> bookingIds, String kind) {
+        if (bookingIds == null || bookingIds.isEmpty()) {
+            return;
+        }
+        Map<Id, Opportunity> bookings = load(bookingIds);
+        List<EmailRelay.Request> out = new List<EmailRelay.Request>();
+        for (Booking_Guest__c g : [
+            SELECT Opportunity__c, First_Name__c, Last_Name__c, Email__c FROM Booking_Guest__c
+            WHERE Opportunity__c IN :bookingIds ORDER BY CreatedDate
+        ]) {
+            Opportunity o = bookings.get(g.Opportunity__c);
+            if (o == null || String.isBlank(g.Email__c)) {
+                continue;
+            }
+            EmailTemplates.Data d = data(o);
+            d.firstName = g.First_Name__c;
+            d.fullName = ((g.First_Name__c == null ? '' : g.First_Name__c + ' ') + g.Last_Name__c).trim();
+            d.email = g.Email__c;
+            d.seats = 1;
+            d.amount = null;
+            EmailTemplates.Built built = build(kind, d);
+            if (built != null) {
+                out.add(toRequest(g.Email__c, built));
+            }
+        }
+        if (!out.isEmpty()) {
+            EmailRelay.send(out);
+        }
     }
 
     public static EmailTemplates.Built build(String kind, EmailTemplates.Data d) {

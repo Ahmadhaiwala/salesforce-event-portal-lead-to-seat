@@ -16,6 +16,15 @@ import findTickets from '@salesforce/apex/TicketLookup.findByEmail';
 // characters such as a trailing backslash, which Salesforce would refuse at insert.
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 
+// What an email box keeps while someone types or pastes: characters an email can never contain are dropped, and
+// only the first @ stays.
+function cleanEmailText(raw) {
+    let clean = String(raw || '').replace(/[^A-Za-z0-9._%+@-]/g, '');
+    const at = clean.indexOf('@');
+    if (at !== -1) clean = clean.slice(0, at + 1) + clean.slice(at + 1).replace(/@/g, '');
+    return clean;
+}
+
 const EMPTY_FORM = {
     firstName: '',
     lastName: '',
@@ -45,6 +54,8 @@ function formatPrice(price) {
     return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 }
 const MAX_SEATS_PER_TICKET = 5;   // same limit as RegistrationHandler
+const TABLE_CENTER = 85;          // the round table on the seat step: its middle and how far the chairs sit from it, in px
+const TABLE_RADIUS = 64;
 const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, kept between visits
 const EVENTS_KEY = 'eventWizardEvents';  // sessionStorage: last event list, shown instantly while fresh data loads
 const EVENTS_MAX_AGE_MS = 10 * 60 * 1000;
@@ -71,6 +82,12 @@ export default class RegistrationWizard extends LightningElement {
     restored = false;
     // seat step (4): just a number of seats, no seat is picked
     seatQty = 1;
+    // The other people on a group booking, one entry per attendee (see currentGuest). Kept for this visit only:
+    // unlike the booker's own details they are never saved on the device.
+    guests = [];
+    guestsShowAll = false;
+    // which attendee's form is open (-1: none, the review)
+    openGuest = -1;
     detailsId = null;
     // interest-list popup
     interestEventId = null;
@@ -238,6 +255,7 @@ export default class RegistrationWizard extends LightningElement {
                 this.form.accountType = 'Company';
             }
             this.restored = !!(saved.firstName || saved.email);
+            this.flagSavedEmail();
         }
         const prog = this.readStore('session', PROGRESS_KEY);
         if (prog && prog.step >= 1 && prog.step <= 3) {
@@ -582,7 +600,14 @@ export default class RegistrationWizard extends LightningElement {
         const d = e.startDate ? new Date(e.startDate) : null;
         const hue = this.hueOf(e.name);
         const left = e.seatsLeft || 0;
+        // which picture the event gets, from the hour it starts: morning, afternoon, evening or night
+        const hr = d ? d.getHours() : 17;
+        const part = hr >= 5 && hr < 11 ? 'morning' : hr >= 11 && hr < 16 ? 'afternoon' : hr >= 16 && hr < 20 ? 'evening' : 'night';
         return {
+            isMorning: part === 'morning',
+            isAfternoon: part === 'afternoon',
+            isEvening: part === 'evening',
+            isNight: part === 'night',
             name: e.name,
             tagline: e.tagline || '',
             when: d
@@ -601,6 +626,7 @@ export default class RegistrationWizard extends LightningElement {
             // the banner on the seat step: the event in its own colour, with the description and a few facts
             bannerClass: 'sbanner ' + this.pastelOf(e.name),
             description: e.description || e.tagline || '',
+            dateClass: 's3date ' + this.pastelOf(e.name),
             weekday: d ? d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() : '',
             day: d ? String(d.getDate()).padStart(2, '0') : '--',
             mon: d ? MONTHS[d.getMonth()] : '',
@@ -675,29 +701,186 @@ export default class RegistrationWizard extends LightningElement {
     // Step 4: the visitor chooses how many seats (1 to 5, and never more than are left).
     get submitDisabled() { return this.isSubmitting || !this.selectedEventId; }
     get isRequest() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
-    // One chair card for each of 1 to 5. On an open event the cards above the seats left are greyed out and cannot be picked.
-    get qtyOptions() {
-        const e = this.selectedEvent;
-        const cap = e && e.state === 'OPEN' ? e.seatsLeft || 0 : MAX_SEATS_PER_TICKET;
+    // ---------- attendees (group booking) ----------
+    // The other people on this booking besides the booker, added one page at a time with the arrows: each page is one
+    // attendee. A new booking has one attendee for every seat but the booker's own. Seats added to a booking the
+    // booker already has: every new seat is for someone else.
+    get guestsNeeded() {
+        const n = Number(this.seatQty) || 1;
+        return Math.max(0, this.addSeatsInfo ? n : n - 1);
+    }
+    get hasGuests() { return this.guestsNeeded > 0; }
+    // One blank entry for every attendee. Entries are kept when the number of seats goes down, so going 5 -> 3 -> 5
+    // does not lose what was typed.
+    ensureGuests() {
+        const list = this.guests.slice();
+        while (list.length < this.guestsNeeded) {
+            list.push({ firstName: '', lastName: '', email: '', phone: '', touched: {} });
+        }
+        this.guests = list;
+    }
+    // keeps the open page inside the list (-1 when there is no attendee at all)
+    clampGuestPage() {
+        const n = this.guestsNeeded;
+        this.openGuest = n === 0 ? -1 : Math.min(Math.max(this.openGuest, 0), n - 1);
+    }
+    resetGuests() {
+        this.guests = [];
+        this.guestsShowAll = false;
+        this.ensureGuests();
+        this.openGuest = 0;
+        this.clampGuestPage();
+    }
+    // What is wrong with one attendee ('' when fine). The email must also differ from the booker's and from the
+    // attendees before it.
+    guestProblems(g, i) {
+        const p = { firstName: '', lastName: '', email: '' };
+        if (!(g.firstName || '').trim()) p.firstName = 'Enter first name.';
+        if (!(g.lastName || '').trim()) p.lastName = 'Enter last name.';
+        const e = (g.email || '').trim().toLowerCase();
+        if (!e) {
+            p.email = 'Enter an email.';
+        } else if (!EMAIL_PATTERN.test(e)) {
+            p.email = 'Enter a valid email address.';
+        } else if (e === this.whoEmail.toLowerCase()) {
+            p.email = 'That is your own email. Use the attendee\'s own.';
+        } else if (this.guests.slice(0, i).some((o) => (o.email || '').trim().toLowerCase() === e)) {
+            p.email = 'Already used for another attendee.';
+        }
+        return p;
+    }
+    guestHasProblems(g, i) {
+        const p = this.guestProblems(g, i);
+        return !!(p.firstName || p.lastName || p.email);
+    }
+    // "Attendee 2" ...: the booker is person 1 on a new booking; when seats are added the booker is already on the
+    // booking, so the new attendees start at 1.
+    guestNumber(i) { return i + (this.addSeatsInfo ? 1 : 2); }
+    // everyone on this booking, the booker counted when it is a new booking
+    get guestsTotal() { return this.guestsNeeded + (this.addSeatsInfo ? 0 : 1); }
+    // The attendee on the open page, with the messages to show under each field. A field's message shows once the
+    // person has left it, or after pressing the button with it wrong.
+    get currentGuest() {
+        const i = this.openGuest;
+        const g = this.guests[i];
+        if (!g || i < 0 || i >= this.guestsNeeded) return null;
+        const p = this.guestProblems(g, i);
+        const t = g.touched || {};
+        const show = (f) => (this.guestsShowAll || t[f] ? p[f] : '');
+        const cls = (f) => (show(f) ? 'input input-bad' : 'input');
+        const title = 'Attendee ' + this.guestNumber(i);
+        return {
+            i,
+            title,
+            firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone,
+            firstErr: show('firstName'), lastErr: show('lastName'), emailErr: show('email'),
+            firstCls: cls('firstName'), lastCls: cls('lastName'), emailCls: cls('email'),
+            firstLabel: title + ' first name',
+            lastLabel: title + ' last name',
+            emailLabel: title + ' email',
+            phoneLabel: title + ' phone, optional'
+        };
+    }
+    get pagerTitle() { return 'Attendee ' + this.guestNumber(this.openGuest) + ' of ' + this.guestsTotal; }
+    get pagerSub() { return 'Each gets their own ticket by email'; }
+    get prevDisabled() { return this.openGuest <= 0; }
+    get nextDisabled() { return this.openGuest >= this.guestsNeeded - 1; }
+    // one dot for each person on the booking: ticked when done, dark for the open page, grey when still to add
+    get guestDots() {
         const out = [];
-        for (let n = 1; n <= MAX_SEATS_PER_TICKET; n++) {
-            const off = n > cap;
+        if (!this.addSeatsInfo) {
+            out.push({ key: 'you', i: -1, isYou: true, done: true, cur: false, num: 1, cls: 's3d ok', label: 'You, done' });
+        }
+        for (let i = 0; i < this.guestsNeeded; i++) {
+            const g = this.guests[i];
+            const bad = this.guestHasProblems(g, i);
+            const cur = i === this.openGuest;
+            const num = this.guestNumber(i);
             out.push({
-                n,
-                disabled: off,
-                title: off ? 'Only ' + cap + ' left' : n + (n === 1 ? ' seat' : ' seats'),
-                // every chair up to the chosen number is filled: picking 3 fills chairs 1, 2 and 3
-                cls: 'qc' + (n <= this.seatQty ? ' on' : '') + (off ? ' off' : '')
+                key: 'd' + i,
+                i,
+                isYou: false,
+                done: !cur && !bad,
+                cur,
+                num,
+                cls: 's3d' + (cur ? ' cur' : bad ? '' : ' ok'),
+                label: 'Attendee ' + num + (cur ? ', open' : bad ? ', not added yet' : ', done')
             });
         }
         return out;
     }
-    get seatStepTitle() { return 'How many seats?'; }
-    get seatStepSub() {
-        return this.isRequest
-            ? 'This event is full. Tell us how many seats you would like to ask for (up to ' + MAX_SEATS_PER_TICKET + ').'
-            : 'Choose how many seats to book (up to ' + MAX_SEATS_PER_TICKET + ').';
+    // the same people as the dots, seated round the table (desktop): a chair each, You first
+    get guestChairs() {
+        const dots = this.guestDots;
+        const n = dots.length;
+        return dots.map((d, idx) => {
+            const a = (idx / n) * 2 * Math.PI - Math.PI / 2;
+            const deg = Math.round((a * 180) / Math.PI + 90);
+            const x = TABLE_CENTER + TABLE_RADIUS * Math.cos(a);
+            const y = TABLE_CENTER + TABLE_RADIUS * Math.sin(a);
+            return {
+                key: 'c' + d.key,
+                i: d.i,
+                isYou: d.isYou,
+                done: d.done && !d.isYou,
+                num: d.num,
+                cls: 's3ch' + (d.isYou ? ' me' : d.cur ? ' act' : d.done ? ' ok' : ''),
+                style: 'left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;transform:rotate(' + deg + 'deg)',
+                innerStyle: 'transform:rotate(' + -deg + 'deg)',
+                label: d.label
+            };
+        });
     }
+    get guestsIncomplete() {
+        if (!this.hasGuests) return false;
+        return this.guests.slice(0, this.guestsNeeded).some((g, i) => this.guestHasProblems(g, i));
+    }
+    get guestsHint() {
+        const n = this.guestsNeeded;
+        return 'Fill in the name and email of ' + (n === 1 ? 'the other attendee' : 'all ' + n + ' other attendees') + ' to continue.';
+    }
+    get soloNote() {
+        return 'One seat, just for ' + (this.form.firstName || 'you') + '. Tap a second chair to bring someone along.';
+    }
+    // ---------- seats ----------
+    get seatCap() {
+        const e = this.selectedEvent;
+        return e && e.state === 'OPEN' ? Math.min(MAX_SEATS_PER_TICKET, e.seatsLeft || 0) : MAX_SEATS_PER_TICKET;
+    }
+    // the row of chairs that picks how many seats: 1 to 5, the chairs up to the chosen number are filled
+    get seatPicks() {
+        const out = [];
+        for (let k = 1; k <= MAX_SEATS_PER_TICKET; k++) {
+            out.push({
+                key: 'sp' + k,
+                k,
+                cls: 's3c' + (k <= this.seatQty ? ' on' : ''),
+                disabled: this.isSubmitting || k > this.seatCap,
+                label: k + (k === 1 ? ' seat' : ' seats')
+            });
+        }
+        return out;
+    }
+    get seatWord() { return this.seatQty === 1 ? 'seat' : 'seats'; }
+    // "Seats": the price of one ticket and what is left
+    get seatsSubline() {
+        const p = this.priceSummary;
+        const bar = this.eventBar;
+        const parts = [];
+        if (p) parts.push(p.showTotal ? p.unit + ' each' : 'Free');
+        if (bar) parts.push(bar.seats);
+        return parts.join(' \u00B7 ');
+    }
+    get hasPriceLine() { const p = this.priceSummary; return !!p && p.showTotal; }
+    get priceLineText() { const p = this.priceSummary; return p ? this.seatsText + ' \u00D7 ' + p.unit : ''; }
+    get freeLineText() { return this.seatsText + (this.priceSummary ? ' \u00B7 Free' : ''); }
+    // The main button. While an attendee still needs details it moves on to the next one; once every attendee is
+    // complete the same button books the seats (or pays for them).
+    get seatActionLabel() {
+        return this.guestsIncomplete ? 'Next attendee' : this.seatSubmitLabel;
+    }
+
+    get seatStepTitle() { return 'Seats'; }
     get qtyHint() {
         return this.isRequest
             ? 'A person will decide on your request. Seats are given out when it is approved.'
@@ -718,15 +901,6 @@ export default class RegistrationWizard extends LightningElement {
         };
     }
     get hasPriceSummary() { return !!this.priceSummary; }
-    get summaryTitle() { return this.seatsText; }
-    get summaryLabel() { return this.addSeatsInfo ? 'MORE SEATS' : this.isRequest ? 'YOUR REQUEST' : 'YOUR BOOKING'; }
-    // the live line under the chairs: "2 seats · ₹2,998 if approved"
-    get seatLineText() {
-        const p = this.priceSummary;
-        return p && p.showTotal ? ' \u00B7 ' + p.total + (this.isRequest ? ' if approved' : ' in total') : '';
-    }
-    get hintClass() { return 'sbhint ' + (this.isRequest ? 'req' : 'open'); }
-    get pickedList() { return [this.seatsText + (this.isRequest ? ' requested' : '')]; }
     get seatSubmitLabel() {
         const p = this.priceSummary;
         const n = this.seatQty;
@@ -1140,6 +1314,7 @@ export default class RegistrationWizard extends LightningElement {
     // "Check again" shows when we came back from Razorpay and the payment has not arrived yet
     get canRecheck() { return this.resultKind === 'waiting' && !!this.payLinkId; }
     // seats were added to an earlier booking: the answer says how many the visitor holds in all
+    get hasGuestNames() { return Array.isArray(this.result.guestNames) && this.result.guestNames.length > 0; }
     get hasMoreSeats() { return Number(this.result.totalSeats) > Number(this.result.seatCount); }
     get resultIcon() {
         return { booked: '✓', pending: '⏱', waiting: '⏱', failed: '!', interest: '🔔', info: 'i' }[this.resultKind];
@@ -1185,9 +1360,11 @@ export default class RegistrationWizard extends LightningElement {
             rows.push({ k: 'Reference', v: this.result.registrationName });
             if (this.result.seatCount) rows.push({ k: this.hasMoreSeats ? 'Seats added' : 'Seats', v: String(this.result.seatCount) });
             if (this.hasMoreSeats) rows.push({ k: 'All your seats', v: String(this.result.totalSeats) });
+            if (this.hasGuestNames) rows.push({ k: 'Other attendees', v: this.result.guestNames.join(', ') });
             if (this.result.totalPrice) rows.push({ k: 'Total', v: formatPrice(this.result.totalPrice) });
         } else if (kind === 'pending') {
             if (this.result.seatCount) rows.push({ k: 'Seats asked', v: String(this.result.seatCount) });
+            if (this.hasGuestNames) rows.push({ k: 'Other attendees', v: this.result.guestNames.join(', ') });
             if (this.result.totalPrice) rows.push({ k: 'Total if approved', v: formatPrice(this.result.totalPrice) });
             rows.push({ k: 'Status', v: 'Waiting for a decision' });
         } else if (kind === 'interest') {
@@ -1230,6 +1407,29 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
 
+    // Runs on every keystroke and paste: characters an email can never contain (a slash, backslash, space,
+    // comma ...) are removed straight away, and a second @ is dropped, so a wrong address cannot be typed.
+    handleEmailInput(event) {
+        const raw = event.target.value || '';
+        const clean = cleanEmailText(raw);
+        if (clean !== raw) {
+            event.target.value = clean;
+            this.errors = { ...this.errors, email: 'Emails can only use letters, numbers and . _ % + -' };
+        } else if (this.errors.email && EMAIL_PATTERN.test(clean)) {
+            this.errors = { ...this.errors, email: '' };
+        }
+        this.form = { ...this.form, email: clean };
+    }
+
+    // A saved address that is not valid (saved by an older version of the form, say) is flagged under the field
+    // at once, instead of waiting for the person to click into it and out again.
+    flagSavedEmail() {
+        const e = (this.form.email || '').trim();
+        if (e && !EMAIL_PATTERN.test(e)) {
+            this.errors = { ...this.errors, email: 'Enter a valid email address.' };
+        }
+    }
+
     // '' when the address is fine, otherwise the message to show under the field
     emailError(value) {
         const e = (value || '').trim();
@@ -1255,6 +1455,7 @@ export default class RegistrationWizard extends LightningElement {
             this.interestEventId = id;
             this.modalError = '';
             this.errors = {};
+            this.flagSavedEmail();
             if (this.isProfileComplete()) {
                 await this.submitInterest();
             } else {
@@ -1263,6 +1464,7 @@ export default class RegistrationWizard extends LightningElement {
             return;
         }
         this.selectedEventId = id;
+        this.flagSavedEmail();
         if (this.isProfileComplete()) {
             this.cameFromForm = false;
             this.handleToSeats();
@@ -1442,16 +1644,92 @@ export default class RegistrationWizard extends LightningElement {
         this.errorText = '';
         this.seatQty = 1;
         this.addSeatsInfo = null;
+        this.resetGuests();
         this.step = 4;
         this.saveProgress();
     }
 
-    handleQty(event) {
-        this.seatQty = Number(event.currentTarget.dataset.n);
+    // Seat chairs: tapping the third chair means three seats. A new seat adds a blank attendee at the end; a removed seat drops the last.
+    handleSeatPick(event) { this.setSeats(Number(event.currentTarget.dataset.k)); }
+    setSeats(n) {
+        const q = Math.max(1, Math.min(n, this.seatCap));
+        if (q === this.seatQty) return;
+        this.seatQty = q;
+        this.ensureGuests();
+        this.clampGuestPage();
+    }
+
+    // Guest email boxes: wrong characters are dropped as the person types or pastes, like the booker's own box.
+    handleGuestInput(event) {
+        const clean = cleanEmailText(event.target.value);
+        if (clean !== event.target.value) event.target.value = clean;
+        this.setGuest(Number(event.target.dataset.i), 'email', clean, false);
+    }
+    handleGuestChange(event) {
+        const { i, f } = event.target.dataset;
+        const v = f === 'email' ? cleanEmailText(event.target.value) : event.target.value || '';
+        this.setGuest(Number(i), f, v, true);
+    }
+    setGuest(i, field, value, touch) {
+        const list = this.guests.slice();
+        if (!list[i]) return;
+        const touched = { ...(list[i].touched || {}) };
+        if (touch) touched[field] = true;
+        list[i] = { ...list[i], [field]: value, touched };
+        this.guests = list;
+    }
+    // Enter in an attendee box does what the button does. The box's value is saved first: Enter can arrive before
+    // the field's own change event.
+    handleGuestKey(event) {
+        if (event.key !== 'Enter' || !event.target.dataset || event.target.dataset.i === undefined) return;
+        event.preventDefault();
+        const { i, f } = event.target.dataset;
+        this.setGuest(Number(i), f, f === 'email' ? cleanEmailText(event.target.value) : event.target.value || '', true);
+        this.handleAttendeeNext();
+    }
+    // The arrows and dots move between attendees; nothing typed is lost.
+    handleGuestPrev() { this.openGuest = Math.max(0, this.openGuest - 1); }
+    handleGuestNext() { this.openGuest = Math.min(this.guestsNeeded - 1, this.openGuest + 1); }
+    handleGuestDot(event) {
+        const i = Number(event.currentTarget.dataset.i);
+        if (i >= 0 && i < this.guestsNeeded) this.openGuest = i;
+    }
+    // The main button while an attendee still needs details: check the open attendee (the messages show under the
+    // fields), then go to the next attendee who needs details. When none is left the button books the seats.
+    handleAttendeeNext() {
+        const i = this.openGuest;
+        const g = this.guests[i];
+        if (!g) return;
+        const list = this.guests.slice();
+        list[i] = { ...g, touched: { firstName: true, lastName: true, email: true, phone: true } };
+        this.guests = list;
+        this.errorText = '';
+        if (this.guestHasProblems(list[i], i)) return;
+        const needed = this.guestsNeeded;
+        for (let k = 1; k < needed; k++) {
+            const j = (i + k) % needed;
+            if (this.guestHasProblems(this.guests[j], j)) {
+                this.openGuest = j;
+                this.focusOpenAttendee();
+                return;
+            }
+        }
+    }
+    focusOpenAttendee() {
+        // after the page has drawn the new attendee
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        setTimeout(() => {
+            const el = this.template.querySelector('.s3form input');
+            if (el) el.focus();
+        }, 0);
     }
 
     async handleSubmit() {
         if (!this.selectedEventId) return;
+        if (this.step === 4 && this.guestsIncomplete) {
+            this.handleAttendeeNext();
+            return;
+        }
         this.isSubmitting = true;
         this.errorText = '';
         const chosen = this.events.find((e) => e.id === this.selectedEventId);
@@ -1462,6 +1740,13 @@ export default class RegistrationWizard extends LightningElement {
                 if (this.addSeatsInfo) {
                     input.addSeats = true;
                 }
+                // the other people on the booking: the server needs one for every seat that is not the booker's
+                input.guests = this.guests.slice(0, this.guestsNeeded).map((g) => ({
+                    firstName: (g.firstName || '').trim(),
+                    lastName: (g.lastName || '').trim(),
+                    email: (g.email || '').trim(),
+                    phone: (g.phone || '').trim()
+                }));
             }
             if (this.payNow) {
                 // Pay first, then book: the server makes the order and the Razorpay window opens right here on the page.
@@ -1518,6 +1803,7 @@ export default class RegistrationWizard extends LightningElement {
     offerMoreSeats(existing, ref) {
         this.addSeatsInfo = { existing: Number(existing) || 1, ref: ref || '' };
         this.seatQty = 1;
+        this.resetGuests();
         this.errorText = '';
     }
 
@@ -1553,6 +1839,7 @@ export default class RegistrationWizard extends LightningElement {
         this.restored = false;
         this.form = { ...EMPTY_FORM };
         this.errors = {};
+        this.resetGuests();
         this.selectedEventId = null;
         this.warning = '';
         this.errorText = '';
