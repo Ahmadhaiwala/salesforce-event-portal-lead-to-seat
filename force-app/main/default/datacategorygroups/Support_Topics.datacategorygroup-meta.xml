@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataCategoryGroup xmlns="http://soap.sforce.com/2006/04/metadata">
+    <active>true</active>
+    <dataCategory>
+        <name>All</name>
+        <label>All</label>
+        <dataCategory>
+            <name>Booking_and_tickets</name>
+            <label>Booking and tickets</label>
+        </dataCategory>
+        <dataCategory>
+            <name>Payments_and_refunds</name>
+            <label>Payments and refunds</label>
+        </dataCategory>
+        <dataCategory>
+            <name>Seats_and_groups</name>
+            <label>Seats and groups</label>
+        </dataCategory>
+        <dataCategory>
+            <name>Account_and_login</name>
+            <label>Account and login</label>
+        </dataCategory>
+        <dataCategory>
+            <name>Events_and_venues</name>
+            <label>Events and venues</label>
+        </dataCategory>
+    </dataCategory>
+    <description>What a help article is about. Used to group the FAQ and, later, to decide which articles a visitor can see.</description>
+    <label>Support Topics</label>
+    <objectUsage>
+        <object>KnowledgeArticleVersion</object>
+    </objectUsage>
+</DataCategoryGroup>
