@@ -2,8 +2,10 @@ import { LightningElement, api } from 'lwc';
 import findByEmail from '@salesforce/apex/TicketLookup.findByEmail';
 import startTicketPayment from '@salesforce/apex/TicketLookup.startPayment';
 import completePayment from '@salesforce/apex/PaymentController.completePayment';
+import createSupportCase from '@salesforce/apex/SupportCaseService.createCase';
 import { qrPath } from 'c/qrCode';
 
+const HELP_TOPICS = ['Payment', 'Booking change', 'Seat', 'Login', 'Event question', 'Other'];
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const WEEKDAYS_LONG = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -91,6 +93,13 @@ export default class MyTickets extends LightningElement {
     payOrderId = '';
     payMessage = '';
     payOk = '';
+    // "Get help" on a ticket
+    helpOpen = false;
+    helpTopic = '';
+    helpText = '';
+    helpBusy = false;
+    helpError = '';
+    helpDone = '';
 
     connectedCallback() {
         this.typedEmail = this.email || '';
@@ -161,6 +170,7 @@ export default class MyTickets extends LightningElement {
 
     // ---------- opening one ticket ----------
     handleOpenTicket(event) {
+        this.resetHelp();
         this.openRef = event.currentTarget.dataset.ref;
         this.payMessage = '';
         this.payOk = '';
@@ -175,6 +185,7 @@ export default class MyTickets extends LightningElement {
     }
 
     handleCloseTicket() {
+        this.resetHelp();
         this.openRef = '';
         this.scrollToTop();
     }
@@ -184,6 +195,62 @@ export default class MyTickets extends LightningElement {
         requestAnimationFrame(() => {
             this.template.host.scrollTop = 0;
         });
+    }
+
+    // ---------- asking for help about this ticket ----------
+    // Makes a support Case on the server, linked to this booking (the server checks the email owns it).
+    resetHelp() {
+        this.helpOpen = false;
+        this.helpTopic = '';
+        this.helpText = '';
+        this.helpBusy = false;
+        this.helpError = '';
+        this.helpDone = '';
+    }
+
+    handleToggleHelp() {
+        if (this.helpOpen) {
+            this.resetHelp();
+        } else {
+            this.helpOpen = true;
+            this.helpDone = '';
+            this.helpError = '';
+        }
+    }
+
+    handleHelpTopic(event) { this.helpTopic = event.target.value; this.helpError = ''; }
+    handleHelpText(event) { this.helpText = event.target.value; this.helpError = ''; }
+
+    async handleHelpSend() {
+        const t = this.openTicket;
+        if (!t || this.helpBusy) return;
+        if (!this.helpTopic) { this.helpError = 'Choose what your request is about.'; return; }
+        if ((this.helpText || '').trim().length < 5) { this.helpError = 'Tell us a little more about the problem.'; return; }
+        this.helpBusy = true;
+        this.helpError = '';
+        try {
+            const res = await createSupportCase({
+                input: { email: this.shownFor || this.typedEmail, topic: this.helpTopic, message: this.helpText, ref: t.ref },
+                visitPass: this.visitPass
+            });
+            this.helpDone = 'Request sent. Your case number is ' + res.caseNumber + '. We will reply by email to ' + (this.shownFor || this.typedEmail) + '.';
+            this.helpText = '';
+        } catch (error) {
+            this.helpError = (error && error.body && error.body.message) || (error && error.message)
+                || 'We could not send your request. Please try again.';
+        } finally {
+            this.helpBusy = false;
+        }
+    }
+
+    get helpExpanded() { return this.helpOpen ? 'true' : 'false'; }
+    get hasHelpDone() { return !!this.helpDone; }
+    get hasHelpError() { return !!this.helpError; }
+    get helpSendLabel() { return this.helpBusy ? 'Sending...' : 'Send request'; }
+    get topicOptions() {
+        return [{ value: '', label: 'Choose a topic', selected: !this.helpTopic }].concat(
+            HELP_TOPICS.map((v) => ({ value: v, label: v, selected: v === this.helpTopic }))
+        );
     }
 
     // ---------- paying for an approved request ----------

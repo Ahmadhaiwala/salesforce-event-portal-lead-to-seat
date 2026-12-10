@@ -10,6 +10,7 @@
                 <template lwc:if={detail.canAddToCalendar}>
                     <button type="button" class="btn out" onclick={handleAddToCalendar}>Add to calendar</button>
                 </template>
+                <button type="button" class="btn out" onclick={handleToggleHelp} aria-expanded={helpExpanded}>Get help</button>
             </div>
 
             <article class={detail.cssClass}>
@@ -54,6 +55,36 @@
             </template>
             <template lwc:if={hasPayOk}><div class="payok" role="status">{payOk}</div></template>
             <template lwc:if={hasPayMessage}><div class="alert" role="alert">{payMessage}</div></template>
+
+            <template lwc:if={helpOpen}>
+                <div class="helpbox">
+                    <template lwc:if={hasHelpDone}>
+                        <div class="payok" role="status">{helpDone}</div>
+                        <button type="button" class="btn out" onclick={handleToggleHelp}>Close</button>
+                    </template>
+                    <template lwc:else>
+                        <div class="paytext">
+                            <b>Get help with this ticket</b>
+                            <p>Your request is sent with reference {detail.ref}, so our team can see your booking straight away.</p>
+                        </div>
+                        <label class="hf"><span class="lbl">WHAT IS IT ABOUT?</span>
+                            <select class="hin" onchange={handleHelpTopic}>
+                                <template for:each={topicOptions} for:item="o">
+                                    <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="hf"><span class="lbl">TELL US WHAT HAPPENED</span>
+                            <textarea class="hin hta" maxlength="3000" rows="4" value={helpText} oninput={handleHelpText} placeholder="For example: I paid but my ticket still says unpaid."></textarea>
+                        </label>
+                        <template lwc:if={hasHelpError}><div class="err" role="alert">{helpError}</div></template>
+                        <div class="helpbtns">
+                            <button type="button" class="btn blk" onclick={handleHelpSend} disabled={helpBusy}>{helpSendLabel}</button>
+                            <button type="button" class="btn out" onclick={handleToggleHelp}>Cancel</button>
+                        </div>
+                    </template>
+                </div>
+            </template>
 
             <div class="two">
                 <div class="card">
