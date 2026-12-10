@@ -1,3 +1,13 @@
 :host { display: contents; }
-/* covers the page so Razorpay's window (drawn inside the frame) sits over it, with the page dimmed behind */
-.rf { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; border: 0; background: transparent; z-index: 10000; }
+/* Covers the page so Razorpay's window (drawn inside the frame) sits over it, with the page dimmed behind.
+   On a phone "100vh" is taller than what is really visible (the browser's address bar and toolbar take room), which
+   pushed the bottom of the payment window - the Pay button - off the screen. So the height follows the visible
+   area: dynamic viewport units where the browser has them, and the exact visible height set from JavaScript
+   (see syncSize in razorpayCheckout.js) wherever that is available. */
+.rf {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    max-width: 100vw;
+    border: 0; background: transparent; z-index: 10000;
+}

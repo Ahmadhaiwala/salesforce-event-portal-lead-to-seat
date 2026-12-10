@@ -17,10 +17,40 @@ export default class RazorpayCheckout extends LightningElement {
     connectedCallback() {
         this.onMessage = (event) => this.handleMessage(event);
         window.addEventListener('message', this.onMessage);
+        // the visible area changes on a phone when the address bar slides away or the keyboard opens
+        this.onResize = () => this.syncSize();
+        window.addEventListener('resize', this.onResize);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this.onResize);
+        }
     }
 
     disconnectedCallback() {
         window.removeEventListener('message', this.onMessage);
+        window.removeEventListener('resize', this.onResize);
+        if (window.visualViewport) {
+            window.visualViewport.removeEventListener('resize', this.onResize);
+        }
+    }
+
+    renderedCallback() {
+        this.syncSize();
+    }
+
+    // Make the frame exactly as tall as the part of the screen that can be seen, so no button of the payment
+    // window is hidden under a phone's browser bars.
+    syncSize() {
+        const frame = this.template.querySelector('iframe');
+        if (!frame) return;
+        const vv = window.visualViewport;
+        const h = vv && vv.height ? Math.round(vv.height) : window.innerHeight;
+        if (h > 0) {
+            frame.style.height = h + 'px';
+        }
+        const w = vv && vv.width ? Math.round(vv.width) : window.innerWidth;
+        if (w > 0) {
+            frame.style.width = w + 'px';
+        }
     }
 
     get src() {

@@ -11,6 +11,9 @@ import getPaymentSettings from '@salesforce/apex/PaymentController.getPaymentSet
 import startPayment from '@salesforce/apex/PaymentController.startPayment';
 import completePayment from '@salesforce/apex/PaymentController.completePayment';
 import findTickets from '@salesforce/apex/TicketLookup.findByEmail';
+import signUpProfile from '@salesforce/apex/ProfileService.signUp';
+import logInProfile from '@salesforce/apex/ProfileService.logIn';
+import saveProfileDetails from '@salesforce/apex/ProfileService.saveDetails';
 import { festivalsOn, nextFestival, festivalDate, sceneFor, FxPainter, unlockAudio, setSoundOn, sfx, REPLAY_PATH } from 'c/eventFx';
 
 // Letters, digits and . _ % + - before the @; a real domain with a 2+ letter ending after it. Rejects stray
@@ -75,9 +78,12 @@ const EVENTS_MAX_AGE_MS = 10 * 60 * 1000;
 const PROGRESS_KEY = 'eventWizardStep';  // sessionStorage: where they are in this visit
 const VISIT_KEY = 'eventWizardVisit';    // sessionStorage: the pass earned by the first security check
 const VISIT_MAX_AGE_MS = 55 * 60 * 1000; // the server pass lasts 60 minutes
+const AUTH_KEY = 'eventWizardAuth';      // sessionStorage: the profile is verified for this visit (email and the code the server gave)
+const PET_KEY = 'eventWizardPet';        // sessionStorage: the pet name typed during sign up, only until the profile is created
 const PAY_KEY = 'eventWizardPay';        // sessionStorage: the event being paid for while the visitor is at Razorpay
 
-// Screens: 3 = event page (landing), 1 = your details, 2 = your work, 4 = how many seats, 5 = result
+// Screens: 0 = log in, 1 = your details (sign up starts here), 2 = your work, 3 = event page (landing), 4 = how many seats,
+// 5 = result, 6 = my tickets. Nothing past the sign-up and log in screens opens until the profile is verified (authOk).
 export default class RegistrationWizard extends LightningElement {
     step = 3;
     cameFromForm = true;
@@ -93,6 +99,15 @@ export default class RegistrationWizard extends LightningElement {
     warning = '';
     errorText = '';
     restored = false;
+    // The profile: made on the first visit (sign up asks the pet name first) and verified on every new visit by the
+    // email and the pet name (log in). Until authOk the visitor only sees the sign up and log in screens.
+    authOk = false;
+    authToken = '';
+    petName = '';          // the pet name typed on the sign up screen (kept for this visit only)
+    loginEmail = '';
+    loginPet = '';
+    loginBusy = false;
+    signUpBusy = false;
     // seat step (4): just a number of seats, no seat is picked
     seatQty = 1;
     // The other people on a group booking, one entry per attendee (see currentGuest). Kept for this visit only:
@@ -186,7 +201,8 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     get showGate() { return this.settingsLoaded && this.showTurnstile && !this.visitPass && this.step !== 5; }
-    get showHome() { return this.step === 3 && this.settingsLoaded && !this.showGate; }
+    get showHome() { return this.step === 3 && this.authOk && this.settingsLoaded && !this.showGate; }
+    get showLogin() { return this.step === 0 && !this.authOk && this.settingsLoaded && !this.showGate; }
 
     // the visitor passed the first check: trade the one-time token for the pass that unlocks the list
     async handleGateToken(event) {
@@ -220,7 +236,7 @@ export default class RegistrationWizard extends LightningElement {
         this.selectedEventId = null;
         this.interestEventId = null;
         this.modalState = '';
-        this.step = 3;
+        if (this.authOk || this.step > 2) this.step = this.entryStep();
         this.visitPass = undefined;
         return true;
     }
@@ -301,7 +317,24 @@ export default class RegistrationWizard extends LightningElement {
             this.selectedEventId = prog.selectedEventId || undefined;
             this.cameFromForm = prog.cameFromForm !== false;
         }
+        const auth = this.readStore('session', AUTH_KEY);
+        if (auth && auth.token && auth.email && String(auth.email).toLowerCase() === (this.form.email || '').trim().toLowerCase()) {
+            this.authOk = true;
+            this.authToken = auth.token;
+        }
+        const petDraft = this.readStore('session', PET_KEY);
+        if (typeof petDraft === 'string') this.petName = petDraft;
+        if (!this.authOk && this.step !== 1 && this.step !== 2) {
+            this.step = this.entryStep();
+        }
+        this.loginEmail = (this.form.email || '').trim();
         this.checkReturnFromPayment();
+    }
+
+    // where a visitor who is not verified starts: log in when this device already has a profile, otherwise sign up
+    entryStep() {
+        if (this.authOk) return 3;
+        return this.hasProfile ? 0 : 1;
     }
 
     // Razorpay sends the visitor back here with the payment link in the address. We never trust the address for
@@ -613,9 +646,9 @@ export default class RegistrationWizard extends LightningElement {
     get isStep5() { return this.step === 5; }
     get isStep6() { return this.step === 6; }
     // My tickets waits for the security check like the event page, because the lookup needs the visit pass
-    get showTickets() { return this.step === 6 && this.settingsLoaded && !this.showGate; }
+    get showTickets() { return this.step === 6 && this.authOk && this.settingsLoaded && !this.showGate; }
     // the top menu shows on the event page and on My tickets
-    get showNav() { return this.step === 3 || this.step === 6; }
+    get showNav() { return (this.step === 3 || this.step === 6) && this.authOk; }
     get eventsNavClass() { return this.step === 3 ? 'sw on' : 'sw'; }
     get ticketsNavClass() { return this.step === 6 ? 'sw on' : 'sw'; }
     get bottomEventsClass() { return this.step === 3 ? 'bbtn on' : 'bbtn'; }
@@ -625,7 +658,7 @@ export default class RegistrationWizard extends LightningElement {
     get showBottomBar() { return this.showNav && this.settingsLoaded && !this.showGate; }
     get showIllustration() { return this.step === 1 || this.step === 2; }
     get footClass() { return this.step === 3 || this.step === 4 ? 'foot' : 'foot narrow'; }
-    get showSides() { return this.step === 1 || this.step === 2; }
+    get showSides() { return (this.step === 1 || this.step === 2) && this.settingsLoaded && !this.showGate; }
     get showTrending() { return this.step === 3; }
     get layoutClass() { return this.showSides ? 'layout withsides' : this.step === 3 ? 'layout withright' : 'layout'; }
     get showEventBar() { return (this.step === 1 || this.step === 2 || this.step === 4) && !!this.selectedEvent; }
@@ -733,6 +766,15 @@ export default class RegistrationWizard extends LightningElement {
             .slice(0, 4);
     }
     get showProgress() { return this.step === 1 || this.step === 2 || this.step === 4; }
+    get showFormBack() { return !(this.step === 1 && !this.authOk); }
+    get emailLocked() { return this.authOk; }
+    get isSigningUp() { return !this.authOk; }
+    get signUpBtnLabel() { return this.signUpBusy ? 'Creating your profile...' : 'Create profile'; }
+    get nextLabel() { return this.step === 2 && !this.authOk ? this.signUpBtnLabel : 'Next'; }
+    get formTitle1() { return this.authOk ? 'Your details' : 'Create your profile'; }
+    get formSub1() { return this.authOk ? 'Tell us who you are. It takes about a minute.' : 'Start with your pet\u2019s name, then tell us who you are. It takes about a minute.'; }
+    get loginTitle() { return this.whoFirstName ? 'Welcome back, ' + this.whoFirstName : 'Log in'; }
+    get loginBtnLabel() { return this.loginBusy ? 'Checking...' : 'Log in'; }
     get canGoBack() { return this.step === 1 || this.step === 2 || this.step === 4; }
     get canGoNext() { return this.step === 1 || this.step === 2; }
     get selectedEvent() { return this.events.find((e) => e.id === this.selectedEventId); }
@@ -965,7 +1007,9 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     get stepItems() {
-        return [[1, 'Your details'], [2, 'Your work'], [4, 'Choose seats']].map(([stepNo, label], i) => {
+        const all = [[1, 'Your details'], [2, 'Your work'], [4, 'Choose seats']];
+        // before the profile exists there are only the two sign up steps
+        return (this.authOk ? all : all.slice(0, 2)).map(([stepNo, label], i) => {
             const done = stepNo < this.step;
             const cur = stepNo === this.step;
             return {
@@ -983,6 +1027,9 @@ export default class RegistrationWizard extends LightningElement {
             firstName: c('firstName'),
             lastName: c('lastName'),
             email: c('email'),
+            petName: c('petName'),
+            loginEmail: c('loginEmail'),
+            loginPet: c('loginPet'),
             jobTitle: c('jobTitle'),
             qualification: c('qualification'),
             company: c('company'),
@@ -2014,6 +2061,7 @@ export default class RegistrationWizard extends LightningElement {
         const f = this.form;
         const errors = {};
         if (this.step === 1) {
+            if (!this.authOk && !this.petNameValid(this.petName)) errors.petName = 'Enter your pet\u2019s name (at least 2 letters or numbers).';
             if (!f.firstName || !f.firstName.trim()) errors.firstName = 'Enter your first name.';
             if (!f.lastName || !f.lastName.trim()) errors.lastName = 'Enter your last name.';
             if (!f.email || !f.email.trim()) {
@@ -2047,6 +2095,12 @@ export default class RegistrationWizard extends LightningElement {
             this.step = 2;
             this.saveProgress();
         } else if (this.step === 2) {
+            if (!this.authOk) {
+                // first visit: this is where the profile (with the pet name) is created
+                if (!(await this.completeSignUp())) return;
+            } else {
+                this.syncProfile();
+            }
             if (this.selectedEventId) {
                 this.cameFromForm = true;
                 if (this.selectedIsFull) {
@@ -2309,14 +2363,23 @@ export default class RegistrationWizard extends LightningElement {
         this.result = {};
         this.resultEvent = null;
         this.query = '';
-        this.step = 3;
+        this.step = this.entryStep();
         this.saveProgress();
     }
 
-    // "Not you? Start over": clear everything and begin again from the first screen.
+    // "Log out": forget the profile on this device and go to the log in screen.
     handleReset() {
         this.profileMenuOpen = false;
         this.clearSaved();
+        this.authOk = false;
+        this.authToken = '';
+        this.petName = '';
+        this.loginEmail = '';
+        this.loginPet = '';
+        this.store('session', AUTH_KEY, null);
+        this.store('session', PET_KEY, null);
+        this.upcomingCount = 0;
+        this.countKey = '';
         this.restored = false;
         this.form = { ...EMPTY_FORM };
         this.errors = {};
@@ -2328,7 +2391,134 @@ export default class RegistrationWizard extends LightningElement {
         this.resultEvent = null;
         this.query = '';
         this.cameFromForm = true;
-        this.step = 3;
+        this.step = 0;
+    }
+
+    // ---------- sign up and log in ----------
+    petNameValid(text) {
+        return String(text || '').replace(/[^\p{L}\p{N}]/gu, '').length >= 2;
+    }
+
+    handlePetInput(event) {
+        this.petName = event.target.value || '';
+        this.store('session', PET_KEY, this.petName);
+        if (this.errors.petName) this.errors = { ...this.errors, petName: '' };
+    }
+
+    // Create profile: the pet name and the details are stored on the server (the pet name only as a hash).
+    // Returns true when the profile exists and the visitor is verified.
+    async completeSignUp() {
+        if (this.signUpBusy) return false;
+        this.signUpBusy = true;
+        this.errorText = '';
+        try {
+            const email = (this.form.email || '').trim();
+            const res = await signUpProfile({ email, petName: this.petName, details: JSON.stringify(this.form), visitPass: this.visitPass });
+            if (!res || !res.ok) {
+                this.errorText = (res && res.message) || 'Your profile could not be created. Please try again.';
+                if (/log in/i.test(this.errorText)) {
+                    // this email already has a profile: the log in screen is one click away
+                    this.loginEmail = email;
+                }
+                return false;
+            }
+            this.setVerified(email, res.token);
+            return true;
+        } catch (error) {
+            if (!this.passExpired(error)) this.showError('Could not create your profile', error);
+            return false;
+        } finally {
+            this.signUpBusy = false;
+        }
+    }
+
+    // The visitor proved who they are (sign up or log in): the rest of the page opens for this visit.
+    setVerified(email, token) {
+        this.authOk = true;
+        this.authToken = token || '';
+        this.petName = '';
+        this.loginPet = '';
+        this.errorText = '';
+        this.store('session', AUTH_KEY, { email, token });
+        this.store('session', PET_KEY, null);
+        this.saveForm();
+    }
+
+    // Edited details go to the server too (with the code from this visit's log in). A failure is not shown:
+    // the details are kept on this device, and the next log in simply brings back the last version the server has.
+    syncProfile() {
+        if (!this.authOk || !this.authToken) return;
+        saveProfileDetails({ email: (this.form.email || '').trim(), token: this.authToken, details: JSON.stringify(this.form), visitPass: this.visitPass })
+            .catch(() => {});
+    }
+
+    handleLoginEmail(event) {
+        const clean = cleanEmailText(event.target.value);
+        if (clean !== event.target.value) event.target.value = clean;
+        this.loginEmail = clean;
+        if (this.errors.loginEmail) this.errors = { ...this.errors, loginEmail: '' };
+    }
+
+    handleLoginPet(event) {
+        this.loginPet = event.target.value || '';
+        if (this.errors.loginPet) this.errors = { ...this.errors, loginPet: '' };
+    }
+
+    handleLoginKey(event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            this.handleLogin();
+        }
+    }
+
+    // Log in: the email and the pet name are checked on the server; the saved details come back with the answer.
+    async handleLogin() {
+        if (this.loginBusy) return;
+        const email = (this.loginEmail || '').trim();
+        const errors = {};
+        if (!email || !EMAIL_PATTERN.test(email)) errors.loginEmail = 'Enter the email you signed up with.';
+        if (!this.petNameValid(this.loginPet)) errors.loginPet = 'Enter your pet\u2019s name.';
+        this.errors = errors;
+        if (Object.keys(errors).length) return;
+        this.loginBusy = true;
+        this.errorText = '';
+        try {
+            const res = await logInProfile({ email, petName: this.loginPet, visitPass: this.visitPass });
+            if (!res || !res.ok) {
+                this.errorText = (res && res.message) || 'We could not log you in. Please try again.';
+                this.loginPet = '';
+                return;
+            }
+            let details = {};
+            try { details = JSON.parse(res.details || '{}'); } catch (e) { details = {}; }
+            this.form = { ...EMPTY_FORM, ...details, email };
+            this.restored = false;
+            this.errors = {};
+            this.setVerified(email, res.token);
+            this.countKey = '';
+            this.step = 3;
+            this.saveProgress();
+        } catch (error) {
+            if (!this.passExpired(error)) this.showError('Could not log you in', error);
+        } finally {
+            this.loginBusy = false;
+        }
+    }
+
+    // "New here? Create a profile": the sign up form, with anything already typed or saved on this device filled in
+    handleStartSignUp() {
+        this.errors = {};
+        this.errorText = '';
+        this.step = 1;
+        this.saveProgress();
+    }
+
+    // "Already have a profile? Log in"
+    handleHaveProfile() {
+        this.errors = {};
+        this.errorText = '';
+        this.loginEmail = (this.form.email || '').trim();
+        this.step = 0;
     }
 
     // Toasts don't display on LWR Experience sites, so always show the error

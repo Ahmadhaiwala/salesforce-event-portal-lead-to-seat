@@ -51,6 +51,7 @@
                                             <b>{whoName}</b>
                                             <span>{whoEmail}</span>
                                             <template lwc:if={whoRole}><em>{whoRole}</em></template>
+                                            <span class="vf">&#10003; Verified with your pet name</span>
                                         </div>
                                     </div>
                                     <button type="button" class="pitem" role="menuitem" onclick={handleEditDetails}>
@@ -66,7 +67,7 @@
                                             <path d="M16 8l4 4-4 4"></path>
                                             <path d="M20 12H9"></path>
                                         </svg>
-                                        <span>Not you? Start over</span>
+                                        <span>Log out</span>
                                     </button>
                                 </div>
                             </template>
@@ -88,6 +89,26 @@
                     <template lwc:if={gateError}><div class="alert alert-error" role="alert">{gateError}</div></template>
                     <div class="check"><c-turnstile-check site-key={turnstileSiteKey} ontokenchange={handleGateToken}></c-turnstile-check></div>
                     <template lwc:if={gateBusy}><p class="sub center">One moment...</p></template>
+                </div>
+            </section>
+        </template>
+
+        <!-- ================= LOG IN: email and the pet name ================= -->
+        <template lwc:if={showLogin}>
+            <section class="gate">
+                <div class="gatebox authbox" onkeydown={handleLoginKey}>
+                    <h1>{loginTitle}</h1>
+                    <p class="sub">Confirm it is you. Enter your email and your pet&rsquo;s name.</p>
+                    <div class="authform">
+                        <label class="field"><span class="lbl">Email</span>
+                            <input class={cls.loginEmail} type="email" name="loginEmail" value={loginEmail} oninput={handleLoginEmail} autocomplete="email"/>
+                            <span class="err">{errors.loginEmail}</span></label>
+                        <label class="field"><span class="lbl">What is your pet&rsquo;s name?</span>
+                            <input class={cls.loginPet} type="text" name="loginPet" value={loginPet} oninput={handleLoginPet} autocomplete="off" autocapitalize="off" spellcheck="false"/>
+                            <span class="err">{errors.loginPet}</span></label>
+                    </div>
+                    <button type="button" class="btn blk authgo" onclick={handleLogin} disabled={loginBusy}>{loginBtnLabel}</button>
+                    <button type="button" class="link" onclick={handleStartSignUp}>New here? Create a profile</button>
                 </div>
             </section>
         </template>
@@ -264,7 +285,7 @@
                                             <input class={cls.lastName} type="text" name="lastName" value={form.lastName} onchange={handleChange} autocomplete="family-name"/>
                                             <span class="err">{errors.lastName}</span></label>
                                         <label class="field"><span class="lbl">Email <i>*</i></span>
-                                            <input class={cls.email} type="email" name="email" value={form.email} oninput={handleEmailInput} onchange={handleChange} autocomplete="email"/>
+                                            <input class={cls.email} type="email" name="email" value={form.email} oninput={handleEmailInput} onchange={handleChange} autocomplete="email" readonly={emailLocked}/>
                                             <span class="err">{errors.email}</span></label>
                                         <label class="field"><span class="lbl">Phone</span>
                                             <input class="input" type="tel" name="phone" value={form.phone} onchange={handleChange} autocomplete="tel"/></label>
@@ -460,12 +481,21 @@
                     </template>
 
                     <template lwc:if={isStep1}>
-                        <h1>Your details</h1>
-                        <p class="sub">Tell us who you are. It takes about a minute.</p>
+                        <h1>{formTitle1}</h1>
+                        <p class="sub">{formSub1}</p>
+                        <template lwc:if={isSigningUp}>
+                            <p class="saved">Already have a profile? <button type="button" class="link inline" onclick={handleHaveProfile}>Log in</button></p>
+                        </template>
                         <template lwc:if={restored}>
-                            <p class="saved">Welcome back. We filled in your saved details. <button type="button" class="link inline" onclick={handleReset}>Not you? Clear them</button></p>
+                            <p class="saved">Welcome back. We filled in your saved details. <button type="button" class="link inline" onclick={handleReset}>Log out</button></p>
                         </template>
                         <div class="form">
+                            <template lwc:if={isSigningUp}>
+                                <label class="field span2"><span class="lbl">What is your pet&rsquo;s name? <i>*</i></span>
+                                    <input class={cls.petName} type="text" name="petName" value={petName} oninput={handlePetInput} autocomplete="off" autocapitalize="off" spellcheck="false"/>
+                                    <span class="hint">We will ask this every time you log in, so pick one you will remember.</span>
+                                    <span class="err">{errors.petName}</span></label>
+                            </template>
                             <label class="field"><span class="lbl">First name <i>*</i></span>
                                 <input class={cls.firstName} type="text" name="firstName" value={form.firstName} onchange={handleChange} autocomplete="given-name"/>
                                 <span class="err">{errors.firstName}</span></label>
@@ -518,8 +548,10 @@
                     </template>
 
                     <div class="fbtns">
-                        <button type="button" class="btn ghost" onclick={handleBack}>Back</button>
-                        <button type="button" class="btn blk" onclick={handleNext}>Next <span class="ar">&rarr;</span></button>
+                        <template lwc:if={showFormBack}>
+                            <button type="button" class="btn ghost" onclick={handleBack}>Back</button>
+                        </template>
+                        <button type="button" class="btn blk" onclick={handleNext} disabled={signUpBusy}>{nextLabel} <span class="ar">&rarr;</span></button>
                     </div>
                 </div>
 
@@ -734,7 +766,7 @@
                         <span class="tnote">{ticketNote}</span>
                     </div>
                 </div>
-                <button type="button" class="link" onclick={handleReset}>Not you? Start over</button>
+                <button type="button" class="link" onclick={handleReset}>Log out</button>
                 </template>
             </section>
         </template>

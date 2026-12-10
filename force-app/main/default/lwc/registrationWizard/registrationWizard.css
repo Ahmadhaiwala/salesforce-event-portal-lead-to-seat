@@ -1042,3 +1042,13 @@
     .home.fk .srchcal { display: none; }
     .home.fk .fbtn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
 }
+
+/* Log in and sign up: the pet-name question */
+.authbox { text-align: left; }
+.authbox h1, .authbox .sub { text-align: center; }
+.authform { display: flex; flex-direction: column; gap: 14px; margin: 18px 0 16px; }
+.authgo { width: 100%; }
+.authbox .link { display: block; margin: 8px auto 0; }
+.hint { font-size: 12px; color: var(--muted); }
+.pwho .vf { display: block; margin-top: 4px; font-size: 12px; font-weight: 700; color: #1F8A57; }
+input[readonly].input { color: var(--muted); cursor: not-allowed; }

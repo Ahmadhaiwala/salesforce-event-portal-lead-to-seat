@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Pet_Name_Hash__c</fullName>
+    <label>Pet Name Hash</label>
+    <description>The answer to the pet-name question, salted and hashed. Never the text itself.</description>
+    <externalId>false</externalId>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Text</type>
+    <length>100</length>
+    <unique>false</unique>
+</CustomField>
