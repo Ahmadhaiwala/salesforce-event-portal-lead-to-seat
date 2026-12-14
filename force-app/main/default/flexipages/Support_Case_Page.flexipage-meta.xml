@@ -27,11 +27,21 @@
     <flexiPageRegions>
         <itemInstances>
             <componentInstance>
+                <componentName>forceChatter:publisher</componentName>
+                <componentInstanceProperties>
+                    <name>context</name>
+                    <value>RECORD</value>
+                </componentInstanceProperties>
+                <identifier>forceChatter_publisher</identifier>
+            </componentInstance>
+        </itemInstances>
+        <itemInstances>
+            <componentInstance>
                 <componentName>runtime_sales_activities:activityPanel</componentName>
                 <identifier>runtime_sales_activities_activityPanel</identifier>
             </componentInstance>
         </itemInstances>
-        <name>activityBody</name>
+        <name>conversationBody</name>
         <type>Facet</type>
     </flexiPageRegions>
     <flexiPageRegions>
@@ -50,13 +60,13 @@
                 <componentName>flexipage:tab</componentName>
                 <componentInstanceProperties>
                     <name>body</name>
-                    <value>activityBody</value>
+                    <value>conversationBody</value>
                 </componentInstanceProperties>
                 <componentInstanceProperties>
                     <name>title</name>
-                    <value>Standard.Tab.activity</value>
+                    <value>Conversation</value>
                 </componentInstanceProperties>
-                <identifier>flexipage_tab_activity</identifier>
+                <identifier>flexipage_tab_conversation</identifier>
             </componentInstance>
         </itemInstances>
         <itemInstances>
