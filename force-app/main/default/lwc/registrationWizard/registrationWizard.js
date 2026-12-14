@@ -125,6 +125,7 @@ export default class RegistrationWizard extends LightningElement {
     selectedDate = null;      // 'YYYY-MM-DD' or null for all dates
     statusFilter = 'all';
     timeFilter = 'all';
+    helpOpen = false;         // the Help panel (answers and a message form)
     fCollapsed = false;       // phone: the home page is scrolled past the dates and filter buttons
     eventsLoaded = false;
     // calendar popup: the month being shown (calMonthIdx is 0 to 11)
@@ -1887,6 +1888,13 @@ export default class RegistrationWizard extends LightningElement {
     get srchCls() { return 'srch' + (this.query ? ' has' : ''); }
     get srchClsPc() { return this.srchCls + ' srch-pc'; }
     get srchClsM() { return this.srchCls + ' srch-m'; }
+
+    handleOpenHelp() {
+        this.profileMenuOpen = false;
+        this.helpOpen = true;
+    }
+
+    handleCloseHelp() { this.helpOpen = false; }
 
     // ---------- phone: the whole home page scrolls, so the dates and filter buttons are pushed up at the speed of the finger ----------
     get homeCls() { return 'home' + (this.fCollapsed ? ' fk' : ''); }

@@ -1,0 +1,75 @@
+<template>
+    <div class="ov" onclick={handleClose}>
+        <section class="sheet" role="dialog" aria-modal="true" aria-label="Help" onclick={stopClick} onkeydown={handleKey}>
+            <header class="hd">
+                <div>
+                    <h2>How can we help?</h2>
+                    <p>Search our answers first. If you cannot find yours, send us a message.</p>
+                </div>
+                <button type="button" class="x" onclick={handleClose} aria-label="Close help">&times;</button>
+            </header>
+
+            <div class="bd">
+                <input type="search" class="sq" placeholder="Search for an answer, for example refund" value={query} oninput={handleQuery} aria-label="Search help articles"/>
+
+                <template lwc:if={loading}><p class="note">Loading answers...</p></template>
+                <template lwc:elseif={loadFailed}><p class="note">The answers could not be loaded right now. You can still send us a message below.</p></template>
+                <template lwc:elseif={noResults}><p class="note">No answers match what you typed. Send us a message below and we will help.</p></template>
+                <template lwc:else>
+                    <template for:each={groups} for:item="g">
+                        <div key={g.name} class="grp">
+                            <h3>{g.name}</h3>
+                            <template for:each={g.items} for:item="a">
+                                <div key={a.id} class={a.cls}>
+                                    <button type="button" class="q" data-id={a.id} onclick={handleToggle} aria-expanded={a.expanded}>
+                                        <span>{a.title}</span><i class="chev" aria-hidden="true"></i>
+                                    </button>
+                                    <template lwc:if={a.isOpen}>
+                                        <div class="ans" data-ans={a.id} lwc:dom="manual"></div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </template>
+
+                <div class="msg">
+                    <h3>Still need help? Send us a message</h3>
+                    <template lwc:if={hasDone}>
+                        <div class="ok" role="status">{done}</div>
+                        <button type="button" class="btn out" onclick={handleClose}>Close</button>
+                    </template>
+                    <template lwc:else>
+                        <label class="hf"><span class="lbl">YOUR EMAIL</span>
+                            <input class="hin" type="email" value={formEmail} oninput={handleEmail} autocomplete="email"/></label>
+                        <label class="hf"><span class="lbl">YOUR NAME (OPTIONAL)</span>
+                            <input class="hin" type="text" value={formName} oninput={handleName} autocomplete="name" maxlength="80"/></label>
+                        <label class="hf"><span class="lbl">WHAT IS IT ABOUT?</span>
+                            <select class="hin" onchange={handleTopic}>
+                                <template for:each={topicOptions} for:item="o">
+                                    <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="hf"><span class="lbl">TELL US WHAT HAPPENED</span>
+                            <textarea class="hin hta" rows="4" maxlength="3000" value={message} oninput={handleMessage} placeholder="For example: the page would not load when I tried to book."></textarea>
+                        </label>
+                        <template lwc:if={hasSuggestions}>
+                            <div class="sug">
+                                <span class="lbl">THESE MIGHT ALREADY ANSWER IT</span>
+                                <template for:each={suggestions} for:item="s">
+                                    <button key={s.id} type="button" class="sugitem" data-id={s.id} onclick={handleSuggestion}>{s.title}</button>
+                                </template>
+                            </div>
+                        </template>
+                        <template lwc:if={hasError}><div class="err" role="alert">{error}</div></template>
+                        <div class="btns">
+                            <button type="button" class="btn blk" onclick={handleSend} disabled={busy}>{sendLabel}</button>
+                            <button type="button" class="btn out" onclick={handleClose}>Cancel</button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </section>
+    </div>
+</template>

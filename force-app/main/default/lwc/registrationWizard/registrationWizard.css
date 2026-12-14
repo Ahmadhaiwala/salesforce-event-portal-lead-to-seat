@@ -1052,3 +1052,16 @@
 .hint { font-size: 12px; color: var(--muted); }
 .pwho .vf { display: block; margin-top: 4px; font-size: 12px; font-weight: 700; color: #1F8A57; }
 input[readonly].input { color: var(--muted); cursor: not-allowed; }
+
+/* ===== Help button in the header, on every page ===== */
+.top { justify-content: flex-start; }
+.top .wm { margin-right: auto; }
+.top .steps { margin-right: 12px; }
+.top .nav { margin-right: 4px; }
+.helpbtn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 13px; font-weight: 700; color: var(--ink); flex: none; margin-left: 10px; }
+.helpbtn:hover { border-color: var(--ink); }
+.helpbtn svg { flex: none; }
+@media (max-width: 640px) {
+    .helpbtn { width: 40px; height: 40px; padding: 0; justify-content: center; margin-left: 8px; }
+    .helpbtn span { display: none; }
+}

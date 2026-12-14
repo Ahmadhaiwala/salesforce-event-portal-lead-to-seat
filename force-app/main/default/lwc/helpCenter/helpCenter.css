@@ -1,0 +1,57 @@
+/* the colours and font come from the registration page this sits in (custom properties and fonts inherit) */
+:host { display: block; }
+*, *::before, *::after { box-sizing: border-box; }
+button, input, select, textarea { font-family: inherit; }
+button { cursor: pointer; }
+h2, h3, p { margin: 0; }
+
+.ov { position: fixed; inset: 0; z-index: 60; background: rgba(11, 11, 11, .55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.sheet { width: 100%; max-width: 600px; max-height: 88vh; background: var(--bg, #F1F1F1); border-radius: 28px; display: flex; flex-direction: column; overflow: hidden; }
+.hd { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 22px 24px 14px; background: var(--card, #fff); }
+.hd h2 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--ink, #0B0B0B); }
+.hd p { margin-top: 4px; font-size: 13px; color: var(--muted, #8E8E8E); }
+.x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--bg, #F1F1F1); color: var(--ink, #0B0B0B); font-size: 22px; line-height: 1; }
+.bd { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 28px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+
+.sq { width: 100%; border: 0; outline: 0; border-radius: 999px; background: #DAD6F7; color: #3C3489; padding: 13px 18px; font-size: 15px; font-weight: 700; }
+.sq::placeholder { color: #3C3489; opacity: .8; }
+.sq:focus { box-shadow: inset 0 0 0 2px var(--ink, #0B0B0B); }
+.note { color: var(--muted, #8E8E8E); font-size: 14px; padding: 6px 2px; }
+
+.grp { display: flex; flex-direction: column; gap: 6px; }
+.grp h3 { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: rgba(0, 0, 0, .5); text-transform: uppercase; padding: 4px 4px 0; }
+.item { background: var(--card, #fff); border-radius: 18px; overflow: hidden; }
+.q { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; border: 0; background: transparent; padding: 14px 18px; font-size: 14.5px; font-weight: 700; color: var(--ink, #0B0B0B); }
+.q:focus-visible { outline: 2px solid var(--ink, #0B0B0B); outline-offset: -2px; }
+.chev { flex: none; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .2s ease; }
+.item.open .chev { transform: rotate(-135deg) translateY(-2px); }
+.ans { padding: 0 18px 16px; font-size: 14px; line-height: 1.55; color: #2b2b2b; }
+.ans p { margin: 0 0 8px; }
+.ans ol, .ans ul { margin: 0 0 8px; padding-left: 20px; }
+.ans li { margin-bottom: 4px; }
+
+.msg { background: var(--card, #fff); border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.msg h3 { font-size: 16px; font-weight: 800; color: var(--ink, #0B0B0B); }
+.lbl { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: rgba(0, 0, 0, .5); }
+.hf { display: flex; flex-direction: column; gap: 6px; }
+.hin { border: 0; outline: 0; border-radius: 16px; background: var(--bg, #F1F1F1); padding: 11px 14px; font-size: 15px; font-weight: 600; color: var(--ink, #0B0B0B); width: 100%; }
+.hin:focus { box-shadow: inset 0 0 0 2px var(--ink, #0B0B0B); }
+.hta { resize: vertical; min-height: 96px; }
+.sug { display: flex; flex-direction: column; gap: 6px; background: #EEF4FF; border-radius: 16px; padding: 12px 14px; }
+.sugitem { border: 0; background: transparent; padding: 4px 0; text-align: left; font-size: 14px; font-weight: 700; color: var(--blue, #1E6BE6); text-decoration: underline; }
+.err { color: var(--red, #D9373A); font-size: 13px; font-weight: 600; }
+.ok { background: #DDF1E4; color: #12462B; border-radius: 14px; padding: 12px 14px; font-size: 14px; font-weight: 600; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn { border: 0; border-radius: 999px; padding: 11px 20px; font-size: 13px; font-weight: 700; }
+.btn.blk { background: var(--ink, #0B0B0B); color: #fff; }
+.btn.blk:disabled { opacity: .5; cursor: default; }
+.btn.out { background: var(--bg, #F1F1F1); color: var(--ink, #0B0B0B); }
+
+@media (max-width: 640px) {
+    .ov { align-items: flex-end; padding: 0; }
+    .sheet { max-width: none; max-height: 92vh; border-radius: 28px 28px 0 0; }
+    .hd { padding: 20px 18px 12px; }
+    .bd { padding: 14px 16px 24px; }
+    .sq { font-size: 16px; }
+    .hin { font-size: 16px; }
+}
