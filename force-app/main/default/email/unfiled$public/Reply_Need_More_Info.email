@@ -1,0 +1,13 @@
+Hello,
+
+Thank you for contacting us about your booking. This is regarding case {!Case.CaseNumber}.
+
+To help you we need a little more information:
+
+- 
+
+Please reply to this email and we will pick it up straight away.
+
+Kind regards,
+{!User.FirstName} {!User.LastName}
+Event support

@@ -1,0 +1,9 @@
+Hello,
+
+We have solved your request (case {!Case.CaseNumber}).
+
+If anything is still not right, just reply to this email and we will reopen it.
+
+Kind regards,
+{!User.FirstName} {!User.LastName}
+Event support

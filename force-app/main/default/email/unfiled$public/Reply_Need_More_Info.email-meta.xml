@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Ask the customer for details, then set the case to Waiting on customer.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Reply: need more information</name>
+    <style>none</style>
+    <subject>Re: {!Case.Subject} [{!Case.CaseNumber}]</subject>
+    <type>text</type>
+    <uiType>Aloha</uiType>
+</EmailTemplate>

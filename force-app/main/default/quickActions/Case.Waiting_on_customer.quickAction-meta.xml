@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickAction xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Pause the escalation clock until the customer replies.</description>
+    <fieldOverrides>
+        <field>Status</field>
+        <literalValue>Waiting on customer</literalValue>
+    </fieldOverrides>
+    <optionsCreateFeedItem>false</optionsCreateFeedItem>
+    <label>Waiting on customer</label>
+    <quickActionLayout>
+        <layoutSectionStyle>TwoColumnsLeftToRight</layoutSectionStyle>
+        <quickActionLayoutColumns/>
+        <quickActionLayoutColumns/>
+    </quickActionLayout>
+    <successMessage>Marked as waiting on the customer.</successMessage>
+    <targetObject>Case</targetObject>
+    <type>Update</type>
+</QuickAction>

@@ -1,0 +1,11 @@
+Hello,
+
+Here is an update on case {!Case.CaseNumber} about your payment.
+
+Status: 
+
+A refund can take a few working days to show on your statement after we send it. If you do not see it after that, reply to this email.
+
+Kind regards,
+{!User.FirstName} {!User.LastName}
+Event support
