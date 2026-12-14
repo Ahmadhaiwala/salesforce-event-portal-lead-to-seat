@@ -7,6 +7,7 @@
             <roleAndSubordinate>Bookings_Lead</roleAndSubordinate>
         </roleAndSubordinates>
     </queueMembers>
+    <queueRoutingConfig>Support_Routing</queueRoutingConfig>
     <queueSobject>
         <sobjectType>Case</sobjectType>
     </queueSobject>

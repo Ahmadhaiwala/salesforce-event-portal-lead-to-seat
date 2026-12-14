@@ -16,6 +16,8 @@
     <formFactors>Large</formFactors>
     <isNavAutoTempTabsDisabled>false</isNavAutoTempTabsDisabled>
     <isNavPersonalizationDisabled>false</isNavPersonalizationDisabled>
+    <isNavTabPersistenceDisabled>false</isNavTabPersistenceDisabled>
+    <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
     <label>Customer Support</label>
     <navType>Standard</navType>
     <tabs>standard-Case</tabs>
@@ -23,4 +25,5 @@
     <tabs>standard-Account</tabs>
     <tabs>standard-Opportunity</tabs>
     <uiType>Lightning</uiType>
+    <utilityBar>Customer_Support_UtilityBar</utilityBar>
 </CustomApplication>
