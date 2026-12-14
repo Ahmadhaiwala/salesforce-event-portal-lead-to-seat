@@ -160,6 +160,9 @@
     </classAccesses>
     <custom>true</custom>
     <description>Event owner and organizer: creates and edits Events (including seat counts), manages Leads, has full control of Registrations, and approves or declines VIP requests for the events they own. Cannot delete Events.</description>
+    <layoutAssignments>
+        <layout>Case-Support Agent View</layout>
+    </layoutAssignments>
     <objectPermissions>
         <allowCreate>true</allowCreate>
         <allowDelete>true</allowDelete>

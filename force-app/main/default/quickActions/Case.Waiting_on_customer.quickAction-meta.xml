@@ -9,7 +9,13 @@
     <label>Waiting on customer</label>
     <quickActionLayout>
         <layoutSectionStyle>TwoColumnsLeftToRight</layoutSectionStyle>
-        <quickActionLayoutColumns/>
+        <quickActionLayoutColumns>
+            <quickActionLayoutItems>
+                <emptySpace>false</emptySpace>
+                <field>Status</field>
+                <uiBehavior>Edit</uiBehavior>
+            </quickActionLayoutItems>
+        </quickActionLayoutColumns>
         <quickActionLayoutColumns/>
     </quickActionLayout>
     <successMessage>Marked as waiting on the customer.</successMessage>

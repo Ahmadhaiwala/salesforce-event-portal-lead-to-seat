@@ -160,6 +160,9 @@
     </classAccesses>
     <custom>true</custom>
     <description>Approves or declines VIP requests for ANY event. Strictly read-only: can see Events and Registrations, cannot create, edit or delete anything. Sees only Events, Registrations and the Registration Wizard, in the Event Registration app. Salesforce licence.</description>
+    <layoutAssignments>
+        <layout>Case-Support Agent View</layout>
+    </layoutAssignments>
     <objectPermissions>
         <allowCreate>false</allowCreate>
         <allowDelete>false</allowDelete>
