@@ -2,7 +2,7 @@ import { LightningElement, api } from 'lwc';
 import searchFaq from '@salesforce/apex/FaqService.search';
 import createSupportCase from '@salesforce/apex/SupportCaseService.createCase';
 
-const TOPICS = ['Payment', 'Booking change', 'Seat', 'Login', 'Event question', 'Other'];
+const TOPICS = ['Payment', 'Booking change', 'Seat', 'Login', 'Website problem', 'Event question', 'Other'];
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 
 // The articles are written by our own staff in the Knowledge tab, but strip anything that could run code anyway.

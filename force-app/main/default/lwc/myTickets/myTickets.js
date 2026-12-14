@@ -5,7 +5,7 @@ import completePayment from '@salesforce/apex/PaymentController.completePayment'
 import createSupportCase from '@salesforce/apex/SupportCaseService.createCase';
 import { qrPath } from 'c/qrCode';
 
-const HELP_TOPICS = ['Payment', 'Booking change', 'Seat', 'Login', 'Event question', 'Other'];
+const HELP_TOPICS = ['Payment', 'Booking change', 'Seat', 'Login', 'Website problem', 'Event question', 'Other'];
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const WEEKDAYS_LONG = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

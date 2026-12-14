@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EscalationRules xmlns="http://soap.sforce.com/2006/04/metadata">
+    <escalationRule>
+        <fullName>Support_Escalation</fullName>
+        <active>true</active>
+        <ruleEntry>
+            <businessHours>Support Hours</businessHours>
+            <businessHoursSource>Static</businessHoursSource>
+            <criteriaItems>
+                <field>Case.Priority</field>
+                <operation>equals</operation>
+                <value>High</value>
+            </criteriaItems>
+            <criteriaItems>
+                <field>Case.Status</field>
+                <operation>notEqual</operation>
+                <value>Waiting on customer</value>
+            </criteriaItems>
+            <disableEscalationWhenModified>false</disableEscalationWhenModified>
+            <escalationAction>
+                <minutesToEscalation>120</minutesToEscalation>
+                <notifyCaseOwner>true</notifyCaseOwner>
+                <notifyToTemplate>unfiled$public/Case_Slow_Alert</notifyToTemplate>
+            </escalationAction>
+            <escalationAction>
+                <assignedTo>Escalated_Cases</assignedTo>
+                <assignedToType>Queue</assignedToType>
+                <minutesToEscalation>540</minutesToEscalation>
+                <notifyCaseOwner>true</notifyCaseOwner>
+                <notifyToTemplate>unfiled$public/Case_Escalated_Alert</notifyToTemplate>
+            </escalationAction>
+            <escalationStartTime>CaseCreation</escalationStartTime>
+        </ruleEntry>
+        <ruleEntry>
+            <businessHours>Support Hours</businessHours>
+            <businessHoursSource>Static</businessHoursSource>
+            <criteriaItems>
+                <field>Case.Priority</field>
+                <operation>equals</operation>
+                <value>Medium</value>
+            </criteriaItems>
+            <criteriaItems>
+                <field>Case.Status</field>
+                <operation>notEqual</operation>
+                <value>Waiting on customer</value>
+            </criteriaItems>
+            <disableEscalationWhenModified>false</disableEscalationWhenModified>
+            <escalationAction>
+                <minutesToEscalation>540</minutesToEscalation>
+                <notifyCaseOwner>true</notifyCaseOwner>
+                <notifyToTemplate>unfiled$public/Case_Slow_Alert</notifyToTemplate>
+            </escalationAction>
+            <escalationAction>
+                <assignedTo>Escalated_Cases</assignedTo>
+                <assignedToType>Queue</assignedToType>
+                <minutesToEscalation>1620</minutesToEscalation>
+                <notifyCaseOwner>true</notifyCaseOwner>
+                <notifyToTemplate>unfiled$public/Case_Escalated_Alert</notifyToTemplate>
+            </escalationAction>
+            <escalationStartTime>CaseCreation</escalationStartTime>
+        </ruleEntry>
+        <ruleEntry>
+            <businessHours>Support Hours</businessHours>
+            <businessHoursSource>Static</businessHoursSource>
+            <criteriaItems>
+                <field>Case.Priority</field>
+                <operation>equals</operation>
+                <value>Low</value>
+            </criteriaItems>
+            <criteriaItems>
+                <field>Case.Status</field>
+                <operation>notEqual</operation>
+                <value>Waiting on customer</value>
+            </criteriaItems>
+            <disableEscalationWhenModified>false</disableEscalationWhenModified>
+            <escalationAction>
+                <minutesToEscalation>1620</minutesToEscalation>
+                <notifyCaseOwner>true</notifyCaseOwner>
+                <notifyToTemplate>unfiled$public/Case_Slow_Alert</notifyToTemplate>
+            </escalationAction>
+            <escalationAction>
+                <assignedTo>Escalated_Cases</assignedTo>
+                <assignedToType>Queue</assignedToType>
+                <minutesToEscalation>2700</minutesToEscalation>
+                <notifyCaseOwner>true</notifyCaseOwner>
+                <notifyToTemplate>unfiled$public/Case_Escalated_Alert</notifyToTemplate>
+            </escalationAction>
+            <escalationStartTime>CaseCreation</escalationStartTime>
+        </ruleEntry>
+    </escalationRule>
+</EscalationRules>

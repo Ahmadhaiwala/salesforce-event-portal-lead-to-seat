@@ -18,7 +18,7 @@ public without sharing class SupportCaseService {
     private static final Pattern EMAIL_PATTERN = Pattern.compile('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$');
     // must match the values of Case.Topic__c
     @TestVisible private static final Set<String> TOPICS = new Set<String>{
-        'Payment', 'Booking change', 'Seat', 'Login', 'Event question', 'Other'
+        'Payment', 'Booking change', 'Seat', 'Login', 'Website problem', 'Event question', 'Other'
     };
 
     public class CaseInput {
@@ -148,7 +148,7 @@ public without sharing class SupportCaseService {
                 return 'Medium';
             }
         }
-        if (topic == 'Booking change' || topic == 'Seat' || topic == 'Login') {
+        if (topic == 'Booking change' || topic == 'Seat' || topic == 'Login' || topic == 'Website problem') {
             return 'Medium';
         }
         return 'Low';

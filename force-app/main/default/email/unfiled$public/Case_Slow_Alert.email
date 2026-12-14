@@ -1,0 +1,9 @@
+Case {!Case.CaseNumber} ({!Case.Priority} priority) has not been closed in time.
+
+Topic: {!Case.Topic__c}
+Subject: {!Case.Subject}
+Status: {!Case.Status}
+
+Please pick it up or update the customer. If it stays open it will be escalated to the Support Manager.
+
+{!Case.Link}

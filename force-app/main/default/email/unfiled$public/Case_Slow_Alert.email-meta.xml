@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Sent to the case owner when a case is taking too long.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Case slow alert</name>
+    <style>none</style>
+    <subject>Case {!Case.CaseNumber} needs attention</subject>
+    <type>text</type>
+    <uiType>Aloha</uiType>
+</EmailTemplate>

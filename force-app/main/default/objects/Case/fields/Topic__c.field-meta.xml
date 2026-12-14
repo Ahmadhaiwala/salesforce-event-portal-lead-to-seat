@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Topic__c</fullName>
-    <description>What the customer needs help with. Chosen on the portal form; sets the priority and, later, the queue.</description>
+    <description>What the customer needs help with. Chosen on the portal form; sets the priority and which support queue gets the case.</description>
     <externalId>false</externalId>
     <label>Topic</label>
     <required>false</required>
@@ -30,6 +30,11 @@
                 <fullName>Login</fullName>
                 <default>false</default>
                 <label>Login</label>
+            </value>
+            <value>
+                <fullName>Website problem</fullName>
+                <default>false</default>
+                <label>Website problem</label>
             </value>
             <value>
                 <fullName>Event question</fullName>

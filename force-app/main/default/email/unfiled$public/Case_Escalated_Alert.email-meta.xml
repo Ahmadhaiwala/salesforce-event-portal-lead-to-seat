@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Sent when a case is escalated to the Support Manager.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Case escalated alert</name>
+    <style>none</style>
+    <subject>Case {!Case.CaseNumber} escalated</subject>
+    <type>text</type>
+    <uiType>Aloha</uiType>
+</EmailTemplate>

@@ -1,0 +1,7 @@
+Case {!Case.CaseNumber} ({!Case.Priority} priority) was not handled in time and has been escalated.
+
+Topic: {!Case.Topic__c}
+Subject: {!Case.Subject}
+Status: {!Case.Status}
+
+{!Case.Link}
