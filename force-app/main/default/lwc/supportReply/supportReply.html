@@ -1,0 +1,49 @@
+<template>
+    <lightning-card title="Send reply to customer" icon-name="standard:email">
+        <div class="slds-p-horizontal_medium slds-is-relative">
+            <template if:true={loading}>
+                <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+            </template>
+            <template if:true={error}>
+                <div class="slds-text-color_error slds-m-bottom_small" role="alert">{error}</div>
+            </template>
+            <template if:true={sentNote}>
+                <div class="slds-text-color_success slds-m-bottom_small" role="status">{sentNote}</div>
+            </template>
+            <lightning-combobox
+                name="template"
+                label="Reply template"
+                placeholder="Choose a template"
+                options={templateOptions}
+                value={templateName}
+                onchange={handleTemplate}
+            ></lightning-combobox>
+            <template if:true={hasDraft}>
+                <lightning-input
+                    type="email"
+                    label="To"
+                    value={toAddress}
+                    onchange={handleTo}
+                    required
+                ></lightning-input>
+                <lightning-input
+                    label="Subject"
+                    value={subject}
+                    onchange={handleSubject}
+                    required
+                ></lightning-input>
+                <lightning-textarea
+                    label="Message (you can edit it before sending)"
+                    value={body}
+                    onchange={handleBody}
+                    max-length="30000"
+                    required
+                ></lightning-textarea>
+            </template>
+        </div>
+        <div slot="footer" if:true={hasDraft}>
+            <lightning-button variant="neutral" label="Clear" onclick={handleClear} class="slds-m-right_x-small"></lightning-button>
+            <lightning-button variant="brand" label="Send" onclick={handleSend} disabled={sendDisabled}></lightning-button>
+        </div>
+    </lightning-card>
+</template>
