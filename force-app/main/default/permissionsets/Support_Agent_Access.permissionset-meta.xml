@@ -5,6 +5,10 @@
         <application>Customer_Support</application>
         <visible>true</visible>
     </applicationVisibilities>
+    <applicationVisibilities>
+        <application>Support_Console</application>
+        <visible>true</visible>
+    </applicationVisibilities>
     <classAccesses>
         <apexClass>SupportReplyController</apexClass>
         <enabled>true</enabled>

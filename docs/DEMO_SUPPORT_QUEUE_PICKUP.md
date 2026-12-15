@@ -12,7 +12,7 @@ About 5 minutes. Shows a customer reporting an issue on the portal, the case lan
   - **Demo Event Approver** works the **Technical Support** and **General Support** queues.
 - Cases the Escalated queue receives come from the escalation rule; it has no routing and is not part of this demo.
 
-## Script
+## Script (queue pickup, works in any app)
 
 ### 1. The customer reports an issue (portal)
 
@@ -51,12 +51,19 @@ About 5 minutes. Shows a customer reporting an issue on the portal, the case lan
 1. Use the template **Reply: case solved**, then close the case with the status actions.
 2. Say: "Everything is on the case: who took it, what we sent, and when it was closed."
 
-## What to say about Omni-Channel
+## Omni-Channel: cases pushed to the agent's inbox
 
-The Omni-Channel widget is in the utility bar of the Customer Support app, and the queues carry a routing configuration. In this developer org the channel-linked "available" status is not offered to agents, so automatic push into the inbox does not work here. If asked:
+Omni-Channel works in the **Support Console** app (not in the standard "Customer Support" app: the widget is there, but agents are only offered Away/Offline statuses).
 
-- "Automatic push is the next step. The queues, channel and routing configuration are in place. In a full Service Cloud org the same setup pushes cases straight into the agent's inbox."
-- Do not promise it works in this org.
+1. Sign in as **Demo Event Organizer** and open the app **Support Console** from the App Launcher.
+2. Click **Omni-Channel** at the bottom left and set the status to **Online for cases** (green dot). The bar at the bottom reads "Omni-Channel (Online)".
+3. A customer reports a Payment or Booking issue on the portal. Within seconds the case appears in the **Inbox** with an accept (tick) and decline (cross) button.
+4. Click the tick. The case opens as a console tab and you are the owner.
+5. The organizer's capacity is 3 open work items. A fourth case waits in the queue until one is closed or declined.
+
+Notes:
+- Only the **Demo Event Organizer** has a Service Cloud User licence, so only they receive pushed cases. The approver still sees the Technical and General queues in the Cases list views (queue pickup, below).
+- If the status "Online for cases" is missing, check that you are in **Support Console**.
 
 ## If something goes wrong
 
