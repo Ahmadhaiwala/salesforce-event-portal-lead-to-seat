@@ -68,8 +68,18 @@ public with sharing class SupportReplyController {
         mail.setSubject(subject);
         mail.setPlainTextBody(body);
         mail.setSaveAsActivity(false);
-        mail.setReplyTo(UserInfo.getUserEmail());
-        mail.setSenderDisplayName('Event support');
+        // Send from the org's verified address. A mail sent "from" an agent's own address on a domain we do not
+        // control (like example.com) is rejected or spam-foldered by the receiving mail server.
+        OrgWideEmailAddress sender = senderAddress();
+        String fromAddress = UserInfo.getUserEmail();
+        if (sender != null) {
+            mail.setOrgWideEmailAddressId(sender.Id);
+            mail.setReplyTo(sender.Address);
+            fromAddress = sender.Address;
+        } else {
+            mail.setReplyTo(UserInfo.getUserEmail());
+            mail.setSenderDisplayName('Event support');
+        }
         try {
             Messaging.SendEmailResult[] res = Messaging.sendEmail(new Messaging.SingleEmailMessage[]{ mail });
             if (!res[0].isSuccess()) {
@@ -85,12 +95,20 @@ public with sharing class SupportReplyController {
             Subject = subject,
             TextBody = body,
             ToAddress = to,
-            FromAddress = UserInfo.getUserEmail(),
-            FromName = UserInfo.getName(),
+            FromAddress = fromAddress,
+            FromName = sender != null ? sender.DisplayName : UserInfo.getName(),
             Incoming = false,
             Status = '3',
             MessageDate = System.now()
         );
+    }
+
+    private static OrgWideEmailAddress senderAddress() {
+        List<OrgWideEmailAddress> rows = [
+            SELECT Id, Address, DisplayName FROM OrgWideEmailAddress
+            WHERE IsAllowAllProfiles = true ORDER BY CreatedDate LIMIT 1
+        ];
+        return rows.isEmpty() ? null : rows[0];
     }
 
     private static Case loadCase(Id caseId) {
