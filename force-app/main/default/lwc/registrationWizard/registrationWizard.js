@@ -127,6 +127,7 @@ export default class RegistrationWizard extends LightningElement {
     timeFilter = 'all';
     helpOpen = false;         // the Help panel (answers and a message form)
     fCollapsed = false;       // phone: the home page is scrolled past the dates and filter buttons
+    filtersOpen = true;       // phone and PC: the dates and filter buttons are shown (accordion open)
     eventsLoaded = false;
     // calendar popup: the month being shown (calMonthIdx is 0 to 11)
     calendarOpen = false;
@@ -1907,16 +1908,52 @@ export default class RegistrationWizard extends LightningElement {
         if (typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches) {
             return;
         }
-        // once the buttons have mostly gone, the search shows a Filters button instead of the calendar
-        const folded = event.currentTarget.scrollTop > 110;
+        // once the buttons have mostly gone (or, with the panel hidden, once the Filters bar has), the search
+        // shows a Filters button instead of the calendar
+        const folded = event.currentTarget.scrollTop > (this.filtersOpen ? 110 : 40);
         if (folded !== this.fCollapsed) { this.fCollapsed = folded; }
     }
 
-    // Filters button: glide back up to the dates and filter buttons
+    // Filters button in the search bar (phone, after scrolling): open the panel if it is hidden, then glide back up to it
     toggleFilters(event) {
+        this.filtersOpen = true;
         const home = this.template.querySelector('.home');
         if (home && home.scrollTo) { home.scrollTo({ top: 0, behavior: 'smooth' }); }
         if (event && event.currentTarget) { event.currentTarget.blur(); }
+    }
+
+    // ---------- accordion: hide or show the dates and filter buttons (PC and phone) ----------
+    toggleFilterPanel() {
+        this.filtersOpen = !this.filtersOpen;
+    }
+    get filtersExpanded() { return this.filtersOpen ? 'true' : 'false'; }
+    get ftogCls() { return 'ftog' + (this.filtersOpen ? ' open' : '') + (this.filterCount > 0 ? ' active' : ''); }
+    get fpanelCls() { return 'fpanel' + (this.filtersOpen ? '' : ' shut'); }
+
+    // what is picked, in a few words, so it can still be read while the panel is hidden
+    get filterSummary() {
+        if (this.filterCount === 0) { return this.filtersOpen ? 'Hide' : 'Date, status, time'; }
+        const parts = [];
+        if (this.selectedDate !== null) {
+            const d = this.dateChips.find((c) => c.key === this.selectedDate);
+            parts.push(d ? d.mon + ' ' + Number(d.day) : this.selectedDate);
+        }
+        if (this.statusFilter !== 'all') {
+            const s = this.statusChips.find((c) => c.key === this.statusFilter);
+            if (s) { parts.push(s.label); }
+        }
+        if (this.timeFilter !== 'all') {
+            const t = this.timeChips.find((c) => c.key === this.timeFilter);
+            if (t) { parts.push(t.label); }
+        }
+        return parts.join(' · ');
+    }
+
+    // Clear next to the Filters bar: resets the date, status and time buttons (the search text stays)
+    handleClearChipFilters() {
+        this.selectedDate = null;
+        this.statusFilter = 'all';
+        this.timeFilter = 'all';
     }
 
     // status line under the filters (PC): how many events are showing, and a way to reset

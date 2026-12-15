@@ -1043,6 +1043,36 @@
     .home.fk .fbtn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
 }
 
+/* ===== accordion: the Filters bar hides / shows the dates and filter buttons (PC and phone) ===== */
+.fbar { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex: none; }
+.ftog { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: border-color .15s, background .15s; }
+.ftog:hover { border-color: var(--ink); }
+.ftog:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ftog.active { border-color: var(--ink); }
+.ftog .ficon, .ftog .fchev { flex: none; }
+.ftog .fchev { transition: transform .28s ease; }
+.ftog.open .fchev { transform: rotate(180deg); }
+.ftog .fbadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800; }
+.ftog .fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ftog.active .fsum { color: var(--ink); }
+.fclr { flex: none; padding: 0 2px; border: 0; background: none; font-size: 13px; font-weight: 800; color: #1F6FD6; text-decoration: underline; cursor: pointer; }
+/* the panel: slides closed to nothing (grid rows 1fr -> 0fr), and is taken out of tab order while hidden */
+.fpanel { display: grid; grid-template-rows: 1fr; flex: none; transition: grid-template-rows .3s ease; }
+.fpanel.shut { grid-template-rows: 0fr; }
+.fpin { min-height: 0; overflow: hidden; padding: 6px 0 4px; margin: -6px 0 -4px; opacity: 1; transition: opacity .25s ease, visibility 0s linear 0s; }
+.fpanel.shut .fpin { opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .3s; }
+@media (max-width: 640px) {
+    .fbar { order: 1; margin-top: 8px; }
+    .ftog { flex: 1; justify-content: flex-start; min-height: 44px; }
+    .ftog .fsum { flex: 1; text-align: right; }
+    .fpanel { order: 2; }
+    .fpin { display: flex; flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fpanel, .fpin, .ftog .fchev { transition: none; }
+    .fpanel.shut .fpin { transition: none; }
+}
+
 /* Log in and sign up: the pet-name question */
 .authbox { text-align: left; }
 .authbox h1, .authbox .sub { text-align: center; }
