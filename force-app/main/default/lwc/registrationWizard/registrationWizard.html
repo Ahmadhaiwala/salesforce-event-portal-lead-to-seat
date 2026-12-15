@@ -126,27 +126,27 @@
 
         <!-- ================= HOME: events ================= -->
         <template lwc:if={showHome}>
-            <section class={homeCls} onscroll={handleHomeScroll}>
-            <div class={srchClsM}><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/>
-                    <button type="button" class="fbtn" onclick={toggleFilters} aria-label="Show or hide the date and filter buttons">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
-                        <span>{filtersLabel}</span>
+            <section class="home">
+            <!-- the search box: type here to find an event. The Filters button on its side shows or hides the dates and filter buttons. -->
+            <div class={sbarCls}><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/>
+                    <button type="button" class={ftogCls} onclick={toggleFilterPanel} aria-expanded={filtersExpanded} aria-label="Show or hide the date, status and time filters">
+                        <svg class="ficon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
+                        <span class="flab">Filters</span>
+                        <template lwc:if={filterCount}><span class="fbadge">{filterCount}</span></template>
+                        <svg class="fchev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
                     </button>
                     <button type="button" class="srchcal" onclick={openCalendar} disabled={noCalendar} aria-label="Open the calendar to pick a date" title="Pick a date from the calendar">
                         <span class="cwd">{calWeekday}</span><span class="cdn">{calDayNum}</span>
                     </button>
                 </div>
                 <div class="fshade">
-                <!-- accordion header: tap to hide the dates and filter buttons and focus on the events -->
-                <div class="fbar">
-                    <button type="button" class={ftogCls} onclick={toggleFilterPanel} aria-expanded={filtersExpanded} aria-label="Filter events by date, status or time">
-                        <svg class="ficon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
-                        <template lwc:if={filterCount}><span class="fbadge">{filterCount}</span></template>
+                <!-- while the panel is hidden, what is picked stays readable here -->
+                <template lwc:if={showActiveFilters}>
+                    <div class="fbar">
                         <span class="fsum">{filterSummary}</span>
-                        <svg class="fchev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-                    </button>
-                    <template lwc:if={filterCount}><button type="button" class="fclr" onclick={handleClearChipFilters}>Clear</button></template>
-                </div>
+                        <button type="button" class="fclr" onclick={handleClearChipFilters}>Clear</button>
+                    </div>
+                </template>
                 <div class={fpanelCls}>
                 <div class="fpin">
                 <div class="strip">
@@ -199,11 +199,6 @@
                         <template lwc:if={t.isNight}><svg class="tsvg" viewBox="0 0 150 46" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="150" height="46" fill="#0F3A66"></rect><circle cx="70" cy="9" r="1" fill="#FFFFFF"></circle><circle cx="100" cy="7" r="1" fill="#CFE3FF"></circle><circle cx="12" cy="10" r="1" fill="#FFFFFF"></circle><circle cx="52" cy="38" r="0.8" fill="#CFE3FF"></circle><circle cx="30" cy="23" r="12" fill="#F4CB4E"></circle><circle cx="36" cy="19" r="11" fill="#0F3A66"></circle><ellipse cx="126" cy="46" rx="30" ry="14" fill="#1E5A94"></ellipse><ellipse cx="102" cy="50" rx="22" ry="10" fill="#2A6BA8"></ellipse><ellipse cx="16" cy="52" rx="24" ry="10" fill="#1E5A94"></ellipse></svg></template>
                         <span class="tlab">{t.label} <em>{t.count}</em></span></button>
                     </template>
-                    </div>
-                    <div class={srchClsPc}><svg class="ssvg" viewBox="0 0 190 46" aria-hidden="true"><rect width="190" height="46" fill="#DAD6F7"></rect><rect width="190" height="18" fill="#CFCAF4"></rect><ellipse cx="22" cy="54" rx="46" ry="16" fill="#B9B3EC"></ellipse><ellipse cx="170" cy="54" rx="50" ry="16" fill="#C5BFF2"></ellipse><circle cx="25" cy="21" r="9" fill="#EEEBFF" stroke="#FFFFFF" stroke-width="3.5"></circle><path d="M32 28 L40 36" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"></path><path d="M20 18 A6 6 0 0 1 26 15" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round"></path><path d="M170 9 l1.5 3.5 l3.5 1.5 l-3.5 1.5 l-1.5 3.5 l-1.5 -3.5 l-3.5 -1.5 l3.5 -1.5z" fill="#FFFFFF"></path><circle cx="150" cy="34" r="1.5" fill="#FFFFFF"></circle></svg><span class="sico">&#9906;</span><input type="search" placeholder="Search events" value={query} oninput={handleSearch} aria-label="Search events"/>
-                        <button type="button" class="srchcal" onclick={openCalendar} disabled={noCalendar} aria-label="Open the calendar to pick a date" title="Pick a date from the calendar">
-                            <span class="cwd">{calWeekday}</span><span class="cdn">{calDayNum}</span>
-                        </button>
                     </div>
                 </div>
                 </div>

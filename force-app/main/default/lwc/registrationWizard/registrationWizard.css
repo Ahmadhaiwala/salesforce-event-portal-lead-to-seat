@@ -237,21 +237,7 @@
 .ch.tm.st-interest, .ch.tm.st-interest.on { color: #123E87; background: #B8D3F8; }
 .ch.tm.on::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 999px; box-shadow: inset 0 0 0 2px #0B0B0B, inset 0 0 0 4.5px #FFFFFF; pointer-events: none; z-index: 2; }
 .ch.tm.on .tlab::after { content: '¹3'; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 9px; border-radius: 50%; background: #FFFFFF; color: #0B0B0B; font-size: 11px; font-weight: 800; text-shadow: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); vertical-align: 1px; }
-.srch { margin-left: auto; background: var(--card); border-radius: 999px; height: 40px; width: 230px; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
-.srch input { border: 0; outline: 0; background: transparent; width: 100%; font-size: 13px; color: var(--ink); }
 .sico { color: var(--muted); font-size: 16px; }
-.srch .ssvg { display: none; }
-/* PC: search is one more illustrated pill, at the end of the time row; it widens while you type */
-@media (min-width: 641px) {
-    .srch { position: relative; overflow: hidden; margin-left: 0; width: 190px; height: 46px; padding: 0; background: #DAD6F7; transition: width .25s ease; flex: none; }
-    .srch .ssvg { position: absolute; left: 0; top: 0; width: 190px; height: 46px; display: block; pointer-events: none; }
-    .srch .sico { display: none; }
-    .srch input { position: relative; z-index: 1; width: 100%; height: 100%; padding: 0 18px 0 58px; font-size: 14px; font-weight: 700; color: #3C3489; }
-    .srch input::placeholder { color: #3C3489; opacity: .9; }
-    .srch:focus-within, .srch.has { width: 300px; }
-    .srch::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 999px; pointer-events: none; z-index: 2; }
-    .srch:focus-within::after { box-shadow: inset 0 0 0 2px #0B0B0B, inset 0 0 0 4.5px #FFFFFF; }
-}
 
 .cards { flex: 1; min-height: 0; overflow-y: auto; margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; align-content: start; padding: 2px 2px 8px; scrollbar-width: thin; }
 .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 14px; padding: 40px 0; }
@@ -454,7 +440,6 @@
 @media (max-width: 640px) {
     .b2 .im { width: 84px; height: 84px; font-size: 30px; }
     .form { grid-template-columns: 1fr; }
-    .srch { width: 100%; margin-left: 0; }
     .ticket { grid-template-columns: 1fr; }
     .tr { border-left: 0; border-top: 2px dashed rgba(0, 0, 0, .2); }
     .step-label { display: none; }
@@ -691,8 +676,6 @@
     .ch.tm.st { width: auto; min-width: 128px; padding: 0 16px 0 46px; }
     .ch.tm.tm-any, .ch.tm.tm-any.on { padding-left: 10px; }
     .ch { flex: none; padding: 8px 14px; font-size: 12px; }
-    .srch { order: -1; position: static; flex: none; width: 100%; margin: 0 0 4px; height: 44px; }
-    .srch input { font-size: 16px; }
     .warn, .alert { order: 4; }
     .cards { order: 5; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; padding-right: 2px; }
     .b2 { min-width: 0; }
@@ -774,8 +757,6 @@
 /* ================= PHONES, round two: greeting, sheets, pinned pay bar ================= */
 @media (max-width: 640px) {
     /* ---- home ---- */
-    .srch { position: relative; padding: 0 5px 0 16px; margin-bottom: 0; }
-    .srch input { flex: 1; min-width: 0; width: auto; }
     .srchcal { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: #fff; }
     .srchcal .cwd { font-size: 7.5px; font-weight: 800; letter-spacing: .6px; color: #FF7A70; line-height: 1; }
     .srchcal .cdn { font-size: 16px; font-weight: 700; line-height: 1.05; letter-spacing: -.5px; color: #fff; }
@@ -1029,33 +1010,31 @@
 }
 
 /* ===== phone: the home page scrolls as one piece, so the dates and filter buttons are pushed up at the speed of the finger; the search stays pinned ===== */
-.fbtn { display: none; }
 .fshade { display: contents; }
-.srch.srch-m { display: none; }
 @media (max-width: 640px) {
-    .srch.srch-pc { display: none; }
-    .srch.srch-m { display: flex; position: sticky; top: 0; z-index: 6; box-shadow: 0 0 0 6px var(--bg); }
     .home { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     .home::-webkit-scrollbar { display: none; }
     .fshade { display: flex; flex-direction: column; order: 2; flex: none; }
     .home .cards { flex: none; overflow: visible; padding-bottom: 14px; }
-    .home.fk .srchcal { display: none; }
-    .home.fk .fbtn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
 }
 
-/* ===== accordion: the Filters bar hides / shows the dates and filter buttons (PC and phone) ===== */
-.fbar { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex: none; }
-.ftog { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: border-color .15s, background .15s; }
-.ftog:hover { border-color: var(--ink); }
+/* ===== search bar with a Filters button on its side (PC and phone) ===== */
+.sbar { display: flex; align-items: center; gap: 8px; flex: none; width: 100%; max-width: 560px; min-height: 46px; margin-top: 10px; padding: 3px 4px 3px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; transition: border-color .15s; }
+.sbar:focus-within { border-color: var(--ink); }
+.sbar .sico { flex: none; }
+.sbar input { flex: 1; min-width: 0; height: 38px; border: 0; outline: 0; background: transparent; font-size: 15px; font-weight: 600; color: var(--ink); }
+.sbar input::placeholder { color: #8E8E8E; font-weight: 600; }
+.ftog { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px 0 14px; border: 0; border-radius: 999px; background: var(--grey); color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s; }
+.ftog:hover { background: #E0E0E0; }
 .ftog:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.ftog.active { border-color: var(--ink); }
+.ftog.open, .ftog.active { background: var(--ink); color: #fff; }
 .ftog .ficon, .ftog .fchev { flex: none; }
 .ftog .fchev { transition: transform .28s ease; }
 .ftog.open .fchev { transform: rotate(180deg); }
-.ftog .fbadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800; }
-.ftog { min-width: 300px; }
-.ftog .fsum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 14px; font-weight: 600; color: #6a6a6a; }
-.ftog.active .fsum { color: var(--ink); }
+.ftog .fbadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #fff; color: var(--ink); font-size: 11px; font-weight: 800; }
+/* what is picked, shown under the search box while the panel is hidden */
+.fbar { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex: none; }
+.fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 800; color: var(--ink); }
 .fclr { flex: none; padding: 0 2px; border: 0; background: none; font-size: 13px; font-weight: 800; color: #1F6FD6; text-decoration: underline; cursor: pointer; }
 /* the panel: slides closed to nothing (grid rows 1fr -> 0fr), and is taken out of tab order while hidden */
 .fpanel { display: grid; grid-template-rows: 1fr; flex: none; transition: grid-template-rows .3s ease; }
@@ -1063,9 +1042,12 @@
 .fpin { min-height: 0; overflow: hidden; padding: 6px 0 4px; margin: -6px 0 -4px; opacity: 1; transition: opacity .25s ease, visibility 0s linear 0s; }
 .fpanel.shut .fpin { opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .3s; }
 @media (max-width: 640px) {
-    .fbar { order: 1; margin-top: 8px; }
-    .ftog { flex: 1; min-width: 0; justify-content: flex-start; min-height: 44px; }
-    .ftog .fsum { font-size: 15px; }
+    /* the bar stays pinned at the top while the events scroll under it */
+    .sbar { order: -1; position: sticky; top: 0; z-index: 6; max-width: none; margin: 0 0 4px; box-shadow: 0 0 0 6px var(--bg); }
+    .sbar input { font-size: 16px; }
+    .ftog { padding: 0 11px 0 12px; gap: 6px; }
+    .ftog .fchev { display: none; }
+    .fbar { order: 1; }
     .fpanel { order: 2; }
     .fpin { display: flex; flex-direction: column; }
 }

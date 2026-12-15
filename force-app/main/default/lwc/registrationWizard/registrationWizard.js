@@ -126,7 +126,6 @@ export default class RegistrationWizard extends LightningElement {
     statusFilter = 'all';
     timeFilter = 'all';
     helpOpen = false;         // the Help panel (answers and a message form)
-    fCollapsed = false;       // phone: the home page is scrolled past the dates and filter buttons
     filtersOpen = true;       // phone and PC: the dates and filter buttons are shown (accordion open)
     eventsLoaded = false;
     // calendar popup: the month being shown (calMonthIdx is 0 to 11)
@@ -1886,9 +1885,7 @@ export default class RegistrationWizard extends LightningElement {
         return EMAIL_PATTERN.test(e) ? '' : 'Enter a valid email address.';
     }
 
-    get srchCls() { return 'srch' + (this.query ? ' has' : ''); }
-    get srchClsPc() { return this.srchCls + ' srch-pc'; }
-    get srchClsM() { return this.srchCls + ' srch-m'; }
+    get sbarCls() { return 'sbar' + (this.query ? ' has' : ''); }
 
     handleOpenHelp() {
         this.profileMenuOpen = false;
@@ -1897,43 +1894,31 @@ export default class RegistrationWizard extends LightningElement {
 
     handleCloseHelp() { this.helpOpen = false; }
 
-    // ---------- phone: the whole home page scrolls, so the dates and filter buttons are pushed up at the speed of the finger ----------
-    get homeCls() { return 'home' + (this.fCollapsed ? ' fk' : ''); }
+    // ---------- search bar and the Filters button on its side ----------
     get filterCount() {
         return (this.selectedDate !== null ? 1 : 0) + (this.statusFilter !== 'all' ? 1 : 0) + (this.timeFilter !== 'all' ? 1 : 0);
     }
-    get filtersLabel() { return this.filterCount > 0 ? 'Filters \u00B7 ' + this.filterCount : 'Filters'; }
 
-    handleHomeScroll(event) {
-        if (typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches) {
-            return;
-        }
-        // once the buttons have mostly gone (or, with the panel hidden, once the Filters bar has), the search
-        // shows a Filters button instead of the calendar
-        const folded = event.currentTarget.scrollTop > (this.filtersOpen ? 110 : 40);
-        if (folded !== this.fCollapsed) { this.fCollapsed = folded; }
-    }
-
-    // Filters button in the search bar (phone, after scrolling): open the panel if it is hidden, then glide back up to it
-    toggleFilters(event) {
-        this.filtersOpen = true;
+    // Filters button: show or hide the dates and filter buttons. On a phone that has been scrolled down, the panel is
+    // out of sight, so the button glides back up to it (opening it if needed) instead of hiding it.
+    toggleFilterPanel(event) {
         const home = this.template.querySelector('.home');
-        if (home && home.scrollTo) { home.scrollTo({ top: 0, behavior: 'smooth' }); }
+        const phone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+        if (phone && home && home.scrollTop > 40) {
+            this.filtersOpen = true;
+            if (home.scrollTo) { home.scrollTo({ top: 0, behavior: 'smooth' }); }
+        } else {
+            this.filtersOpen = !this.filtersOpen;
+        }
         if (event && event.currentTarget) { event.currentTarget.blur(); }
-    }
-
-    // ---------- accordion: hide or show the dates and filter buttons (PC and phone) ----------
-    toggleFilterPanel() {
-        this.filtersOpen = !this.filtersOpen;
     }
     get filtersExpanded() { return this.filtersOpen ? 'true' : 'false'; }
     get ftogCls() { return 'ftog' + (this.filtersOpen ? ' open' : '') + (this.filterCount > 0 ? ' active' : ''); }
     get fpanelCls() { return 'fpanel' + (this.filtersOpen ? '' : ' shut'); }
 
-    // what is picked, in a few words, so it can still be read while the panel is hidden
+    // while the panel is hidden, a line under the search box says what is picked
+    get showActiveFilters() { return !this.filtersOpen && this.filterCount > 0; }
     get filterSummary() {
-        // reads like the hint in a search box, so it is natural to tap it to filter
-        if (this.filterCount === 0) { return this.filtersOpen ? 'Hide filters' : 'Filter by date, status or time'; }
         const parts = [];
         if (this.selectedDate !== null) {
             const d = this.dateChips.find((c) => c.key === this.selectedDate);
@@ -1947,10 +1932,10 @@ export default class RegistrationWizard extends LightningElement {
             const t = this.timeChips.find((c) => c.key === this.timeFilter);
             if (t) { parts.push(t.label); }
         }
-        return parts.join(' · ');
+        return parts.join(' \u00B7 ');
     }
 
-    // Clear next to the Filters bar: resets the date, status and time buttons (the search text stays)
+    // Clear next to that line: resets the date, status and time buttons (the search text stays)
     handleClearChipFilters() {
         this.selectedDate = null;
         this.statusFilter = 'all';
