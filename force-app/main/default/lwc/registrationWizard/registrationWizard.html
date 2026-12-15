@@ -139,9 +139,8 @@
                 <div class="fshade">
                 <!-- accordion header: tap to hide the dates and filter buttons and focus on the events -->
                 <div class="fbar">
-                    <button type="button" class={ftogCls} onclick={toggleFilterPanel} aria-expanded={filtersExpanded}>
+                    <button type="button" class={ftogCls} onclick={toggleFilterPanel} aria-expanded={filtersExpanded} aria-label="Filter events by date, status or time">
                         <svg class="ficon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
-                        <span class="flab">Filters</span>
                         <template lwc:if={filterCount}><span class="fbadge">{filterCount}</span></template>
                         <span class="fsum">{filterSummary}</span>
                         <svg class="fchev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>

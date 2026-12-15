@@ -1053,7 +1053,8 @@
 .ftog .fchev { transition: transform .28s ease; }
 .ftog.open .fchev { transform: rotate(180deg); }
 .ftog .fbadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800; }
-.ftog .fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ftog { min-width: 300px; }
+.ftog .fsum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 14px; font-weight: 600; color: #6a6a6a; }
 .ftog.active .fsum { color: var(--ink); }
 .fclr { flex: none; padding: 0 2px; border: 0; background: none; font-size: 13px; font-weight: 800; color: #1F6FD6; text-decoration: underline; cursor: pointer; }
 /* the panel: slides closed to nothing (grid rows 1fr -> 0fr), and is taken out of tab order while hidden */
@@ -1063,8 +1064,8 @@
 .fpanel.shut .fpin { opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .3s; }
 @media (max-width: 640px) {
     .fbar { order: 1; margin-top: 8px; }
-    .ftog { flex: 1; justify-content: flex-start; min-height: 44px; }
-    .ftog .fsum { flex: 1; text-align: right; }
+    .ftog { flex: 1; min-width: 0; justify-content: flex-start; min-height: 44px; }
+    .ftog .fsum { font-size: 15px; }
     .fpanel { order: 2; }
     .fpin { display: flex; flex-direction: column; }
 }

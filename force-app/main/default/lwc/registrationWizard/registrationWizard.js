@@ -1932,7 +1932,8 @@ export default class RegistrationWizard extends LightningElement {
 
     // what is picked, in a few words, so it can still be read while the panel is hidden
     get filterSummary() {
-        if (this.filterCount === 0) { return this.filtersOpen ? 'Hide' : 'Date, status, time'; }
+        // reads like the hint in a search box, so it is natural to tap it to filter
+        if (this.filterCount === 0) { return this.filtersOpen ? 'Hide filters' : 'Filter by date, status or time'; }
         const parts = [];
         if (this.selectedDate !== null) {
             const d = this.dateChips.find((c) => c.key === this.selectedDate);
