@@ -70,12 +70,12 @@ public with sharing class SupportReplyController {
         mail.setSaveAsActivity(false);
         // Send from the org's verified address. A mail sent "from" an agent's own address on a domain we do not
         // control (like example.com) is rejected or spam-foldered by the receiving mail server.
-        OrgWideEmailAddress sender = senderAddress();
+        Id senderId = senderId();
         String fromAddress = UserInfo.getUserEmail();
-        if (sender != null) {
-            mail.setOrgWideEmailAddressId(sender.Id);
-            mail.setReplyTo(sender.Address);
-            fromAddress = sender.Address;
+        if (senderId != null) {
+            mail.setOrgWideEmailAddressId(senderId);
+            fromAddress = Label.Support_Reply_Sender_Address;
+            mail.setReplyTo(fromAddress);
         } else {
             mail.setReplyTo(UserInfo.getUserEmail());
             mail.setSenderDisplayName('Event support');
@@ -96,19 +96,18 @@ public with sharing class SupportReplyController {
             TextBody = body,
             ToAddress = to,
             FromAddress = fromAddress,
-            FromName = sender != null ? sender.DisplayName : UserInfo.getName(),
+            FromName = senderId != null ? 'Event Team' : UserInfo.getName(),
             Incoming = false,
             Status = '3',
             MessageDate = System.now()
         );
     }
 
-    private static OrgWideEmailAddress senderAddress() {
-        List<OrgWideEmailAddress> rows = [
-            SELECT Id, Address, DisplayName FROM OrgWideEmailAddress
-            WHERE IsAllowAllProfiles = true ORDER BY CreatedDate LIMIT 1
-        ];
-        return rows.isEmpty() ? null : rows[0];
+    // The org-wide address is kept in a custom label rather than queried: agent profiles cannot query
+    // OrgWideEmailAddress ("sObject type is not supported"). Update the labels in a new org.
+    private static Id senderId() {
+        String raw = Label.Support_Reply_Sender_Id;
+        return String.isBlank(raw) || !Pattern.matches('[a-zA-Z0-9]{15,18}', raw) ? null : (Id) raw;
     }
 
     private static Case loadCase(Id caseId) {
