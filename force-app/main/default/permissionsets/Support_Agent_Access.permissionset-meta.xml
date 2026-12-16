@@ -10,6 +10,10 @@
         <visible>true</visible>
     </applicationVisibilities>
     <classAccesses>
+        <apexClass>SupportBookingController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
         <apexClass>SupportReplyController</apexClass>
         <enabled>true</enabled>
     </classAccesses>

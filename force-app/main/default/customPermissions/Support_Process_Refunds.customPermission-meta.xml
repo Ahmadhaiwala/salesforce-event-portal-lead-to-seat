@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <isLicensed>false</isLicensed>
+    <label>Support - Process refunds</label>
+    <description>Lets a support person press Refund on a payment in the Booking and payment panel of a Case. Give it only to Payments agents, Payments leads and Support managers.</description>
+</CustomPermission>
