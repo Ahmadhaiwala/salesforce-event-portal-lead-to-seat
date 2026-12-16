@@ -63,28 +63,15 @@ public with sharing class SupportReplyController {
         if (String.isBlank(subject) || String.isBlank(body)) {
             throw new AuraHandledException('Subject and message are required.');
         }
-        Messaging.SingleEmailMessage mail = new Messaging.SingleEmailMessage();
-        mail.setToAddresses(new List<String>{ to });
-        mail.setSubject(subject);
-        mail.setPlainTextBody(body);
-        mail.setSaveAsActivity(false);
-        // Send from the org's verified address. A mail sent "from" an agent's own address on a domain we do not
-        // control (like example.com) is rejected or spam-foldered by the receiving mail server.
-        Id senderId = senderId();
-        String fromAddress = UserInfo.getUserEmail();
-        if (senderId != null) {
-            mail.setOrgWideEmailAddressId(senderId);
-            fromAddress = Label.Support_Reply_Sender_Address;
-            mail.setReplyTo(fromAddress);
-        } else {
-            mail.setReplyTo(UserInfo.getUserEmail());
-            mail.setSenderDisplayName('Event support');
-        }
+        // Send through EmailRelay, like the booking and payment emails: with the Gmail relay on, Google itself sends it,
+        // so Gmail accepts it. Mail sent by Salesforce with a gmail.com address in From fails DMARC and Gmail drops it.
+        String fromAddress = Label.Support_Reply_Sender_Address;
+        EmailRelay.Request req = new EmailRelay.Request();
+        req.toAddress = to;
+        req.subject = subject;
+        req.body = body;
         try {
-            Messaging.SendEmailResult[] res = Messaging.sendEmail(new Messaging.SingleEmailMessage[]{ mail });
-            if (!res[0].isSuccess()) {
-                throw new ReplyException(res[0].getErrors()[0].getMessage());
-            }
+            EmailRelay.send(new List<EmailRelay.Request>{ req });
         } catch (Exception e) {
             throw new AuraHandledException('Email was not sent: ' + e.getMessage());
         }
@@ -96,18 +83,11 @@ public with sharing class SupportReplyController {
             TextBody = body,
             ToAddress = to,
             FromAddress = fromAddress,
-            FromName = senderId != null ? 'Event Team' : UserInfo.getName(),
+            FromName = 'Event Team',
             Incoming = false,
             Status = '3',
             MessageDate = System.now()
         );
-    }
-
-    // The org-wide address is kept in a custom label rather than queried: agent profiles cannot query
-    // OrgWideEmailAddress ("sObject type is not supported"). Update the labels in a new org.
-    private static Id senderId() {
-        String raw = Label.Support_Reply_Sender_Id;
-        return String.isBlank(raw) || !Pattern.matches('[a-zA-Z0-9]{15,18}', raw) ? null : (Id) raw;
     }
 
     private static Case loadCase(Id caseId) {
