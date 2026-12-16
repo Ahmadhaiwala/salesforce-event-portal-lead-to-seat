@@ -51,6 +51,11 @@
                                 </template>
                             </select>
                         </label>
+                        <template lwc:if={showRef}>
+                            <label class="hf"><span class="lbl">REGISTRATION NUMBER (OPTIONAL)</span>
+                                <input class="hin" type="text" value={regRef} oninput={handleRef} maxlength="40" autocomplete="off" placeholder="From your ticket or confirmation email"/>
+                                <span class="hint">Adding it helps us find your booking and payment faster.</span></label>
+                        </template>
                         <label class="hf"><span class="lbl">TELL US WHAT HAPPENED</span>
                             <textarea class="hin hta" rows="4" maxlength="3000" value={message} oninput={handleMessage} placeholder="For example: the page would not load when I tried to book."></textarea>
                         </label>
