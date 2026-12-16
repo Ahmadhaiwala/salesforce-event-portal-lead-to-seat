@@ -125,10 +125,26 @@ public without sharing class SupportCaseService {
         c.setOptions(opts);
         insert c;
 
+        Case made = [SELECT CaseNumber, OwnerId, Owner.Name FROM Case WHERE Id = :c.Id];
         CaseResult res = new CaseResult();
-        res.caseNumber = [SELECT CaseNumber FROM Case WHERE Id = :c.Id].CaseNumber;
+        res.caseNumber = made.CaseNumber;
+        confirmToCustomer(email, c.SuppliedName, made, input.topic, message);
         res.linkedToBooking = booking != null;
         return res;
+    }
+
+    // "We got your request, it is assigned to ...": goes out through EmailRelay (the Gmail relay), like the booking
+    // emails, so it arrives. Never throws: an email problem must not lose the case.
+    private static void confirmToCustomer(String email, String name, Case made, String topic, String message) {
+        try {
+            String owner = String.valueOf(made.OwnerId).startsWith('00G')
+                ? 'our ' + made.Owner.Name + ' team'
+                : made.Owner.Name;
+            EmailTemplates.Built built = SupportEmails.caseReceived(name, made.CaseNumber, topic, owner, message);
+            BookingEmails.deliver(email, built);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'SupportCaseService: could not send the confirmation email: ' + e.getMessage());
+        }
     }
 
     // How urgent a request is. A payment problem is always High. Otherwise it depends on the event: one that starts
