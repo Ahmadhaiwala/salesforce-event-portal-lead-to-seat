@@ -28,12 +28,18 @@ public without sharing class SupportCaseService {
         @AuraEnabled public String message { get; set; }
         // the registration reference from the ticket; blank when the visitor came from the Help page
         @AuraEnabled public String ref { get; set; }
+        // Not @AuraEnabled on purpose: the portal cannot set these, only server code can (SupportInboundEmail).
+        // origin: where the request came from (default Web). subject: the case subject when it is not made from the message.
+        public String origin { get; set; }
+        public String subject { get; set; }
     }
 
     public class CaseResult {
         @AuraEnabled public String caseNumber;
         // true when the reference matched one of this email's bookings and the case is linked to it
         @AuraEnabled public Boolean linkedToBooking;
+        // for server code that wants to attach more to the new case (not sent to the page)
+        public Id caseId;
     }
 
     @AuraEnabled
@@ -69,8 +75,7 @@ public without sharing class SupportCaseService {
         if (message.length() > MAX_MESSAGE) {
             throw fail('Your message is too long. Please keep it under ' + MAX_MESSAGE + ' characters.');
         }
-        Integer today = [SELECT COUNT() FROM Case WHERE SuppliedEmail = :email AND CreatedDate = TODAY];
-        if (today >= MAX_PER_DAY) {
+        if (overDailyLimit(email)) {
             throw fail('You have already sent several requests today. We are on them: please wait for our reply.');
         }
 
@@ -103,10 +108,12 @@ public without sharing class SupportCaseService {
         Datetime eventStart = booking == null || booking.Event__r == null ? null : booking.Event__r.Start_Date__c;
 
         Case c = new Case(
-            Origin = 'Web',
+            Origin = String.isBlank(input.origin) ? 'Web' : input.origin,
             Status = 'New',
             Priority = priorityFor(input.topic, eventStart, Datetime.now()),
-            Subject = (input.topic + ': ' + message.replaceAll('\\s+', ' ')).left(120),
+            Subject = String.isNotBlank(input.subject)
+                ? input.subject.trim().left(120)
+                : (input.topic + ': ' + message.replaceAll('\\s+', ' ')).left(120),
             Description = message,
             Topic__c = input.topic,
             Registration_Ref__c = ref,
@@ -128,9 +135,15 @@ public without sharing class SupportCaseService {
         Case made = [SELECT CaseNumber, OwnerId, Owner.Name FROM Case WHERE Id = :c.Id];
         CaseResult res = new CaseResult();
         res.caseNumber = made.CaseNumber;
+        res.caseId = c.Id;
         confirmToCustomer(email, c.SuppliedName, made, input.topic, message);
         res.linkedToBooking = booking != null;
         return res;
+    }
+
+    // True when this email address has already sent MAX_PER_DAY requests today (one address cannot flood the queue).
+    public static Boolean overDailyLimit(String email) {
+        return [SELECT COUNT() FROM Case WHERE SuppliedEmail = :email AND CreatedDate = TODAY] >= MAX_PER_DAY;
     }
 
     // "We got your request, it is assigned to ...": goes out through EmailRelay (the Gmail relay), like the booking
