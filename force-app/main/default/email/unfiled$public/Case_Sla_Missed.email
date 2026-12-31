@@ -1,0 +1,9 @@
+A support deadline on case {!Case.CaseNumber} ({!Case.Priority} priority) was missed.
+
+Topic: {!Case.Topic__c}
+Subject: {!Case.Subject}
+Status: {!Case.Status}
+
+The customer has waited longer than our target. Please reply or close the case now.
+
+{!Case.Link}

@@ -139,6 +139,26 @@ private class SupportCaseServiceTest {
         Assert.areEqual(SupportCaseService.MAX_PER_DAY, [SELECT COUNT() FROM Case]);
     }
 
+    @IsTest
+    static void theCustomerIsEmailedThatTheirRequestWasReceivedAndAssigned() {
+        Test.startTest();
+        SupportCaseService.CaseResult res = SupportCaseService.createCase(
+            input('mia@help.test', 'Payment', 'I paid but my ticket email never came.', null), null);
+        Integer sent = Limits.getEmailInvocations();
+        Test.stopTest();
+        Assert.isNotNull(res.caseNumber);
+        Assert.areEqual(1, sent, 'one confirmation email');
+    }
+
+    @IsTest
+    static void theConfirmationNamesTheCaseAndWhoHasIt() {
+        EmailTemplates.Built b = SupportEmails.caseReceived('Mia Help', '00001234', 'Payment', 'our Payments Support team', 'Paid twice <b>please</b>');
+        Assert.isTrue(b.subject.contains('00001234'), b.subject);
+        Assert.isTrue(b.text.contains('Hi Mia,') && b.text.contains('our Payments Support team'), b.text);
+        Assert.isTrue(b.html.contains('00001234') && b.html.contains('our Payments Support team'));
+        Assert.isFalse(b.html.contains('<b>please</b>'), 'the visitor\'s text is escaped');
+    }
+
     private static void assertRefused(SupportCaseService.CaseInput i) {
         try {
             SupportCaseService.createCase(i, null);

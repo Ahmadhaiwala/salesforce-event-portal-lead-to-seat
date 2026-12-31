@@ -210,6 +210,11 @@
     </objectPermissions>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Opportunity.Approver__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Event__c.Allow_Special_Requests__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -356,6 +361,16 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Venue__c.Total_Seats__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Product2.Ticket_Price__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Product2.Ticket_Type__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <tabVisibilities>

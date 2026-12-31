@@ -1,0 +1,163 @@
+<template>
+    <lightning-card title="Booking and payment" icon-name="standard:orders">
+        <div class="slds-p-horizontal_medium slds-is-relative">
+            <template if:true={loading}>
+                <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+            </template>
+            <template if:true={error}>
+                <div class="slds-text-color_error slds-m-bottom_small" role="alert">{error}</div>
+            </template>
+            <template if:true={notice}>
+                <div class="slds-text-color_success slds-m-bottom_small" role="status">{notice}</div>
+            </template>
+
+            <template if:true={noBooking}>
+                <p class="slds-m-bottom_small">
+                    No booking is linked to this case.
+                    <template if:true={summary.typedRef}>
+                        The customer typed <b>{summary.typedRef}</b>, which did not match a booking under their email.
+                    </template>
+                </p>
+                <lightning-input
+                    label="Registration reference"
+                    value={linkRef}
+                    onchange={handleLinkRef}
+                ></lightning-input>
+                <lightning-button
+                    class="slds-m-top_x-small"
+                    label="Find and link booking"
+                    onclick={handleLink}
+                    disabled={busy}
+                ></lightning-button>
+            </template>
+
+            <template if:true={hasBooking}>
+                <dl class="slds-list_horizontal slds-wrap slds-m-bottom_small">
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Registration</dt>
+                    <dd class="slds-item_detail slds-truncate"><b>{summary.registrationRef}</b></dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Event</dt>
+                    <dd class="slds-item_detail slds-truncate">{summary.eventName}</dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Starts</dt>
+                    <dd class="slds-item_detail slds-truncate">{eventStartText}</dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Attendee</dt>
+                    <dd class="slds-item_detail slds-truncate">{summary.attendeeName}</dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Email on file</dt>
+                    <dd class="slds-item_detail slds-truncate">{summary.attendeeEmail}</dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Seats</dt>
+                    <dd class="slds-item_detail slds-truncate">{summary.seats} ({summary.guestCount} guests)</dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Booking status</dt>
+                    <dd class="slds-item_detail slds-truncate">{summary.bookingStatus}</dd>
+                    <dt class="slds-item_label slds-text-color_weak slds-truncate">Payment</dt>
+                    <dd class="slds-item_detail slds-truncate">{summary.paymentStatus} {amountText}</dd>
+                </dl>
+
+                <!-- ---------- email did not arrive ---------- -->
+                <h3 class="slds-text-heading_small slds-m-top_medium slds-m-bottom_x-small">Email did not arrive</h3>
+                <template if:true={canResend}>
+                    <p class="slds-text-color_weak slds-m-bottom_x-small">
+                        Check the address first: a typo in it is the usual reason. Fix it here to send to the right one.
+                    </p>
+                    <lightning-input
+                        type="email"
+                        label="Send to"
+                        value={resendTo}
+                        onchange={handleResendTo}
+                    ></lightning-input>
+                    <template if:true={showGuestBox}>
+                        <lightning-input
+                            type="checkbox"
+                            label="Also send each guest their own email"
+                            checked={alsoGuests}
+                            onchange={handleGuests}
+                        ></lightning-input>
+                    </template>
+                    <lightning-button
+                        class="slds-m-top_x-small"
+                        variant="brand"
+                        label={resendButtonLabel}
+                        onclick={handleResend}
+                        disabled={resendDisabled}
+                    ></lightning-button>
+                    <p class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">
+                        This sends to the address above only. The email on the booking is not changed.
+                    </p>
+                </template>
+                <template if:false={canResend}>
+                    <p class="slds-text-color_weak">{summary.resendNote}</p>
+                </template>
+
+                <!-- ---------- refund ---------- -->
+                <h3 class="slds-text-heading_small slds-m-top_large slds-m-bottom_x-small">Payments and refunds</h3>
+                <template if:false={hasPayments}>
+                    <p class="slds-text-color_weak">No online payment is recorded for this booking.</p>
+                </template>
+                <template for:each={paymentRows} for:item="p">
+                    <div key={p.id} class="slds-box slds-box_x-small slds-m-bottom_x-small">
+                        <div class="slds-grid slds-grid_vertical-align-center">
+                            <div class="slds-col">
+                                <b>{p.amountText}</b> ({p.seats} seats), {p.status}<br />
+                                <span class="slds-text-body_small slds-text-color_weak">
+                                    {p.razorpayPaymentId} {p.paidText}
+                                </span>
+                                <template if:true={p.isRefunded}>
+                                    <br /><span class="slds-text-body_small">Refund id: {p.refundId}</span>
+                                </template>
+                            </div>
+                            <div class="slds-col slds-grow-none">
+                                <template if:true={p.refundButtonShown}>
+                                    <lightning-button
+                                        variant="destructive-text"
+                                        label="Refund"
+                                        data-id={p.id}
+                                        onclick={handleStartRefund}
+                                        disabled={busy}
+                                    ></lightning-button>
+                                </template>
+                                <template if:true={p.refundNeedsPermission}>
+                                    <span class="slds-text-body_small slds-text-color_weak">Payments team only</span>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <template if:true={refunding}>
+                    <div class="slds-box slds-theme_warning slds-m-top_small">
+                        <p class="slds-m-bottom_x-small">
+                            <b>This gives the customer their money back through Razorpay.</b> The whole payment is
+                            refunded and this cannot be undone.
+                        </p>
+                        <lightning-textarea
+                            label="Why is it being refunded?"
+                            value={refundReason}
+                            onchange={handleReason}
+                            required
+                        ></lightning-textarea>
+                        <template if:true={showCancelBox}>
+                            <lightning-input
+                                type="checkbox"
+                                label="Also cancel the booking and give the seats back to the event"
+                                checked={cancelBooking}
+                                onchange={handleCancelBox}
+                            ></lightning-input>
+                        </template>
+                        <div class="slds-m-top_small">
+                            <lightning-button
+                                class="slds-m-right_x-small"
+                                label="Cancel"
+                                onclick={handleAbortRefund}
+                                disabled={busy}
+                            ></lightning-button>
+                            <lightning-button
+                                variant="destructive"
+                                label="Refund now"
+                                onclick={handleRefund}
+                                disabled={refundDisabled}
+                            ></lightning-button>
+                        </div>
+                    </div>
+                </template>
+            </template>
+        </div>
+    </lightning-card>
+</template>

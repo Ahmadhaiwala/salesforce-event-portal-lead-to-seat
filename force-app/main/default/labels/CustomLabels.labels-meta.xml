@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomLabels xmlns="http://soap.sforce.com/2006/04/metadata">
+    <labels>
+        <fullName>Support_Conversation_Tab</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Support case page: conversation tab</shortDescription>
+        <value>Conversation</value>
+    </labels>
+    <labels>
+        <fullName>Support_Reply_Sender_Id</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Support reply sender: org-wide address Id</shortDescription>
+        <value>0D2bm000000B3k9CAC</value>
+    </labels>
+    <labels>
+        <fullName>Support_Reply_Sender_Address</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Support reply sender: email address</shortDescription>
+        <value>ahmadhaiwala3@gmail.com</value>
+    </labels>
+</CustomLabels>

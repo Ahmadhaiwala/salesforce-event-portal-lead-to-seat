@@ -1,0 +1,8 @@
+{
+    "printWidth": 120,
+    "tabWidth": 4,
+    "singleQuote": true,
+    "trailingComma": "none",
+    "endOfLine": "auto",
+    "overrides": [{ "files": "**/lwc/**/*.html", "options": { "parser": "lwc" } }]
+}

@@ -1,0 +1,32 @@
+<template>
+    <lightning-card title="Response timers" icon-name="standard:service_report">
+        <div class="slds-p-horizontal_medium">
+            <template if:true={error}>
+                <div class="slds-text-color_error" role="alert">{error}</div>
+            </template>
+            <template if:true={noTimers}>
+                <p class="slds-text-color_weak">No timers on this case.</p>
+            </template>
+            <template if:true={hasTimers}>
+                <template for:each={cards} for:item="c">
+                    <div key={c.key} class="slds-box slds-box_x-small slds-m-bottom_x-small">
+                        <div class="slds-grid slds-grid_vertical-align-center">
+                            <div class="slds-col"><b>{c.label}</b></div>
+                            <div class="slds-col slds-grow-none"><span class={c.badgeClass}>{c.badge}</span></div>
+                        </div>
+                        <div class={c.lineClass}>{c.line}</div>
+                        <div class="slds-text-body_small slds-text-color_weak">
+                            {c.target}
+                            <template if:true={c.due}> &middot; {c.due}</template>
+                        </div>
+                    </div>
+                </template>
+                <template if:true={paused}>
+                    <p class="slds-text-body_small slds-text-color_weak">
+                        The clock is stopped while the case waits on the customer.
+                    </p>
+                </template>
+            </template>
+        </div>
+    </lightning-card>
+</template>

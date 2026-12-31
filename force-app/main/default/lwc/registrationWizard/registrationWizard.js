@@ -4,6 +4,7 @@ import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getOpenEvents from '@salesforce/apex/EventController.getOpenEvents';
 import DM_SANS from '@salesforce/resourceUrl/DMSans';
 import SPACE_GROTESK from '@salesforce/resourceUrl/SpaceGrotesk';
+import EVENT_ART from '@salesforce/resourceUrl/EventArt';
 import registerCandidate from '@salesforce/apex/RegistrationHandler.registerCandidate';
 import getTurnstileSettings from '@salesforce/apex/RegistrationHandler.getTurnstileSettings';
 import startVisit from '@salesforce/apex/RegistrationHandler.startVisit';
@@ -14,77 +15,53 @@ import findTickets from '@salesforce/apex/TicketLookup.findByEmail';
 import signUpProfile from '@salesforce/apex/ProfileService.signUp';
 import logInProfile from '@salesforce/apex/ProfileService.logIn';
 import saveProfileDetails from '@salesforce/apex/ProfileService.saveDetails';
-import { festivalsOn, nextFestival, festivalDate, sceneFor, FxPainter, unlockAudio, setSoundOn, sfx, REPLAY_PATH } from 'c/eventFx';
+import { cleanEmailText } from 'c/formUtils';
+import { emailError, EMAIL_PATTERN, EMPTY_FORM } from './formRules';
+import { formatPrice } from './eventViews';
+import {
+    store,
+    readStore,
+    FORM_KEY,
+    EVENTS_KEY,
+    EVENTS_MAX_AGE_MS,
+    PROGRESS_KEY,
+    VISIT_KEY,
+    VISIT_MAX_AGE_MS,
+    AUTH_KEY,
+    PET_KEY,
+    PAY_KEY
+} from './storage';
+import * as eventViews from './eventViews';
+import * as guestViews from './guestViews';
+import * as resultViews from './resultViews';
+import * as formRules from './formRules';
 
-// Letters, digits and . _ % + - before the @; a real domain with a 2+ letter ending after it. Rejects stray
-// characters such as a trailing backslash, which Salesforce would refuse at insert.
-const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
-
-// What an email box keeps while someone types or pastes: characters an email can never contain are dropped, and
-// only the first @ stays.
-function cleanEmailText(raw) {
-    let clean = String(raw || '').replace(/[^A-Za-z0-9._%+@-]/g, '');
-    const at = clean.indexOf('@');
-    if (at !== -1) clean = clean.slice(0, at + 1) + clean.slice(at + 1).replace(/@/g, '');
-    return clean;
-}
-
-const EMPTY_FORM = {
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    jobTitle: '',
-    qualification: '',
-    accountType: '',   // 'Individual' or 'Company'
-    company: '',
-    yearsOfExperience: null
-};
-
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const LOW_SEATS = 5;
-// The number part of a price for the dashed tag on an event card: 1999 -> "1,999" (Indian grouping), 0 -> free, no price -> nothing.
-function priceParts(price) {
-    if (price === null || price === undefined) return { has: false, free: false, num: '' };
-    const n = Number(price);
-    if (n === 0) return { has: true, free: true, num: 'FREE' };
-    return { has: true, free: false, num: n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) };
-}
-// The price of one ticket as text, in rupees: "Free", "₹499", "₹1,499" or "₹1,499.50". Empty when the event has no price, so nothing is shown.
-function formatPrice(price) {
-    if (price === null || price === undefined) return '';
-    const n = Number(price);
-    if (n === 0) return 'Free';
-    return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
-}
-const MAX_SEATS_PER_TICKET = 5;   // same limit as RegistrationHandler
-// which picture an event gets, from the hour it starts: morning, afternoon, evening or night
-function timePart(d) {
-    const hr = d ? d.getHours() : 17;
-    return hr >= 5 && hr < 11 ? 'morning' : hr >= 11 && hr < 16 ? 'afternoon' : hr >= 16 && hr < 20 ? 'evening' : 'night';
-}
-// the greeting and the line shown over the event picture on a computer, for each time of day
-const SCENE_WORDS = {
-    morning: { greeting: 'Good morning', quote: 'The sun is up, and so are the ideas.' },
-    afternoon: { greeting: 'Good afternoon', quote: 'Bring your curiosity. We\u2019ll bring the afternoon.' },
-    evening: { greeting: 'Good evening', quote: 'Where the sun sets, the stories begin.' },
-    night: { greeting: 'Tonight', quote: 'Under the stars, ideas shine brighter.' }
-};
-const TABLE_CENTER = 85;          // the round table on the seat step: its middle and how far the chairs sit from it, in px
-const TABLE_RADIUS = 64;
-const FORM_KEY = 'eventWizardForm';      // localStorage: the person's details, kept between visits
-const EVENTS_KEY = 'eventWizardEvents';  // sessionStorage: last event list, shown instantly while fresh data loads
-const EVENTS_MAX_AGE_MS = 10 * 60 * 1000;
-const PROGRESS_KEY = 'eventWizardStep';  // sessionStorage: where they are in this visit
-const VISIT_KEY = 'eventWizardVisit';    // sessionStorage: the pass earned by the first security check
-const VISIT_MAX_AGE_MS = 55 * 60 * 1000; // the server pass lasts 60 minutes
-const AUTH_KEY = 'eventWizardAuth';      // sessionStorage: the profile is verified for this visit (email and the code the server gave)
-const PET_KEY = 'eventWizardPet';        // sessionStorage: the pet name typed during sign up, only until the profile is created
-const PAY_KEY = 'eventWizardPay';        // sessionStorage: the event being paid for while the visitor is at Razorpay
+const MAX_SEATS_PER_TICKET = 5; // same limit as RegistrationHandler
 
 // Screens: 0 = log in, 1 = your details (sign up starts here), 2 = your work, 3 = event page (landing), 4 = how many seats,
 // 5 = result, 6 = my tickets. Nothing past the sign-up and log in screens opens until the profile is verified (authOk).
+// The pictures on the event page and booking screens are files in staticresources/EventArt.
+const ART = Object.fromEntries(
+    [
+        ['filterAll', 'filter-all'],
+        ['filterOpen', 'filter-open'],
+        ['filterAlmost', 'filter-almost'],
+        ['filterApproval', 'filter-approval'],
+        ['filterInterest', 'filter-interest'],
+        ['timeAll', 'time-all'],
+        ['timeMorning', 'time-morning'],
+        ['timeAfternoon', 'time-afternoon'],
+        ['timeEvening', 'time-evening'],
+        ['timeNight', 'time-night'],
+        ['detailsMorning', 'details-morning'],
+        ['detailsAfternoon', 'details-afternoon'],
+        ['detailsEvening', 'details-evening'],
+        ['detailsNight', 'details-night']
+    ].map(([key, file]) => [key, `${EVENT_ART}/${file}.svg`])
+);
+
 export default class RegistrationWizard extends LightningElement {
+    art = ART;
     step = 3;
     cameFromForm = true;
     form = { ...EMPTY_FORM };
@@ -103,7 +80,7 @@ export default class RegistrationWizard extends LightningElement {
     // email and the pet name (log in). Until authOk the visitor only sees the sign up and log in screens.
     authOk = false;
     authToken = '';
-    petName = '';          // the pet name typed on the sign up screen (kept for this visit only)
+    petName = ''; // the pet name typed on the sign up screen (kept for this visit only)
     loginEmail = '';
     loginPet = '';
     loginBusy = false;
@@ -119,35 +96,16 @@ export default class RegistrationWizard extends LightningElement {
     detailsId = null;
     // interest-list popup
     interestEventId = null;
-    modalState = '';       // 'form' | 'busy' | 'done'
+    modalState = ''; // 'form' | 'busy' | 'done'
     modalError = '';
     interestResult = {};
-    selectedDate = null;      // 'YYYY-MM-DD' or null for all dates
+    selectedDate = null; // 'YYYY-MM-DD' or null for all dates
     statusFilter = 'all';
     timeFilter = 'all';
-    helpOpen = false;         // the Help panel (answers and a message form)
-    fCollapsed = false;       // phone: the home page is scrolled past the dates and filter buttons
+    helpOpen = false; // the Help panel (answers and a message form)
+    filtersOpen = true; // phone and PC: the dates and filter buttons are shown (accordion open)
     eventsLoaded = false;
-    // calendar popup: the month being shown (calMonthIdx is 0 to 11)
-    calendarOpen = false;
-    calYear = 0;
-    calMonthIdx = 0;
-    calSel = null;            // 'YYYY-MM-DD' of the day being previewed in the calendar (it is applied with the button)
-    calWhich = 0;             // which festival is playing when a day has more than one
-    calDir = 0;               // which way the month slides: -1, 0 or 1
-    calLeave = null;          // the month that is sliding out: { y, m, dir }
-    calFocusDay = 1;          // the day that takes the Tab stop and arrow keys
-    calFocusPending = false;
-    calSound = true;
-    calFlip = false;          // April Fools' Day turns the calendar upside down for a moment
-    calNight = false;         // a dark festival scene is showing, so the text turns light
-    calScenes = [];           // card backgrounds; the older one stays underneath while the new one fades in
-    calTouring = false;
-    calTourId = 0;
-    calPainter = null;
-    calSceneSeq = 0;
-    calTimers = [];
-    calLeaveTimer = 0;
+    calendarOpen = false; // the date picker popup (c-event-calendar)
     scrollChipIntoView = false;
     // Turnstile security check: shown only when it is switched on in the org, once, when the site is opened.
     // Passing it earns the visit pass (visitPass below), which is all a booking, an interest-list request or a
@@ -165,8 +123,8 @@ export default class RegistrationWizard extends LightningElement {
     // Online payment (Razorpay): on only when the org has switched it on. A priced booking then goes to Razorpay
     // to be paid, and the seats are booked when the visitor comes back with the payment confirmed.
     paymentEnabled = false;
-    confirming = false;      // true while we ask the server whether the visitor's payment arrived
-    payLinkId = '';          // the Razorpay link the visitor came back from
+    confirming = false; // true while we ask the server whether the visitor's payment arrived
+    payLinkId = ''; // the Razorpay link the visitor came back from
     // Set when the visitor already holds seats for the chosen event: the seat step then offers to add more
     // ({ existing: seats held, ref: reference of the first booking }). The extra seats are one more booking.
     addSeatsInfo = null;
@@ -191,9 +149,9 @@ export default class RegistrationWizard extends LightningElement {
             this.turnstileSiteKey = data.siteKey || '';
             this.settingsLoaded = true;
             if (!this.showTurnstile) {
-                this.visitPass = 'open';   // check is off: the list loads straight away
+                this.visitPass = 'open'; // check is off: the list loads straight away
             } else {
-                const saved = this.readStore('session', VISIT_KEY);
+                const saved = readStore('session', VISIT_KEY);
                 if (saved && saved.pass && Date.now() - saved.at < VISIT_MAX_AGE_MS) {
                     this.visitPass = saved.pass;
                 }
@@ -201,9 +159,15 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
 
-    get showGate() { return this.settingsLoaded && this.showTurnstile && !this.visitPass && this.step !== 5; }
-    get showHome() { return this.step === 3 && this.authOk && this.settingsLoaded && !this.showGate; }
-    get showLogin() { return this.step === 0 && !this.authOk && this.settingsLoaded && !this.showGate; }
+    get showGate() {
+        return this.settingsLoaded && this.showTurnstile && !this.visitPass && this.step !== 5;
+    }
+    get showHome() {
+        return this.step === 3 && this.authOk && this.settingsLoaded && !this.showGate;
+    }
+    get showLogin() {
+        return this.step === 0 && !this.authOk && this.settingsLoaded && !this.showGate;
+    }
 
     // the visitor passed the first check: trade the one-time token for the pass that unlocks the list
     async handleGateToken(event) {
@@ -213,7 +177,7 @@ export default class RegistrationWizard extends LightningElement {
         this.gateError = '';
         try {
             const pass = await startVisit({ turnstileToken: token });
-            this.store('session', VISIT_KEY, { pass, at: Date.now() });
+            store('session', VISIT_KEY, { pass, at: Date.now() });
             this.visitPass = pass;
         } catch (error) {
             this.gateError = this.errorMessage(error);
@@ -224,14 +188,16 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
 
-    get showTurnstile() { return this.turnstileEnabled && !!this.turnstileSiteKey; }
+    get showTurnstile() {
+        return this.turnstileEnabled && !!this.turnstileSiteKey;
+    }
 
     // The visit pass ran out (the server says so): go back to the entrance check, once. Returns true when that is
     // what the error was, so the caller does not also show it as a failure.
     passExpired(error) {
         if (!this.showTurnstile || !this.errorMessage(error).includes('security check')) return false;
-        this.store('session', VISIT_KEY, null);
-        this.store('session', EVENTS_KEY, null);
+        store('session', VISIT_KEY, null);
+        store('session', EVENTS_KEY, null);
         this.events = [];
         this.eventsLoaded = false;
         this.selectedEventId = null;
@@ -242,10 +208,7 @@ export default class RegistrationWizard extends LightningElement {
         return true;
     }
 
-
     renderedCallback() {
-        this.syncCalFx();
-        this.focusCalDay();
         this.fitToWindow();
         this.refreshTicketCount();
         // after a date is picked on the calendar, bring its chip into view in the date strip
@@ -259,7 +222,6 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     disconnectedCallback() {
-        this.disposeCalFx();
         if (this.onResize) {
             window.removeEventListener('resize', this.onResize);
         }
@@ -296,12 +258,12 @@ export default class RegistrationWizard extends LightningElement {
         };
         window.addEventListener('resize', this.onResize);
         // Show the last event list straight away (if it is under 10 minutes old); the wire below refreshes it.
-        const cached = this.readStore('session', EVENTS_KEY);
+        const cached = readStore('session', EVENTS_KEY);
         if (cached && Array.isArray(cached.events) && Date.now() - cached.at < EVENTS_MAX_AGE_MS) {
             this.events = cached.events;
             this.eventsLoaded = true;
         }
-        const saved = this.readStore('local', FORM_KEY);
+        const saved = readStore('local', FORM_KEY);
         if (saved && typeof saved === 'object') {
             this.form = { ...EMPTY_FORM, ...saved };
             // Details saved before the Individual/Company question existed: a typed company means Company.
@@ -311,19 +273,24 @@ export default class RegistrationWizard extends LightningElement {
             this.restored = !!(saved.firstName || saved.email);
             this.flagSavedEmail();
         }
-        const prog = this.readStore('session', PROGRESS_KEY);
+        const prog = readStore('session', PROGRESS_KEY);
         if (prog && prog.step >= 1 && prog.step <= 3) {
             // a refresh in the middle of a visit keeps the place and the chosen event
             this.step = prog.step;
             this.selectedEventId = prog.selectedEventId || undefined;
             this.cameFromForm = prog.cameFromForm !== false;
         }
-        const auth = this.readStore('session', AUTH_KEY);
-        if (auth && auth.token && auth.email && String(auth.email).toLowerCase() === (this.form.email || '').trim().toLowerCase()) {
+        const auth = readStore('session', AUTH_KEY);
+        if (
+            auth &&
+            auth.token &&
+            auth.email &&
+            String(auth.email).toLowerCase() === (this.form.email || '').trim().toLowerCase()
+        ) {
             this.authOk = true;
             this.authToken = auth.token;
         }
-        const petDraft = this.readStore('session', PET_KEY);
+        const petDraft = readStore('session', PET_KEY);
         if (typeof petDraft === 'string') this.petName = petDraft;
         if (!this.authOk && this.step !== 1 && this.step !== 2) {
             this.step = this.entryStep();
@@ -354,7 +321,7 @@ export default class RegistrationWizard extends LightningElement {
         } catch (e) {
             // not important
         }
-        const pay = this.readStore('session', PAY_KEY);
+        const pay = readStore('session', PAY_KEY);
         this.resultEvent = pay && pay.event ? pay.event : null;
         this.payLinkId = linkId;
         this.step = 5;
@@ -367,14 +334,17 @@ export default class RegistrationWizard extends LightningElement {
         try {
             this.result = await completePayment({ linkId: this.payLinkId });
             if (this.result.outcome === 'BOOKED' || this.result.outcome === 'REFUND') {
-                this.store('session', PAY_KEY, null);
+                store('session', PAY_KEY, null);
                 // the seats left on the event page have changed
                 if (this.wiredEventsResult) {
                     refreshApex(this.wiredEventsResult).catch(() => {});
                 }
             }
         } catch (error) {
-            this.result = { outcome: 'PENDING_PAYMENT', message: 'We could not check your payment just now. Please try again.' };
+            this.result = {
+                outcome: 'PENDING_PAYMENT',
+                message: 'We could not check your payment just now. Please try again.'
+            };
         } finally {
             this.confirming = false;
         }
@@ -385,7 +355,7 @@ export default class RegistrationWizard extends LightningElement {
     handlePaid() {
         this.warning = '';
         this.errorText = '';
-        const pay = this.readStore('session', PAY_KEY);
+        const pay = readStore('session', PAY_KEY);
         this.resultEvent = pay && pay.event ? pay.event : null;
         this.selectedEventId = null;
         this.step = 5;
@@ -400,7 +370,7 @@ export default class RegistrationWizard extends LightningElement {
         } else {
             this.toast('Payment cancelled', 'Nothing was booked. You can try again whenever you are ready.', 'info');
         }
-        this.store('session', PAY_KEY, null);
+        store('session', PAY_KEY, null);
     }
 
     // ---------- My tickets ----------
@@ -423,7 +393,7 @@ export default class RegistrationWizard extends LightningElement {
     refreshTicketCount() {
         const email = this.whoEmail;
         if (this.step === 5) {
-            this.countKey = '';   // a booking was just made: count again on the next page
+            this.countKey = ''; // a booking was just made: count again on the next page
             return;
         }
         if (!this.showNav || !this.hasProfile || !this.visitPass || this.showGate) return;
@@ -433,10 +403,13 @@ export default class RegistrationWizard extends LightningElement {
         findTickets({ email, visitPass: this.visitPass })
             .then((rows) => {
                 const now = Date.now();
-                this.upcomingCount = (rows || []).filter((t) => t.eventStatus !== 'Cancelled'
-                    && t.eventStart && new Date(t.eventStart).getTime() >= now).length;
+                this.upcomingCount = (rows || []).filter(
+                    (t) => t.eventStatus !== 'Cancelled' && t.eventStart && new Date(t.eventStart).getTime() >= now
+                ).length;
             })
-            .catch(() => { this.upcomingCount = 0; });   // the badge is a nicety, never an error
+            .catch(() => {
+                this.upcomingCount = 0;
+            }); // the badge is a nicety, never an error
     }
 
     handleTicketCount(event) {
@@ -447,9 +420,15 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
 
-    get ticketBadge() { return this.upcomingCount > 9 ? '9+' : String(this.upcomingCount); }
-    get hasTicketBadge() { return this.upcomingCount > 0; }
-    get ticketsNavLabel() { return this.upcomingCount > 0 ? 'My tickets, ' + this.upcomingCount + ' upcoming' : 'My tickets'; }
+    get ticketBadge() {
+        return this.upcomingCount > 9 ? '9+' : String(this.upcomingCount);
+    }
+    get hasTicketBadge() {
+        return this.upcomingCount > 0;
+    }
+    get ticketsNavLabel() {
+        return this.upcomingCount > 0 ? 'My tickets, ' + this.upcomingCount + ' upcoming' : 'My tickets';
+    }
     get whoInitials() {
         const a = (this.form.firstName || '').trim().charAt(0);
         const b = (this.form.lastName || '').trim().charAt(0);
@@ -479,39 +458,63 @@ export default class RegistrationWizard extends LightningElement {
     loadFont() {
         try {
             if (typeof FontFace === 'undefined' || !document.fonts) return;
-            const face = new FontFace('DM Sans', 'url(' + DM_SANS + ') format("woff2")', { weight: '400 800', style: 'normal' });
-            face.load().then((f) => document.fonts.add(f)).catch(() => {});
+            const face = new FontFace('DM Sans', 'url(' + DM_SANS + ') format("woff2")', {
+                weight: '400 800',
+                style: 'normal'
+            });
+            face.load()
+                .then((f) => document.fonts.add(f))
+                .catch(() => {});
             // Space Grotesk: only the numbers on the price tag; without it the tag falls back to DM Sans
-            const tagFace = new FontFace('Space Grotesk', 'url(' + SPACE_GROTESK + ') format("woff2")', { weight: '300 700', style: 'normal' });
-            tagFace.load().then((f) => document.fonts.add(f)).catch(() => {});
+            const tagFace = new FontFace('Space Grotesk', 'url(' + SPACE_GROTESK + ') format("woff2")', {
+                weight: '300 700',
+                style: 'normal'
+            });
+            tagFace
+                .load()
+                .then((f) => document.fonts.add(f))
+                .catch(() => {});
         } catch (e) {
             // keep the system font
         }
     }
 
-    // Every detail the first two steps ask for is present and valid.
     isProfileComplete() {
-        const f = this.form;
-        const y = f.yearsOfExperience;
-        return !!(f.firstName && f.firstName.trim() && f.lastName && f.lastName.trim()
-            && f.email && EMAIL_PATTERN.test(f.email.trim())
-            && f.jobTitle && f.qualification
-            && (f.accountType === 'Individual' || (f.accountType === 'Company' && f.company && f.company.trim()))
-            && y !== null && y !== undefined && !Number.isNaN(y) && y >= 0 && y <= 60);
+        return formRules.isProfileComplete(this.form);
     }
 
-    get hasProfile() { return !!(this.form.firstName && this.form.email); }
-    get whoName() { return ((this.form.firstName || '') + ' ' + (this.form.lastName || '')).trim(); }
-    get whoFirstName() { return (this.form.firstName || '').trim(); }
-    get whoEmail() { return (this.form.email || '').trim(); }
+    get hasProfile() {
+        return !!(this.form.firstName && this.form.email);
+    }
+    get whoName() {
+        return ((this.form.firstName || '') + ' ' + (this.form.lastName || '')).trim();
+    }
+    get whoFirstName() {
+        return (this.form.firstName || '').trim();
+    }
+    get whoEmail() {
+        return (this.form.email || '').trim();
+    }
     // "Software Developer · BlueOrbit Systems", whichever of the two the visitor gave (no company for an individual)
-    get whoRole() { return [this.form.jobTitle, this.isCompany ? this.form.company : ''].filter((t) => t && String(t).trim()).join(' · '); }
+    get whoRole() {
+        return [this.form.jobTitle, this.isCompany ? this.form.company : '']
+            .filter((t) => t && String(t).trim())
+            .join(' · ');
+    }
 
     // ---------- Individual or Company ----------
-    get isIndividual() { return this.form.accountType === 'Individual'; }
-    get isCompany() { return this.form.accountType === 'Company'; }
-    get segIndividualClass() { return this.isIndividual ? 'seg-btn seg-on' : 'seg-btn'; }
-    get segCompanyClass() { return this.isCompany ? 'seg-btn seg-on' : 'seg-btn'; }
+    get isIndividual() {
+        return this.form.accountType === 'Individual';
+    }
+    get isCompany() {
+        return this.form.accountType === 'Company';
+    }
+    get segIndividualClass() {
+        return this.isIndividual ? 'seg-btn seg-on' : 'seg-btn';
+    }
+    get segCompanyClass() {
+        return this.isCompany ? 'seg-btn seg-on' : 'seg-btn';
+    }
     handleAccountType(event) {
         const value = event.currentTarget.dataset.value;
         if (value !== 'Individual' && value !== 'Company') return;
@@ -524,9 +527,15 @@ export default class RegistrationWizard extends LightningElement {
 
     // ---------- profile menu (the avatar and name at the top right) ----------
     profileMenuOpen = false;
-    get profileMenuExpanded() { return this.profileMenuOpen ? 'true' : 'false'; }
-    toggleProfileMenu() { this.profileMenuOpen = !this.profileMenuOpen; }
-    closeProfileMenu() { this.profileMenuOpen = false; }
+    get profileMenuExpanded() {
+        return this.profileMenuOpen ? 'true' : 'false';
+    }
+    toggleProfileMenu() {
+        this.profileMenuOpen = !this.profileMenuOpen;
+    }
+    closeProfileMenu() {
+        this.profileMenuOpen = false;
+    }
     handleProfileKey(event) {
         if (event.key === 'Escape' && this.profileMenuOpen) {
             this.profileMenuOpen = false;
@@ -541,37 +550,13 @@ export default class RegistrationWizard extends LightningElement {
         this.saveProgress();
     }
 
-    // Storage can be blocked (private windows, strict settings), so every call is wrapped.
-    store(kind, key, value) {
-        try {
-            const s = kind === 'local' ? window.localStorage : window.sessionStorage;
-            if (value === null) {
-                s.removeItem(key);
-            } else {
-                s.setItem(key, JSON.stringify(value));
-            }
-        } catch (e) {
-            // ignore: the wizard still works, it just won't remember
-        }
-    }
-
-    readStore(kind, key) {
-        try {
-            const s = kind === 'local' ? window.localStorage : window.sessionStorage;
-            const raw = s.getItem(key);
-            return raw ? JSON.parse(raw) : null;
-        } catch (e) {
-            return null;
-        }
-    }
-
     saveForm() {
-        this.store('local', FORM_KEY, this.form);
+        store('local', FORM_KEY, this.form);
     }
 
     saveProgress() {
         const inForm = this.step === 1 || this.step === 2;
-        this.store('session', PROGRESS_KEY, {
+        store('session', PROGRESS_KEY, {
             step: inForm ? this.step : 3,
             selectedEventId: inForm ? this.selectedEventId || null : null,
             cameFromForm: this.cameFromForm
@@ -579,8 +564,8 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     clearSaved() {
-        this.store('local', FORM_KEY, null);
-        this.store('session', PROGRESS_KEY, null);
+        store('local', FORM_KEY, null);
+        store('session', PROGRESS_KEY, null);
     }
 
     @wire(getOpenEvents, { visitPass: '$visitPass' })
@@ -589,7 +574,7 @@ export default class RegistrationWizard extends LightningElement {
         if (value.data) {
             this.events = value.data;
             this.eventsLoaded = true;
-            this.store('session', EVENTS_KEY, { at: Date.now(), events: value.data });
+            store('session', EVENTS_KEY, { at: Date.now(), events: value.data });
         } else if (value.error) {
             if (this.passExpired(value.error)) {
                 // the pass ran out (or was refused): the check is asked for again
@@ -599,125 +584,85 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
     // On the event-choosing step the page itself does not scroll: only the list of events does.
-    get rootClass() { return this.step === 3 || this.step === 4 ? 'wiz fixed' : 'wiz'; }
-
-    // The choices shown in the Qualification dropdown. Add or remove a line to change the list.
-    get qualificationOptions() {
-        return [
-            '10th / High School',
-            '12th / Higher Secondary',
-            'Diploma',
-            'B.Tech / B.E.',
-            'BCA',
-            'B.Sc',
-            'B.Com',
-            'BBA',
-            'B.A.',
-            'M.Tech / M.E.',
-            'MCA',
-            'M.Sc',
-            'MBA',
-            'PhD',
-            'Other'
-        ].map((t) => ({ label: t, value: t, selected: t === this.form.qualification }));
+    get rootClass() {
+        return this.step === 3 || this.step === 4 ? 'wiz fixed' : 'wiz';
     }
 
-    // The choices shown in the Job Title dropdown. Add or remove a line to change the list.
+    get qualificationOptions() {
+        return formRules.qualificationOptions(this);
+    }
+
     get jobTitleOptions() {
-        return [
-            'Software Developer',
-            'Salesforce Developer',
-            'Salesforce Admin',
-            'Business Analyst',
-            'Data Analyst / Scientist',
-            'QA / Test Engineer',
-            'Project / Product Manager',
-            'Team Lead / Manager',
-            'Consultant',
-            'Freelancer',
-            'Other'
-        ].map((t) => ({ label: t, value: t, selected: t === this.form.jobTitle }));
+        return formRules.jobTitleOptions(this);
     }
 
     // ---------- steps ----------
-    get isStep1() { return this.step === 1; }
-    get isStep2() { return this.step === 2; }
-    get isStep3() { return this.step === 3; }
-    get isStep4() { return this.step === 4; }
-    get isStep5() { return this.step === 5; }
-    get isStep6() { return this.step === 6; }
+    get isStep1() {
+        return this.step === 1;
+    }
+    get isStep2() {
+        return this.step === 2;
+    }
+    get isStep3() {
+        return this.step === 3;
+    }
+    get isStep4() {
+        return this.step === 4;
+    }
+    get isStep5() {
+        return this.step === 5;
+    }
+    get isStep6() {
+        return this.step === 6;
+    }
     // My tickets waits for the security check like the event page, because the lookup needs the visit pass
-    get showTickets() { return this.step === 6 && this.authOk && this.settingsLoaded && !this.showGate; }
+    get showTickets() {
+        return this.step === 6 && this.authOk && this.settingsLoaded && !this.showGate;
+    }
     // the top menu shows on the event page and on My tickets
-    get showNav() { return (this.step === 3 || this.step === 6) && this.authOk; }
-    get eventsNavClass() { return this.step === 3 ? 'sw on' : 'sw'; }
-    get ticketsNavClass() { return this.step === 6 ? 'sw on' : 'sw'; }
-    get bottomEventsClass() { return this.step === 3 ? 'bbtn on' : 'bbtn'; }
-    get bottomTicketsClass() { return this.step === 6 ? 'bbtn on' : 'bbtn'; }
-    get bottomYouClass() { return this.profileMenuOpen ? 'bbtn on' : 'bbtn'; }
+    get showNav() {
+        return (this.step === 3 || this.step === 6) && this.authOk;
+    }
+    get eventsNavClass() {
+        return this.step === 3 ? 'sw on' : 'sw';
+    }
+    get ticketsNavClass() {
+        return this.step === 6 ? 'sw on' : 'sw';
+    }
+    get bottomEventsClass() {
+        return this.step === 3 ? 'bbtn on' : 'bbtn';
+    }
+    get bottomTicketsClass() {
+        return this.step === 6 ? 'bbtn on' : 'bbtn';
+    }
+    get bottomYouClass() {
+        return this.profileMenuOpen ? 'bbtn on' : 'bbtn';
+    }
     // the bottom bar waits for the security check, like the pages it switches between
-    get showBottomBar() { return this.showNav && this.settingsLoaded && !this.showGate; }
-    get showIllustration() { return this.step === 1 || this.step === 2; }
-    get footClass() { return this.step === 3 || this.step === 4 ? 'foot' : 'foot narrow'; }
-    get showSides() { return (this.step === 1 || this.step === 2) && this.settingsLoaded && !this.showGate; }
-    get showTrending() { return this.step === 3; }
-    get layoutClass() { return this.showSides ? 'layout withsides' : this.step === 3 ? 'layout withright' : 'layout'; }
-    get showEventBar() { return (this.step === 1 || this.step === 2 || this.step === 4) && !!this.selectedEvent; }
+    get showBottomBar() {
+        return this.showNav && this.settingsLoaded && !this.showGate;
+    }
+    get showIllustration() {
+        return this.step === 1 || this.step === 2;
+    }
+    get footClass() {
+        return this.step === 3 || this.step === 4 ? 'foot' : 'foot narrow';
+    }
+    get showSides() {
+        return (this.step === 1 || this.step === 2) && this.settingsLoaded && !this.showGate;
+    }
+    get showTrending() {
+        return this.step === 3;
+    }
+    get layoutClass() {
+        return this.showSides ? 'layout withsides' : this.step === 3 ? 'layout withright' : 'layout';
+    }
+    get showEventBar() {
+        return (this.step === 1 || this.step === 2 || this.step === 4) && !!this.selectedEvent;
+    }
 
-    // The event the visitor picked: a small strip on top of the booking screens, and a card beside the forms.
     get eventBar() {
-        const e = this.selectedEvent;
-        if (!e) return null;
-        const d = e.startDate ? new Date(e.startDate) : null;
-        const hue = this.hueOf(e.name);
-        const left = e.seatsLeft || 0;
-        const part = timePart(d);
-        const words = SCENE_WORDS[part];
-        return {
-            greeting: words.greeting,
-            quote: words.quote,
-            isMorning: part === 'morning',
-            isAfternoon: part === 'afternoon',
-            isEvening: part === 'evening',
-            isNight: part === 'night',
-            name: e.name,
-            tagline: e.tagline || '',
-            when: d
-                ? d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                : '',
-            seats: e.state === 'OPEN'
-                ? left + (left === 1 ? ' seat left' : ' seats left')
-                : e.state === 'REQUEST' ? 'Full \u00B7 request a spot' : 'Full \u00B7 interest list',
-            photoStyle: e.imageUrl
-                ? 'background-image:url("' + String(e.imageUrl).replace(/"/g, '%22') + '")'
-                : '',
-            hasPhoto: !!e.imageUrl,
-            initial: (e.name || '?').trim().charAt(0).toUpperCase(),
-            bgClass: 'evcard ' + this.pastelOf(e.name),
-            dotStyle: 'background:' + { open: '#2E8B57', almost: '#E0A100', approval: '#D9373A', interest: '#1E6BE6' }[this.statusOf(e)],
-            // the banner on the seat step: the event in its own colour, with the description and a few facts
-            bannerClass: 'sbanner ' + this.pastelOf(e.name),
-            description: e.description || e.tagline || '',
-            dateClass: 's3date ' + this.pastelOf(e.name),
-            weekday: d ? d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() : '',
-            day: d ? String(d.getDate()).padStart(2, '0') : '--',
-            mon: d ? MONTHS[d.getMonth()] : '',
-            timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
-            // the three columns under the description: time, seats in total, price of one ticket
-            seatsTotalText: e.maxSeats > 0 ? e.maxSeats + ' in total' : '',
-            ticketText: formatPrice(e.ticketPrice),
-            // an open event shows a ring (the share of seats still free) with the count inside; a full one shows a
-            // SOLD OUT stamp (and says what can still be done)
-            ringClass: 'sbring ' + this.statusOf(e),
-            ringStyle: 'stroke-dasharray:94.25;stroke-dashoffset:'
-                + (94.25 * (1 - (e.maxSeats > 0 ? Math.min(1, left / e.maxSeats) : 1))).toFixed(1),
-            leftNum: String(left),
-            leftWord: left === 1 ? 'seat left' : 'seats left',
-            bookedText: e.maxSeats > 0 ? Math.max(0, e.maxSeats - left) + ' of ' + e.maxSeats + ' already booked' : '',
-            soldOut: e.state !== 'OPEN',
-            soldOutNote: e.state === 'REQUEST' ? 'Ask for a spot and a person will decide' : 'Join the interest list',
-            statusChipClass: 'chip chip-' + this.statusOf(e)
-        };
+        return eventViews.eventBar(this);
     }
 
     // "Change event": back to the event page. Nothing typed is lost.
@@ -728,60 +673,58 @@ export default class RegistrationWizard extends LightningElement {
         this.step = 3;
         this.saveProgress();
     }
-    // "Trending": a hidden hype score (0 to 100, minus 5 if the event needs special approval) ranks the events that can still be joined; the top 4 are shown.
-    //   booked   = people registered / total seats                (how much demand there is)
-    //   urgency  = 1 / (1 + days left / 14)                       (1 today, 0.5 in two weeks, 0.2 in two months)
-    //   score    = 100 * (0.6 * booked + 0.4 * urgency)
-    // Events with empty seats always come before full ones that only take special requests. Ties go to the sooner event.
     get sideEvents() {
-        const now = Date.now();
-        return this.events
-            // only events a visitor can actually do something with: seats left, or full but taking special requests
-            .filter((e) => (e.seatsLeft || 0) > 0 || e.allowSpecial)
-            .map((e) => {
-                const max = e.maxSeats || 0;
-                const left = e.seatsLeft || 0;
-                const registered = Math.max(0, max - left);
-                const booked = max > 0 ? Math.min(1, registered / max) : 0;
-                const start = e.startDate ? new Date(e.startDate) : null;
-                const days = start ? Math.max(0, (start.getTime() - now) / 86400000) : 999;
-                const urgency = 1 / (1 + days / 14);
-                // events that need approval are slightly less "sure things", so they lose 5 points
-                const score = Math.round(100 * (0.6 * booked + 0.4 * urgency)) - (e.allowSpecial ? 5 : 0);
-                const daysText = days < 1 ? 'today' : Math.round(days) === 1 ? '1 day left' : Math.round(days) + ' days left';
-                return {
-                    id: e.id,
-                    name: e.name,
-                    day: start ? String(start.getDate()).padStart(2, '0') : '--',
-                    month: start ? MONTHS[start.getMonth()] : '',
-                    start: start ? start.getTime() : 0,
-                    score,
-                    hasSeats: left > 0,
-                    detail: (left > 0 ? left + (left === 1 ? ' seat left' : ' seats left') : 'Full · Request a spot') + ' · ' + daysText,
-                    tag: left > 0 ? 'Seats available' : 'Needs approval',
-                    tagClass: 'hype ' + (left > 0 ? 'hype-open' : 'hype-approval')
-                };
-            })
-            // 1) events with empty seats first, 2) then full ones that take special requests; the score ranks within each group
-            .sort((a, b) => Number(b.hasSeats) - Number(a.hasSeats) || b.score - a.score || a.start - b.start)
-            .slice(0, 4);
+        return eventViews.sideEvents(this);
     }
-    get showProgress() { return this.step === 1 || this.step === 2 || this.step === 4; }
-    get showFormBack() { return !(this.step === 1 && !this.authOk); }
-    get emailLocked() { return this.authOk; }
-    get isSigningUp() { return !this.authOk; }
-    get signUpBtnLabel() { return this.signUpBusy ? 'Creating your profile...' : 'Create profile'; }
-    get nextLabel() { return this.step === 2 && !this.authOk ? this.signUpBtnLabel : 'Next'; }
-    get formTitle1() { return this.authOk ? 'Your details' : 'Create your profile'; }
-    get formSub1() { return this.authOk ? 'Tell us who you are. It takes about a minute.' : 'Start with your pet\u2019s name, then tell us who you are. It takes about a minute.'; }
-    get loginTitle() { return this.whoFirstName ? 'Welcome back, ' + this.whoFirstName : 'Log in'; }
-    get loginBtnLabel() { return this.loginBusy ? 'Checking...' : 'Log in'; }
-    get canGoBack() { return this.step === 1 || this.step === 2 || this.step === 4; }
-    get canGoNext() { return this.step === 1 || this.step === 2; }
-    get selectedEvent() { return this.events.find((e) => e.id === this.selectedEventId); }
+    get showProgress() {
+        return this.step === 1 || this.step === 2 || this.step === 4;
+    }
+    get showFormBack() {
+        return !(this.step === 1 && !this.authOk);
+    }
+    get emailLocked() {
+        return this.authOk;
+    }
+    get isSigningUp() {
+        return !this.authOk;
+    }
+    get signUpBtnLabel() {
+        return this.signUpBusy ? 'Creating your profile...' : 'Create profile';
+    }
+    get nextLabel() {
+        return this.step === 2 && !this.authOk ? this.signUpBtnLabel : 'Next';
+    }
+    get formTitle1() {
+        return this.authOk ? 'Your details' : 'Create your profile';
+    }
+    get formSub1() {
+        return this.authOk
+            ? 'Tell us who you are. It takes about a minute.'
+            : 'Start with your pet\u2019s name, then tell us who you are. It takes about a minute.';
+    }
+    get loginTitle() {
+        return this.whoFirstName ? 'Welcome back, ' + this.whoFirstName : 'Log in';
+    }
+    get loginBtnLabel() {
+        return this.loginBusy ? 'Checking...' : 'Log in';
+    }
+    get canGoBack() {
+        return this.step === 1 || this.step === 2 || this.step === 4;
+    }
+    get canGoNext() {
+        return this.step === 1 || this.step === 2;
+    }
+    get selectedEvent() {
+        return this.events.find((e) => e.id === this.selectedEventId);
+    }
     // Step 4: the visitor chooses how many seats (1 to 5, and never more than are left).
-    get submitDisabled() { return this.isSubmitting || !this.selectedEventId; }
-    get isRequest() { const e = this.selectedEvent; return !!e && e.state === 'REQUEST'; }
+    get submitDisabled() {
+        return this.isSubmitting || !this.selectedEventId;
+    }
+    get isRequest() {
+        const e = this.selectedEvent;
+        return !!e && e.state === 'REQUEST';
+    }
     // ---------- attendees (group booking) ----------
     // The other people on this booking besides the booker, added one page at a time with the arrows: each page is one
     // attendee. A new booking has one attendee for every seat but the booker's own. Seats added to a booking the
@@ -790,7 +733,9 @@ export default class RegistrationWizard extends LightningElement {
         const n = Number(this.seatQty) || 1;
         return Math.max(0, this.addSeatsInfo ? n : n - 1);
     }
-    get hasGuests() { return this.guestsNeeded > 0; }
+    get hasGuests() {
+        return this.guestsNeeded > 0;
+    }
     // One blank entry for every attendee. Entries are kept when the number of seats goes down, so going 5 -> 3 -> 5
     // does not lose what was typed.
     ensureGuests() {
@@ -812,105 +757,41 @@ export default class RegistrationWizard extends LightningElement {
         this.openGuest = 0;
         this.clampGuestPage();
     }
-    // What is wrong with one attendee ('' when fine). The email must also differ from the booker's and from the
-    // attendees before it.
     guestProblems(g, i) {
-        const p = { firstName: '', lastName: '', email: '' };
-        if (!(g.firstName || '').trim()) p.firstName = 'Enter first name.';
-        if (!(g.lastName || '').trim()) p.lastName = 'Enter last name.';
-        const e = (g.email || '').trim().toLowerCase();
-        if (!e) {
-            p.email = 'Enter an email.';
-        } else if (!EMAIL_PATTERN.test(e)) {
-            p.email = 'Enter a valid email address.';
-        } else if (e === this.whoEmail.toLowerCase()) {
-            p.email = 'That is your own email. Use the attendee\'s own.';
-        } else if (this.guests.slice(0, i).some((o) => (o.email || '').trim().toLowerCase() === e)) {
-            p.email = 'Already used for another attendee.';
-        }
-        return p;
+        return guestViews.guestProblems(this, g, i);
     }
     guestHasProblems(g, i) {
-        const p = this.guestProblems(g, i);
-        return !!(p.firstName || p.lastName || p.email);
+        return guestViews.guestHasProblems(this, g, i);
     }
     // "Attendee 2" ...: the booker is person 1 on a new booking; when seats are added the booker is already on the
     // booking, so the new attendees start at 1.
-    guestNumber(i) { return i + (this.addSeatsInfo ? 1 : 2); }
+    guestNumber(i) {
+        return i + (this.addSeatsInfo ? 1 : 2);
+    }
     // everyone on this booking, the booker counted when it is a new booking
-    get guestsTotal() { return this.guestsNeeded + (this.addSeatsInfo ? 0 : 1); }
-    // The attendee on the open page, with the messages to show under each field. A field's message shows once the
-    // person has left it, or after pressing the button with it wrong.
+    get guestsTotal() {
+        return this.guestsNeeded + (this.addSeatsInfo ? 0 : 1);
+    }
     get currentGuest() {
-        const i = this.openGuest;
-        const g = this.guests[i];
-        if (!g || i < 0 || i >= this.guestsNeeded) return null;
-        const p = this.guestProblems(g, i);
-        const t = g.touched || {};
-        const show = (f) => (this.guestsShowAll || t[f] ? p[f] : '');
-        const cls = (f) => (show(f) ? 'input input-bad' : 'input');
-        const title = 'Attendee ' + this.guestNumber(i);
-        return {
-            i,
-            title,
-            firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone,
-            firstErr: show('firstName'), lastErr: show('lastName'), emailErr: show('email'),
-            firstCls: cls('firstName'), lastCls: cls('lastName'), emailCls: cls('email'),
-            firstLabel: title + ' first name',
-            lastLabel: title + ' last name',
-            emailLabel: title + ' email',
-            phoneLabel: title + ' phone, optional'
-        };
+        return guestViews.currentGuest(this);
     }
-    get pagerTitle() { return 'Attendee ' + this.guestNumber(this.openGuest) + ' of ' + this.guestsTotal; }
-    get pagerSub() { return 'Each gets their own ticket by email'; }
-    get prevDisabled() { return this.openGuest <= 0; }
-    get nextDisabled() { return this.openGuest >= this.guestsNeeded - 1; }
-    // one dot for each person on the booking: ticked when done, dark for the open page, grey when still to add
+    get pagerTitle() {
+        return 'Attendee ' + this.guestNumber(this.openGuest) + ' of ' + this.guestsTotal;
+    }
+    get pagerSub() {
+        return 'Each gets their own ticket by email';
+    }
+    get prevDisabled() {
+        return this.openGuest <= 0;
+    }
+    get nextDisabled() {
+        return this.openGuest >= this.guestsNeeded - 1;
+    }
     get guestDots() {
-        const out = [];
-        if (!this.addSeatsInfo) {
-            out.push({ key: 'you', i: -1, isYou: true, done: true, cur: false, num: 1, cls: 's3d ok', label: 'You, done' });
-        }
-        for (let i = 0; i < this.guestsNeeded; i++) {
-            const g = this.guests[i];
-            const bad = this.guestHasProblems(g, i);
-            const cur = i === this.openGuest;
-            const num = this.guestNumber(i);
-            out.push({
-                key: 'd' + i,
-                i,
-                isYou: false,
-                done: !cur && !bad,
-                cur,
-                num,
-                cls: 's3d' + (cur ? ' cur' : bad ? '' : ' ok'),
-                label: 'Attendee ' + num + (cur ? ', open' : bad ? ', not added yet' : ', done')
-            });
-        }
-        return out;
+        return guestViews.guestDots(this);
     }
-    // the same people as the dots, seated round the table (desktop): a chair each, You first
     get guestChairs() {
-        const dots = this.guestDots;
-        const n = dots.length;
-        return dots.map((d, idx) => {
-            const a = (idx / n) * 2 * Math.PI - Math.PI / 2;
-            const deg = Math.round((a * 180) / Math.PI + 90);
-            const x = TABLE_CENTER + TABLE_RADIUS * Math.cos(a);
-            const y = TABLE_CENTER + TABLE_RADIUS * Math.sin(a);
-            return {
-                key: 'c' + d.key,
-                i: d.i,
-                isYou: d.isYou,
-                done: d.done && !d.isYou,
-                num: d.num,
-                cls: 's3ch' + (d.isYou ? ' me' : d.cur ? ' act' : d.done ? ' ok' : ''),
-                style: 'left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;transform:rotate(' + deg + 'deg)',
-                innerStyle: 'transform:rotate(' + -deg + 'deg)',
-                label: d.label
-            };
-        });
+        return guestViews.guestChairs(this);
     }
     get guestsIncomplete() {
         if (!this.hasGuests) return false;
@@ -918,7 +799,11 @@ export default class RegistrationWizard extends LightningElement {
     }
     get guestsHint() {
         const n = this.guestsNeeded;
-        return 'Fill in the name and email of ' + (n === 1 ? 'the other attendee' : 'all ' + n + ' other attendees') + ' to continue.';
+        return (
+            'Fill in the name and email of ' +
+            (n === 1 ? 'the other attendee' : 'all ' + n + ' other attendees') +
+            ' to continue.'
+        );
     }
     get soloNote() {
         return 'One seat, just for ' + (this.form.firstName || 'you') + '. Tap a second chair to bring someone along.';
@@ -943,7 +828,9 @@ export default class RegistrationWizard extends LightningElement {
         }
         return out;
     }
-    get seatWord() { return this.seatQty === 1 ? 'seat' : 'seats'; }
+    get seatWord() {
+        return this.seatQty === 1 ? 'seat' : 'seats';
+    }
     // "Seats": the price of one ticket and what is left
     get seatsSubline() {
         const p = this.priceSummary;
@@ -954,22 +841,34 @@ export default class RegistrationWizard extends LightningElement {
         if (bar) parts.push(bar.seats);
         return parts.join(' \u00B7 ');
     }
-    get hasPriceLine() { const p = this.priceSummary; return !!p && p.showTotal; }
-    get priceLineText() { const p = this.priceSummary; return p ? this.seatsText + ' \u00D7 ' + p.unit : ''; }
-    get freeLineText() { return this.seatsText + (this.priceSummary ? ' \u00B7 Free' : ''); }
+    get hasPriceLine() {
+        const p = this.priceSummary;
+        return !!p && p.showTotal;
+    }
+    get priceLineText() {
+        const p = this.priceSummary;
+        return p ? this.seatsText + ' \u00D7 ' + p.unit : '';
+    }
+    get freeLineText() {
+        return this.seatsText + (this.priceSummary ? ' \u00B7 Free' : '');
+    }
     // The main button. While an attendee still needs details it moves on to the next one; once every attendee is
     // complete the same button books the seats (or pays for them).
     get seatActionLabel() {
         return this.guestsIncomplete ? 'Next attendee' : this.seatSubmitLabel;
     }
 
-    get seatStepTitle() { return 'Seats'; }
+    get seatStepTitle() {
+        return 'Seats';
+    }
     get qtyHint() {
         return this.isRequest
             ? 'A person will decide on your request. Seats are given out when it is approved.'
             : 'Your seats are held as soon as you book.';
     }
-    get seatsText() { return this.seatQty + (this.seatQty === 1 ? ' seat' : ' seats'); }
+    get seatsText() {
+        return this.seatQty + (this.seatQty === 1 ? ' seat' : ' seats');
+    }
     // The price breakdown on the seat step: one ticket, how many, and the total. Empty when the event has no price.
     get priceSummary() {
         const e = this.selectedEvent;
@@ -983,7 +882,9 @@ export default class RegistrationWizard extends LightningElement {
             totalLabel: this.isRequest ? 'Total if approved' : 'Total'
         };
     }
-    get hasPriceSummary() { return !!this.priceSummary; }
+    get hasPriceSummary() {
+        return !!this.priceSummary;
+    }
     get seatSubmitLabel() {
         const p = this.priceSummary;
         const n = this.seatQty;
@@ -997,18 +898,32 @@ export default class RegistrationWizard extends LightningElement {
         const total = p && p.showTotal && !this.isRequest ? ' · ' + p.total : '';
         return (this.isRequest ? 'Send request for ' : 'Book ') + this.seatsText + total;
     }
-    get noEvents() { return this.eventsLoaded && this.events.length === 0; }
-    get loadingEvents() { return !this.eventsLoaded && this.events.length === 0; }
-    get skeletons() { return [1, 2, 3, 4].map((n) => ({ n })); }
-    get noMatches() { return this.events.length > 0 && this.cards.length === 0; }
-    get whoInitial() { return (this.form.firstName || '?').trim().charAt(0).toUpperCase(); }
+    get noEvents() {
+        return this.eventsLoaded && this.events.length === 0;
+    }
+    get loadingEvents() {
+        return !this.eventsLoaded && this.events.length === 0;
+    }
+    get skeletons() {
+        return [1, 2, 3, 4].map((n) => ({ n }));
+    }
+    get noMatches() {
+        return this.events.length > 0 && this.cards.length === 0;
+    }
+    get whoInitial() {
+        return (this.form.firstName || '?').trim().charAt(0).toUpperCase();
+    }
     get selectedIsFull() {
         const ev = this.events.find((e) => e.id === this.selectedEventId);
         return !!ev && ev.state === 'FULL';
     }
 
     get stepItems() {
-        const all = [[1, 'Your details'], [2, 'Your work'], [4, 'Choose seats']];
+        const all = [
+            [1, 'Your details'],
+            [2, 'Your work'],
+            [4, 'Choose seats']
+        ];
         // before the profile exists there are only the two sign up steps
         return (this.authOk ? all : all.slice(0, 2)).map(([stepNo, label], i) => {
             const done = stepNo < this.step;
@@ -1038,117 +953,29 @@ export default class RegistrationWizard extends LightningElement {
         };
     }
 
-    // ---------- event page: filters and cards ----------
-    pastelOf(name) { return ['c-lav', 'c-mint', 'c-pink', 'c-but'][this.hueOf(name) % 4]; }
-
-    dateKeyOf(e) {
-        if (!e.startDate) return '';
-        const d = new Date(e.startDate);
-        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    }
-
-    // lavender/mint/... tone, label and seat text for an event
-    statusOf(e) {
-        const left = e.seatsLeft || 0;
-        if (e.state === 'OPEN') return left <= LOW_SEATS ? 'almost' : 'open';
-        return e.state === 'REQUEST' ? 'approval' : 'interest';
-    }
-
-    // one chip per event date; the glass fills with water in proportion to how many events that day has
     get dateChips() {
-        const byKey = {};
-        const list = [];
-        this.events.forEach((e) => {
-            const key = this.dateKeyOf(e);
-            if (!key) return;
-            if (!byKey[key]) {
-                const d = new Date(e.startDate);
-                byKey[key] = { key, t: d.getTime(), y: d.getFullYear(), mi: d.getMonth(), dn: d.getDate(), mon: MONTHS[d.getMonth()], day: String(d.getDate()).padStart(2, '0'), n: 0 };
-                list.push(byKey[key]);
-            }
-            byKey[key].n += 1;
-        });
-        // a full glass is the busiest day, but a few events never fill it to the brim
-        const top = Math.max(4, ...list.map((c) => c.n));
-        const fests = {};
-        return list.sort((x, y) => x.t - y.t).map((c) => {
-            const fk = c.y + '-' + c.mi;
-            if (!fests[fk]) fests[fk] = festivalsOn(c.y, c.mi);
-            const fl = fests[fk].get(c.dn) || [];
-            const pct = Math.max(14, Math.min(100, Math.round((c.n / top) * 100)));
-            const countText = c.n + (c.n === 1 ? ' event' : ' events');
-            const festText = fl.map((f) => f.title).join(' and ');
-            return {
-                key: c.key,
-                t: c.t,
-                mon: c.mon,
-                day: c.day,
-                count: String(c.n),
-                cls: 'dc' + (c.key === this.selectedDate ? ' on' : ''),
-                wcls: 'wt ' + (pct <= 30 ? 'lv1' : pct <= 70 ? 'lv2' : 'lv3'),
-                wstyle: 'height:' + pct + '%;--p:' + pct / 100,
-                fest: fl.length > 0,
-                tip: festText ? festText + ' - ' + countText : countText,
-                aria: c.mon + ' ' + c.dn + ': ' + countText + (festText ? ', ' + festText : '')
-            };
-        });
+        return eventViews.dateChips(this);
     }
     // the calendar button shows today like a phone calendar icon
-    get calWeekday() { return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()]; }
-    get calDayNum() { return String(new Date().getDate()); }
-    get allDateClass() { return 'dc dcall' + (this.selectedDate === null ? ' on' : ''); }
-    get eventCountText() { return this.events.length + (this.events.length === 1 ? ' event' : ' events'); }
+    get calWeekday() {
+        return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()];
+    }
+    get calDayNum() {
+        return String(new Date().getDate());
+    }
+    get allDateClass() {
+        return 'dc dcall' + (this.selectedDate === null ? ' on' : '');
+    }
+    get eventCountText() {
+        return this.events.length + (this.events.length === 1 ? ' event' : ' events');
+    }
 
     get statusChips() {
-        const inDate = this.events.filter((e) => !this.selectedDate || this.dateKeyOf(e) === this.selectedDate);
-        const count = (fn) => inDate.filter(fn).length;
-        const defs = [
-            ['all', 'All', inDate.length],
-            ['open', 'Seats available', count((e) => ['open', 'almost'].includes(this.statusOf(e)))],
-            ['almost', 'Almost full', count((e) => this.statusOf(e) === 'almost')],
-            ['approval', 'Needs approval', count((e) => this.statusOf(e) === 'approval')],
-            ['interest', 'Interest list', count((e) => this.statusOf(e) === 'interest')]
-        ];
-        return defs.map(([key, label, n]) => ({
-            key, label, count: n,
-            isAll: key === 'all',
-            isOpen: key === 'open',
-            isAlmost: key === 'almost',
-            isApproval: key === 'approval',
-            isInterest: key === 'interest',
-            cls: 'ch tm st st-' + key + (key === this.statusFilter ? ' on' : '')
-        }));
+        return eventViews.statusChips(this);
     }
 
-    // does this event pass the status chip that is on?
-    statusMatch(e) {
-        const s = this.statusOf(e);
-        return this.statusFilter === 'all'
-            || (this.statusFilter === 'open' ? s === 'open' || s === 'almost' : s === this.statusFilter);
-    }
-
-    // time-of-day chips: Morning / Afternoon / Evening / Night (same rule as the event picture)
     get timeChips() {
-        const base = this.events
-            .filter((e) => !this.selectedDate || this.dateKeyOf(e) === this.selectedDate)
-            .filter((e) => this.statusMatch(e));
-        const n = (k) => base.filter((e) => timePart(e.startDate ? new Date(e.startDate) : null) === k).length;
-        const defs = [
-            ['all', 'Any time', base.length, ''],
-            ['morning', 'Morning', n('morning'), 'Before 11 AM'],
-            ['afternoon', 'Afternoon', n('afternoon'), '11 AM to 4 PM'],
-            ['evening', 'Evening', n('evening'), '4 PM to 8 PM'],
-            ['night', 'Night', n('night'), 'After 8 PM']
-        ];
-        return defs.map(([key, label, count, hint]) => ({
-            key, label, count, hint,
-            isAll: key === 'all',
-            isMorning: key === 'morning',
-            isAfternoon: key === 'afternoon',
-            isEvening: key === 'evening',
-            isNight: key === 'night',
-            cls: ['ch', 'tm', key === 'all' ? 'tm-any' : 'tm-' + key].concat(key === this.timeFilter ? ['on'] : []).join(' ')
-        }));
+        return eventViews.timeChips(this);
     }
 
     handleTime(event) {
@@ -1167,676 +994,103 @@ export default class RegistrationWizard extends LightningElement {
 
     // ---------- calendar popup: pick an exact date instead of scrolling the date strip ----------
     // Dates that have at least one event are marked and can be picked; the other dates are greyed out.
-    get hasEventDates() { return this.dateChips.length > 0; }
-    get noCalendar() { return !this.hasEventDates; }
+    get hasEventDates() {
+        return this.dateChips.length > 0;
+    }
+    get noCalendar() {
+        return !this.hasEventDates;
+    }
 
-    // events per day, e.g. { '2026-12-12': 2 }
     get eventDayCounts() {
-        const counts = {};
-        this.events.forEach((e) => {
-            const key = this.dateKeyOf(e);
-            if (key) counts[key] = (counts[key] || 0) + 1;
-        });
-        return counts;
+        return eventViews.eventDayCounts(this);
     }
-
-    // earliest and latest month that has an event, as year * 12 + month, so the arrows stop there
-    get calBounds() {
-        const chips = this.dateChips;
-        if (!chips.length) return null;
-        const first = new Date(chips[0].t);
-        const last = new Date(chips[chips.length - 1].t);
-        return { min: first.getFullYear() * 12 + first.getMonth(), max: last.getFullYear() * 12 + last.getMonth() };
-    }
-
-    // the arrows run from the earliest month with an event (or this month) to a year ahead (or the last event month),
-    // so festivals can be browsed too
-    get calRange() {
-        const now = new Date();
-        const here = now.getFullYear() * 12 + now.getMonth();
-        const b = this.calBounds;
-        return { min: b ? Math.min(b.min, here) : here, max: Math.max(b ? b.max : here, here + 12) };
-    }
-    get calPrevDisabled() { return this.calYear * 12 + this.calMonthIdx <= this.calRange.min; }
-    get calNextDisabled() { return this.calYear * 12 + this.calMonthIdx >= this.calRange.max; }
-    get calWeekdays() {
-        return ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((l, i) => ({ id: 'w' + i, label: l }));
-    }
-    get calSoundLabel() { return this.calSound ? 'Sound on' : 'Sound off'; }
-    get calSoundPressed() { return this.calSound ? 'true' : 'false'; }
-    get calReplayPath() { return REPLAY_PATH; }
-    get calCardClass() { return 'calcard' + (this.calNight ? ' night' : ''); }
-    get calBodyClass() { return 'calbody' + (this.calFlip ? ' flip' : ''); }
-    get calTourLabel() { return this.calTouring ? 'Stop tour' : 'Tour the year'; }
-
-    calKey(y, m, d) {
-        const pad = (n) => String(n).padStart(2, '0');
-        return y + '-' + pad(m + 1) + '-' + pad(d);
-    }
-
-    // the cells of one month: the empty ones before the 1st, then a button per day
-    calBuildCells(y, m, anim, focus) {
-        const counts = this.eventDayCounts;
-        const fests = festivalsOn(y, m);
-        const lead = new Date(y, m, 1).getDay();
-        const days = new Date(y, m + 1, 0).getDate();
-        const now = new Date();
-        const todayKey = this.calKey(now.getFullYear(), now.getMonth(), now.getDate());
-        const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-        const cells = [];
-        for (let i = 0; i < lead; i++) cells.push({ id: 'b' + i, blank: true });
-        for (let d = 1; d <= days; d++) {
-            const key = this.calKey(y, m, d);
-            const idx = lead + d - 1;
-            const wd = new Date(y, m, d).getDay();
-            const n = counts[key] || 0;
-            const fl = fests.get(d) || [];
-            const isSel = key === this.calSel;
-            const dots = (n > 0 ? ['var(--blue)'] : []).concat(fl.map((f) => f.color)).slice(0, 3);
-            const said = [];
-            if (key === todayKey) said.push('today');
-            if (fl.length) said.push(fl.map((f) => f.title).join(' and '));
-            if (n) said.push(n + (n === 1 ? ' event' : ' events'));
-            cells.push({
-                id: key,
-                key,
-                blank: false,
-                label: String(d),
-                cls: 'cday' + (wd === 0 || wd === 6 ? ' we' : '') + (key === todayKey ? ' t' : '') + (isSel ? ' s' : '') + (anim ? ' dayin' : ''),
-                style: anim ? 'animation-delay:' + (Math.floor(idx / 7) + (idx % 7)) * 14 + 'ms' : '',
-                tabindex: d === focus ? '0' : '-1',
-                aria: names[wd] + ' ' + d + ' ' + months[m] + ' ' + y + (said.length ? ', ' + said.join(', ') : ''),
-                selected: isSel ? 'true' : 'false',
-                hasDots: dots.length > 0,
-                dots: dots.map((c, k) => ({ id: key + 'd' + k, style: 'background:' + (isSel && !this.calNight ? '#FFFFFF' : c) }))
-            });
-        }
-        return cells;
-    }
-
-    // one month on screen, with the sliding black circle that sits on the picked day
-    calWrap(id, cls, y, m, anim, focus) {
-        const lead = new Date(y, m, 1).getDay();
-        const p = this.calSelParts;
-        let bubCls = 'bub none';
-        let bubStyle = '';
-        if (p && p.y === y && p.m === m) {
-            const idx = lead + p.d - 1;
-            const now = new Date();
-            bubStyle = 'left:calc(' + (((idx % 7) + 0.5) / 7) * 100 + '% - var(--dsz) / 2);top:calc(var(--rowh) * ' + Math.floor(idx / 7) + ' + (var(--rowh) - var(--dsz)) / 2)';
-            bubCls = 'bub' + (p.y === now.getFullYear() && p.m === now.getMonth() && p.d === now.getDate() ? ' today' : '');
-        }
-        return { id, cls, bubCls, bubStyle, cells: this.calBuildCells(y, m, anim, focus) };
-    }
-
-    // the month sliding out stays on screen for a moment while the new one slides in
-    get calMonthWrap() {
-        const out = [];
-        const lv = this.calLeave;
-        if (lv) out.push(this.calWrap('L' + lv.y + '-' + lv.m, 'calmonth ' + (lv.dir > 0 ? 'outleft' : 'outright'), lv.y, lv.m, false, 0));
-        const enter = this.calDir === 0 ? '' : this.calDir > 0 ? ' inright' : ' inleft';
-        out.push(this.calWrap('C' + this.calYear + '-' + this.calMonthIdx, 'calmonth' + enter, this.calYear, this.calMonthIdx, this.calDir !== 0, this.calFocusDay));
-        return out;
-    }
-
-    // the month name and year, swapping with a small slide
-    get calTitleWrap() {
-        const name = (y, m) => new Date(y, m, 1).toLocaleDateString([], { month: 'long' });
-        const out = [];
-        const lv = this.calLeave;
-        if (lv) out.push({ id: 'L' + lv.y + '-' + lv.m, cls: 'calh ' + (lv.dir > 0 ? 'hoverup' : 'hoverdown'), month: name(lv.y, lv.m), year: String(lv.y) });
-        out.push({
-            id: 'C' + this.calYear + '-' + this.calMonthIdx,
-            cls: 'calh' + (this.calDir === 0 ? '' : this.calDir > 0 ? ' hinup' : ' hindown'),
-            month: name(this.calYear, this.calMonthIdx),
-            year: String(this.calYear)
-        });
-        return out;
-    }
-
-    get calTodayCls() {
-        const now = new Date();
-        const away = this.calYear !== now.getFullYear() || this.calMonthIdx !== now.getMonth() || this.calSel !== this.calKey(now.getFullYear(), now.getMonth(), now.getDate());
-        return 'caltoday' + (away ? '' : ' off');
-    }
-
-    // ----- the panel under the grid: the day being previewed -----
-    get calSelParts() {
-        if (!this.calSel) return null;
-        const [y, m, d] = this.calSel.split('-').map(Number);
-        return { y, m: m - 1, d };
-    }
-    get calSelList() {
-        const p = this.calSelParts;
-        return p ? festivalsOn(p.y, p.m).get(p.d) || [] : [];
-    }
-    get calMoment() {
-        const l = this.calSelList;
-        return l.length ? l[this.calWhich % l.length] : null;
-    }
-    get calHasSel() { return !!this.calSel; }
-    get calPanelWrap() { return [{ id: (this.calSel || 'none') + ':' + this.calWhich }]; }
-    get calSelDay() { return this.calSelParts ? String(this.calSelParts.d) : ''; }
-    get calSelDayStyle() { return this.calMoment ? 'color:' + this.calMoment.color : ''; }
-    get calSelSub() {
-        const p = this.calSelParts;
-        if (!p) return '';
-        const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-        return names[new Date(p.y, p.m, p.d).getDay()] + ', ' + months[p.m] + ' ' + p.y;
-    }
-    get calMomentExtra() { return this.calSelList.length > 1 ? '+' + (this.calSelList.length - 1) : ''; }
-    get calMomentIconStyle() { return this.calMoment ? 'color:' + this.calMoment.color : ''; }
-    get calSelEventCount() { return this.calSel ? this.eventDayCounts[this.calSel] || 0 : 0; }
-    get calSelHasEvents() { return this.calSelEventCount > 0; }
-    get calSelEventsText() {
-        const n = this.calSelEventCount;
-        return n ? n + (n === 1 ? ' event on this day' : ' events on this day') : 'No events on this day';
-    }
-    get calShowLabel() {
-        const n = this.calSelEventCount;
-        return 'Show ' + n + (n === 1 ? ' event' : ' events');
-    }
-    // when no festival falls on the day, say which one is next
-    get calNextText() {
-        const now = new Date();
-        const p = this.calSelParts || { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
-        const nf = nextFestival(p.y, p.m, p.d);
-        if (!nf) return 'Nothing planned';
-        return nf.title + ' ' + (nf.days === 1 ? 'tomorrow' : 'in ' + nf.days + ' days');
-    }
-
-    // ----- under the card: the festivals of the month on screen -----
-    get calChips() {
-        const list = festivalsOn(this.calYear, this.calMonthIdx);
-        const out = [];
-        Array.from(list.keys()).sort((a, b) => a - b).forEach((d) => {
-            list.get(d).forEach((f, i) => {
-                // each chip wears the scene of its festival: the same sky, glow or colour the calendar card turns into
-                const sc = sceneFor(f);
-                const on = this.calKey(this.calYear, this.calMonthIdx, d) === this.calSel;
-                out.push({
-                    id: d + ':' + i,
-                    day: String(d),
-                    title: f.title,
-                    cls: 'calchip' + (sc && sc.night ? ' dark' : '') + (on ? ' on' : ''),
-                    style: 'background:' + (sc ? sc.bg : 'linear-gradient(180deg, #FFFFFF 0%, #F1F1F3 100%)'),
-                    iconStyle: 'color:' + f.color,
-                    paths: f.paths
-                });
-            });
-        });
-        return out;
-    }
-    get calNoChips() { return this.calChips.length === 0; }
 
     openCalendar() {
-        // start on the month of the picked date, else the month of the first upcoming event, else this month
-        const chips = this.dateChips;
-        const now = new Date();
-        const start = this.selectedDate ? new Date(this.selectedDate + 'T00:00:00') : chips.length ? new Date(chips[0].t) : now;
-        this.calYear = start.getFullYear();
-        this.calMonthIdx = start.getMonth();
-        const here = this.calYear === now.getFullYear() && this.calMonthIdx === now.getMonth();
-        this.calSel = this.selectedDate || (here ? this.calKey(now.getFullYear(), now.getMonth(), now.getDate()) : null);
-        this.calFocusDay = this.calSel ? Number(this.calSel.slice(8)) : 1;
-        this.calWhich = 0;
-        this.calDir = 0;
-        this.calLeave = null;
-        this.calFlip = false;
-        this.calNight = false;
-        this.calScenes = [];
-        this.calTouring = false;
-        try { this.calSound = window.localStorage.getItem('eventFxSound') !== 'off'; } catch (e) { this.calSound = true; }
-        setSoundOn(this.calSound);
         this.calendarOpen = true;
-        this.applyCalScene();
     }
 
-    closeCalendar() { this.calendarOpen = false; }
-
-    // the canvases only exist while the popup is open: make the painter when they appear, drop it when they go
-    syncCalFx() {
-        if (this.calendarOpen && !this.calPainter) {
-            const front = this.template.querySelector('.calfront');
-            const back = this.template.querySelector('.calback');
-            const host = this.template.querySelector('.calcard');
-            if (front && back && host) {
-                this.calPainter = new FxPainter(front, back, host, (on) => { this.calFlip = on; });
-            }
-        } else if (!this.calendarOpen && this.calPainter) {
-            this.disposeCalFx();
-        }
-    }
-
-    disposeCalFx() {
-        if (this.calPainter) {
-            this.calPainter.dispose();
-            this.calPainter = null;
-        }
-        this.calTourId += 1;
-        this.calTouring = false;
-        clearTimeout(this.calLeaveTimer);
-        this.calLeave = null;
-        this.calTimers.forEach((t) => clearTimeout(t));
-        this.calTimers = [];
-    }
-
-    // after the arrow keys move, put the cursor on the new day once it has been drawn
-    focusCalDay() {
-        if (!this.calFocusPending) return;
-        this.calFocusPending = false;
-        const key = this.calKey(this.calYear, this.calMonthIdx, this.calFocusDay);
-        const btn = this.template.querySelector('.cday[data-key="' + key + '"]');
-        if (btn) btn.focus();
-    }
-
-    // change the card background to match the festival on the picked day; the old one fades out underneath
-    applyCalScene() {
-        const mo = this.calMoment;
-        const sc = mo ? sceneFor(mo) : null;
-        this.calNight = !!(sc && sc.night);
-        const base = sc ? sc.key : 'none';
-        const last = this.calScenes[this.calScenes.length - 1];
-        if (last && last.base === base) return;
-        if (!last && !sc) return;
-        this.calSceneSeq += 1;
-        const entry = { id: 's' + this.calSceneSeq, base, style: 'background:' + (sc ? sc.bg : '#FFFFFF') };
-        this.calScenes = this.calScenes.slice(-1).concat([entry]);
-        this.calTimers.push(setTimeout(() => { this.calScenes = this.calScenes.slice(-1); }, 1000));
-    }
-
-    // where on the card a festival should burst from: the middle of a day's button
-    calOrigin(el) {
-        const host = this.template.querySelector('.calcard');
-        if (!el || !host) return [null, null];
-        const a = host.getBoundingClientRect();
-        const b = el.getBoundingClientRect();
-        return [b.left - a.left + b.width / 2, b.top - a.top + b.height / 2];
-    }
-
-    // slide to another month (dir is 1 for later, -1 for earlier)
-    calGoto(y, m, dir) {
-        clearTimeout(this.calLeaveTimer);
-        this.calLeave = { y: this.calYear, m: this.calMonthIdx, dir };
-        this.calDir = dir;
-        this.calYear = y;
-        this.calMonthIdx = m;
-        this.calFocusDay = Math.min(this.calFocusDay, new Date(y, m + 1, 0).getDate());
-        this.calLeaveTimer = setTimeout(() => { this.calLeave = null; }, 320);
-    }
-
-    // any tap on the card stops the tour and wakes the sound
-    handleCalCardDown() {
-        unlockAudio();
-        this.calTourId += 1;
-        this.calTouring = false;
-    }
-
-    handleCalPrev() {
-        if (this.calPrevDisabled) return;
-        sfx.tick({ freq: 1300, gain: 0.015 });
-        const t = new Date(this.calYear, this.calMonthIdx - 1, 1);
-        this.calGoto(t.getFullYear(), t.getMonth(), -1);
-    }
-
-    handleCalNext() {
-        if (this.calNextDisabled) return;
-        sfx.tick({ freq: 1300, gain: 0.015 });
-        const t = new Date(this.calYear, this.calMonthIdx + 1, 1);
-        this.calGoto(t.getFullYear(), t.getMonth(), 1);
-    }
-
-    // choose a day: it gets the black circle, the panel tells about it, and a festival celebrates
-    calSelectKey(key, celebrate, el) {
-        this.calSel = key;
-        this.calWhich = 0;
-        this.calFocusDay = Number(key.slice(8));
-        this.applyCalScene();
-        if (!this.calPainter) return;
-        const mo = this.calMoment;
-        if (mo && celebrate) {
-            const [ox, oy] = this.calOrigin(el);
-            this.calPainter.play(mo, ox, oy);
-        } else if (!mo) {
-            this.calPainter.stop();
-            sfx.tick({ freq: 1500, gain: 0.02 });
-        }
-    }
-
-    handleCalDay(event) {
-        const key = event.currentTarget.dataset.key;
-        if (!key) return;
-        this.calSelectKey(key, true, event.currentTarget);
-    }
-
-    handleCalChip(event) {
-        const key = this.calKey(this.calYear, this.calMonthIdx, Number(event.currentTarget.dataset.day));
-        this.calSelectKey(key, true, this.template.querySelector('.cday[data-key="' + key + '"]'));
-    }
-
-    // arrow keys move through the days; they carry on into the next or previous month
-    handleCalKey(event) {
-        const cur = event.target && event.target.dataset ? event.target.dataset.key : null;
-        if (!cur) return;
-        const deltas = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-        const delta = deltas[event.key];
-        if (delta === undefined) {
-            if (event.key === 'Escape' && this.calPainter) this.calPainter.stop();
-            return;
-        }
-        event.preventDefault();
-        this.handleCalCardDown();
-        const [y, m, d] = cur.split('-').map(Number);
-        const t = new Date(y, m - 1, d + delta);
-        if (t.getFullYear() !== this.calYear || t.getMonth() !== this.calMonthIdx) {
-            const idx = t.getFullYear() * 12 + t.getMonth();
-            if (idx < this.calRange.min || idx > this.calRange.max) return;
-            this.calGoto(t.getFullYear(), t.getMonth(), delta > 0 ? 1 : -1);
-        }
-        this.calFocusDay = t.getDate();
-        this.calFocusPending = true;
-    }
-
-    handleCalToday() {
-        const now = new Date();
-        const diff = (now.getFullYear() - this.calYear) * 12 + (now.getMonth() - this.calMonthIdx);
-        if (diff) this.calGoto(now.getFullYear(), now.getMonth(), diff > 0 ? 1 : -1);
-        this.calSelectKey(this.calKey(now.getFullYear(), now.getMonth(), now.getDate()), false, null);
-        if (!this.calMoment && this.calPainter) this.calPainter.stop();
-    }
-
-    // the round arrow: play the day's festival again (or move on to the next one when there are two)
-    handleCalReplay() {
-        const list = this.calSelList;
-        if (!list.length || !this.calPainter) return;
-        this.calWhich = list.length > 1 ? (this.calWhich + 1) % list.length : this.calWhich;
-        this.applyCalScene();
-        const [ox, oy] = this.calOrigin(this.template.querySelector('.cday.s'));
-        this.calPainter.play(list[this.calWhich % list.length], ox, oy);
-    }
-
-    handleCalSound() {
-        this.calSound = !this.calSound;
-        setSoundOn(this.calSound);
-        try { window.localStorage.setItem('eventFxSound', this.calSound ? 'on' : 'off'); } catch (e) { /* storage blocked: the choice just is not remembered */ }
-        if (this.calSound) {
-            unlockAudio();
-            this.calTimers.push(setTimeout(() => sfx.note(880, { dur: 0.4, gain: 0.05, bell: 0.6 }), 60));
-        }
-    }
-
-    // a little tour of the year: it visits ten festivals one after the other until stopped
-    async handleCalTour() {
-        if (this.calTouring) {
-            this.calTourId += 1;
-            this.calTouring = false;
-            return;
-        }
-        unlockAudio();
-        this.calTourId += 1;
-        const id = this.calTourId;
-        this.calTouring = true;
-        const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-        const alive = () => id === this.calTourId && this.calendarOpen;
-        const y0 = new Date().getFullYear();
-        const stops = [['Christmas Day', y0, 6500], ['New Year\'s Eve', y0, 7000], ['Lunar New Year', y0 + 1, 5500], ['Holi', y0 + 1, 4500],
-            ['Eid al-Fitr', y0 + 1, 5500], ['Easter', y0 + 1, 5000], ['Songkran', y0 + 1, 4500], ['Mid-Autumn Festival', y0 + 1, 5500],
-            ['Diwali', y0 + 1, 6000], ['Hanukkah begins', y0 + 1, 5500]];
-        const tour = [];
-        stops.forEach(([name, y, dwell]) => {
-            const md = festivalDate(name, y);
-            if (md) tour.push([y, md[0], md[1], dwell]);
-        });
-        let i = 0;
-        while (alive() && tour.length) {
-            const [ty, tm, td, dwell] = tour[i % tour.length];
-            for (;;) {
-                if (!alive()) return;
-                const diff = (ty - this.calYear) * 12 + (tm - this.calMonthIdx);
-                if (diff === 0) break;
-                const step = diff > 0 ? 1 : -1;
-                const t = new Date(this.calYear, this.calMonthIdx + step, 1);
-                this.calGoto(t.getFullYear(), t.getMonth(), step);
-                await wait(Math.abs(diff) > 2 ? 240 : 420);
-            }
-            await wait(550);
-            if (!alive()) return;
-            const key = this.calKey(ty, tm, td);
-            this.calSelectKey(key, true, this.template.querySelector('.cday[data-key="' + key + '"]'));
-            await wait(dwell);
-            i += 1;
-        }
-    }
-
-    // apply the previewed day: show only that day's events and close the calendar
-    handleCalShow() {
-        if (!this.calSel || !this.calSelHasEvents) return;
-        this.selectedDate = this.calSel;
-        this.scrollChipIntoView = true;
+    closeCalendar() {
         this.calendarOpen = false;
     }
 
-    handleCalAll() {
-        this.selectedDate = null;
+    // a day (or "all dates") chosen in the date picker: filter by it and bring its chip into view
+    handleCalendarPick(event) {
+        this.selectedDate = event.detail.date;
+        this.scrollChipIntoView = !!this.selectedDate;
         this.calendarOpen = false;
     }
 
     get cards() {
-        const q = this.query.trim().toLowerCase();
-        return this.events
-            .filter((e) => !this.selectedDate || this.dateKeyOf(e) === this.selectedDate)
-            .filter((e) => this.statusMatch(e))
-            .filter((e) => this.timeFilter === 'all' || timePart(e.startDate ? new Date(e.startDate) : null) === this.timeFilter)
-            .filter((e) => !q || (e.name || '').toLowerCase().includes(q) || (e.tagline || '').toLowerCase().includes(q))
-            .map((e) => {
-                const d = e.startDate ? new Date(e.startDate) : null;
-                const left = e.seatsLeft || 0;
-                const s = this.statusOf(e);
-                const hue = this.hueOf(e.name);
-                const photoStyle = e.imageUrl
-                    ? 'background-image:url("' + String(e.imageUrl).replace(/"/g, '%22') + '")'
-                : '';
-                const dot = { open: '#2E8B57', almost: '#E0A100', approval: '#D9373A', interest: '#1E6BE6' }[s];
-                const seatText = s === 'open' || s === 'almost'
-                    ? (s === 'almost' ? 'Only ' : '') + left + (left === 1 ? ' seat left' : ' seats left')
-                    : s === 'approval' ? 'Full · request a spot' : 'Full · interest list';
-                return {
-                    id: e.id,
-                    name: e.name,
-                    tagline: e.tagline || '',
-                    day: d ? String(d.getDate()).padStart(2, '0') : '--',
-                    mon: d ? MONTHS[d.getMonth()] : '',
-                    pillText: d ? String(d.getDate()).padStart(2, '0') + ' ' + MONTHS[d.getMonth()] + ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
-                    // the ticket stub on the left of the card
-                    weekday: d ? d.toLocaleDateString([], { weekday: 'short' }).toUpperCase() : '',
-                    timeText: d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
-                    stateLabel: { open: 'Open', almost: 'Almost full', approval: 'Needs approval', interest: 'Full' }[s],
-                    seatText,
-                    hasPrice: priceParts(e.ticketPrice).has,
-                    priceFree: priceParts(e.ticketPrice).free,
-                    priceNotFree: priceParts(e.ticketPrice).has && !priceParts(e.ticketPrice).free,
-                    priceNum: priceParts(e.ticketPrice).num,
-                    // the dashed price tag in the top right corner; dimmed on events that are full
-                    priceCls: 'ptag' + (priceParts(e.ticketPrice).free ? ' free' : '') + (s === 'approval' || s === 'interest' ? ' dim' : ''),
-                    // bottom left of the card: a stamp (OPEN green, ALMOST FULL amber, SOLD OUT red) with one line under it:
-                    // the seats left, or what can still be done on a full event, and a Details link
-                    statusClass: 'bstat ' + s,
-                    stampText: s === 'approval' || s === 'interest' ? 'SOLD OUT' : s === 'almost' ? 'ALMOST FULL' : 'OPEN',
-                    stampClass: 'sbstamp bstamp ' + s,
-                    noteText: s === 'approval' ? 'You can ask for a spot'
-                        : s === 'interest' ? 'Join the interest list'
-                        : s === 'almost' ? 'Only ' + left + (left === 1 ? ' seat left' : ' seats left')
-                        : left + (left === 1 ? ' seat left' : ' seats left'),
-                    chipTitle: seatText,
-                    ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s],
-                    dotStyle: 'background:' + dot,
-                    photoStyle,
-                    hasPhoto: !!e.imageUrl,
-                    initial: (e.name || '?').trim().charAt(0).toUpperCase(),
-                    cssClass: 'b2 ' + this.pastelOf(e.name) + (e.imageUrl ? ' hasimg' : '') + (priceParts(e.ticketPrice).has ? ' priced' : '') + (e.id === this.selectedEventId ? ' sel' : '')
-                };
-            });
+        return eventViews.cards(this);
     }
 
-    hueOf(name) {
-        let n = 0;
-        const s = name || '';
-        for (let i = 0; i < s.length; i++) {
-            n = (n * 31 + s.charCodeAt(i)) % 360;
-        }
-        return n;
-    }
-
-    // Event details popup
     get detailsEvent() {
-        const e = this.events.find((x) => x.id === this.detailsId);
-        if (!e) return null;
-        const d = e.startDate ? new Date(e.startDate) : null;
-        const s = this.statusOf(e);
-        const left = e.seatsLeft || 0;
-        const price = priceParts(e.ticketPrice);
-        const part = timePart(d);
-        return {
-            isMorning: part === 'morning',
-            isAfternoon: part === 'afternoon',
-            isEvening: part === 'evening',
-            isNight: part === 'night',
-            id: e.id,
-            ctaLabel: { open: 'Book now', almost: 'Book now', approval: 'Request a spot', interest: 'Join the list' }[s],
-            name: e.name,
-            // the tagline is only a shorter version of the description, so one text is shown
-            description: e.description || e.tagline || 'No description has been added for this event yet.',
-            // "WED \u00B7 9 DEC 2026 \u00B7 10:00 AM" above the title
-            whenLine: d
-                ? [d.toLocaleDateString([], { weekday: 'short' }), d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }),
-                    d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].join(' \u00B7 ').toUpperCase()
-                : '',
-            heroClass: 'dhero ' + this.pastelOf(e.name) + (price.has ? ' priced' : ''),
-            hasPrice: price.has,
-            priceFree: price.free,
-            priceNotFree: price.has && !price.free,
-            priceNum: price.num,
-            // a full event shows the SOLD OUT stamp; an open one shows how many seats are left
-            soldOut: e.state !== 'OPEN',
-            chipClass: 'chip chip-' + s,
-            seats: left + (left === 1 ? ' seat left' : ' seats left'),
-            note: e.state === 'OPEN'
-                ? (e.maxSeats > 0 ? left + ' of ' + e.maxSeats + ' seats left. ' : '') + 'Your seats are held as soon as you book.'
-                : e.state === 'REQUEST'
-                    ? 'This event is full, but you can ask for a spot. A person will decide on your request.'
-                    : 'This event is full. Join the interest list and we will email you if a seat opens up.',
-            noteClass: 'dnote ' + (e.state === 'OPEN' ? 'open' : e.state === 'REQUEST' ? 'req' : 'int'),
-            hasPhoto: !!e.imageUrl,
-            photoStyle: e.imageUrl
-                ? 'background-image:url("' + String(e.imageUrl).replace(/"/g, '%22') + '")'
-                : ''
-        };
+        return eventViews.detailsEvent(this);
     }
-    get hasDetails() { return !!this.detailsId; }
+    get hasDetails() {
+        return !!this.detailsId;
+    }
     openDetails(event) {
         event.stopPropagation();
         this.detailsId = event.currentTarget.dataset.id;
     }
-    closeDetails() { this.detailsId = null; }
+    closeDetails() {
+        this.detailsId = null;
+    }
     // the pinned button on the details sheet: close it and start the booking for that event
     handleDetailsAction(event) {
         const id = event.currentTarget.dataset.id;
         this.detailsId = null;
         return this.handleSelect({ currentTarget: { dataset: { id } } });
     }
-    stopClick(event) { event.stopPropagation(); }
-
-    // ---------- result screen ----------
-    get resultKind() {
-        const o = this.result.outcome;
-        if (o === 'BOOKED') return 'booked';
-        if (o === 'PENDING') return 'pending';
-        if (o === 'FULL') return 'interest';
-        if (o === 'PENDING_PAYMENT') return 'waiting';
-        if (o === 'NOT_PAID' || o === 'REFUND' || o === 'SOLD_OUT') return 'failed';
-        return 'info';
+    stopClick(event) {
+        event.stopPropagation();
     }
-    get resultClass() { return 'result ' + this.resultKind; }
+
+    get resultKind() {
+        return resultViews.resultKind(this);
+    }
+    get resultClass() {
+        return 'result ' + this.resultKind;
+    }
     // "Check again" shows when we came back from Razorpay and the payment has not arrived yet
-    get canRecheck() { return this.resultKind === 'waiting' && !!this.payLinkId; }
+    get canRecheck() {
+        return this.resultKind === 'waiting' && !!this.payLinkId;
+    }
     // seats were added to an earlier booking: the answer says how many the visitor holds in all
-    get hasGuestNames() { return Array.isArray(this.result.guestNames) && this.result.guestNames.length > 0; }
-    get hasMoreSeats() { return Number(this.result.totalSeats) > Number(this.result.seatCount); }
+    get hasGuestNames() {
+        return Array.isArray(this.result.guestNames) && this.result.guestNames.length > 0;
+    }
+    get hasMoreSeats() {
+        return Number(this.result.totalSeats) > Number(this.result.seatCount);
+    }
     get resultIcon() {
-        return { booked: '✓', pending: '⏱', waiting: '⏱', failed: '!', interest: '🔔', info: 'i' }[this.resultKind];
+        return resultViews.resultIcon(this);
     }
     get resultTitle() {
-        return {
-            booked: "You're booked!",
-            pending: 'Request sent',
-            interest: "You're on the interest list",
-            waiting: 'Waiting for your payment',
-            failed: 'Not booked',
-            info: 'Already done'
-        }[this.resultKind];
+        return resultViews.resultTitle(this);
     }
     get resultSub() {
-        return {
-            booked: this.hasMoreSeats
-                ? 'Your extra seats are booked. You now hold ' + this.result.totalSeats + ' seats for this event.'
-                : 'A confirmation email is on its way.',
-            pending: "The event is full, so a person will decide. We'll email you.",
-            interest: "We'll tell you if a seat opens up.",
-            waiting: this.result.message,
-            failed: this.result.message,
-            info: this.result.message
-        }[this.resultKind];
+        return resultViews.resultSub(this);
     }
     get resultRows() {
-        const rows = [];
-        const ev = this.resultEvent;
-        if (ev) {
-            rows.push({ k: 'Event', v: ev.name });
-            if (ev.startDate) {
-                const d = new Date(ev.startDate);
-                rows.push({
-                    k: 'When',
-                    v: d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' +
-                        d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                });
-            }
-        }
-        const kind = this.resultKind;
-        if (kind === 'booked' && this.result.registrationName) {
-            rows.push({ k: 'Reference', v: this.result.registrationName });
-            if (this.result.seatCount) rows.push({ k: this.hasMoreSeats ? 'Seats added' : 'Seats', v: String(this.result.seatCount) });
-            if (this.hasMoreSeats) rows.push({ k: 'All your seats', v: String(this.result.totalSeats) });
-            if (this.hasGuestNames) rows.push({ k: 'Other attendees', v: this.result.guestNames.join(', ') });
-            if (this.result.totalPrice) rows.push({ k: 'Total', v: formatPrice(this.result.totalPrice) });
-        } else if (kind === 'pending') {
-            if (this.result.seatCount) rows.push({ k: 'Seats asked', v: String(this.result.seatCount) });
-            if (this.hasGuestNames) rows.push({ k: 'Other attendees', v: this.result.guestNames.join(', ') });
-            if (this.result.totalPrice) rows.push({ k: 'Total if approved', v: formatPrice(this.result.totalPrice) });
-            rows.push({ k: 'Status', v: 'Waiting for a decision' });
-        } else if (kind === 'interest') {
-            rows.push({ k: 'Status', v: 'Interested' });
-        }
-        return rows;
+        return resultViews.resultRows(this);
     }
 
-    // ---------- ticket (result) ----------
     get ticketClass() {
-        return 'ticket ' + { booked: 't-mint', pending: 't-but', waiting: 't-but', failed: 't-pink', interest: 't-lav', info: 't-pink' }[this.resultKind];
+        return resultViews.ticketClass(this);
     }
-    get ticketName() { return this.resultEvent ? this.resultEvent.name : ''; }
-    get ticketRows() { return this.resultRows.filter((r) => !['Event', 'Reference'].includes(r.k)); }
-    get ticketRef() { return this.result.registrationName || (this.resultKind === 'interest' ? 'On the list' : '\u2014'); }
+    get ticketName() {
+        return this.resultEvent ? this.resultEvent.name : '';
+    }
+    get ticketRows() {
+        return resultViews.ticketRows(this);
+    }
+    get ticketRef() {
+        return resultViews.ticketRef(this);
+    }
     get ticketNote() {
-        return {
-            booked: 'Show this at the door. A confirmation email is on its way.',
-            pending: 'We will email you as soon as a person has decided.',
-            interest: 'We will email you if a seat opens up.',
-            waiting: 'Payments can take a minute to show up. If you have paid, press Check again.',
-            failed: '',
-            info: ''
-        }[this.resultKind];
+        return resultViews.ticketNote(this);
     }
     // ---------- handlers ----------
     handleChange(event) {
@@ -1849,7 +1103,7 @@ export default class RegistrationWizard extends LightningElement {
         this.saveForm();
         if (name === 'email') {
             // change fires when the person leaves the field, so a bad address is flagged right away
-            this.errors = { ...this.errors, email: this.emailError(v) };
+            this.errors = { ...this.errors, email: emailError(v) };
         } else if (this.errors[name]) {
             this.errors = { ...this.errors, [name]: '' };
         }
@@ -1878,52 +1132,84 @@ export default class RegistrationWizard extends LightningElement {
         }
     }
 
-    // '' when the address is fine, otherwise the message to show under the field
-    emailError(value) {
-        const e = (value || '').trim();
-        if (!e) return 'Enter your email.';
-        return EMAIL_PATTERN.test(e) ? '' : 'Enter a valid email address.';
+    get sbarCls() {
+        return 'sbar' + (this.query ? ' has' : '');
     }
-
-    get srchCls() { return 'srch' + (this.query ? ' has' : ''); }
-    get srchClsPc() { return this.srchCls + ' srch-pc'; }
-    get srchClsM() { return this.srchCls + ' srch-m'; }
 
     handleOpenHelp() {
         this.profileMenuOpen = false;
         this.helpOpen = true;
     }
 
-    handleCloseHelp() { this.helpOpen = false; }
+    handleCloseHelp() {
+        this.helpOpen = false;
+    }
 
-    // ---------- phone: the whole home page scrolls, so the dates and filter buttons are pushed up at the speed of the finger ----------
-    get homeCls() { return 'home' + (this.fCollapsed ? ' fk' : ''); }
+    // ---------- search bar and the Filters button on its side ----------
     get filterCount() {
-        return (this.selectedDate !== null ? 1 : 0) + (this.statusFilter !== 'all' ? 1 : 0) + (this.timeFilter !== 'all' ? 1 : 0);
-    }
-    get filtersLabel() { return this.filterCount > 0 ? 'Filters \u00B7 ' + this.filterCount : 'Filters'; }
-
-    handleHomeScroll(event) {
-        if (typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(max-width: 640px)').matches) {
-            return;
-        }
-        // once the buttons have mostly gone, the search shows a Filters button instead of the calendar
-        const folded = event.currentTarget.scrollTop > 110;
-        if (folded !== this.fCollapsed) { this.fCollapsed = folded; }
+        return (
+            (this.selectedDate !== null ? 1 : 0) +
+            (this.statusFilter !== 'all' ? 1 : 0) +
+            (this.timeFilter !== 'all' ? 1 : 0)
+        );
     }
 
-    // Filters button: glide back up to the dates and filter buttons
-    toggleFilters(event) {
+    // Filters button: show or hide the dates and filter buttons. On a phone that has been scrolled down, the panel is
+    // out of sight, so the button glides back up to it (opening it if needed) instead of hiding it.
+    toggleFilterPanel(event) {
         const home = this.template.querySelector('.home');
-        if (home && home.scrollTo) { home.scrollTo({ top: 0, behavior: 'smooth' }); }
-        if (event && event.currentTarget) { event.currentTarget.blur(); }
+        const phone =
+            typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+        if (phone && home && home.scrollTop > 40) {
+            this.filtersOpen = true;
+            if (home.scrollTo) {
+                home.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        } else {
+            this.filtersOpen = !this.filtersOpen;
+        }
+        if (event && event.currentTarget) {
+            event.currentTarget.blur();
+        }
+    }
+    get filtersExpanded() {
+        return this.filtersOpen ? 'true' : 'false';
+    }
+    get ftogCls() {
+        return 'ftog' + (this.filtersOpen ? ' open' : '') + (this.filterCount > 0 ? ' active' : '');
+    }
+    get fpanelCls() {
+        return 'fpanel' + (this.filtersOpen ? '' : ' shut');
+    }
+
+    // while the panel is hidden, a line under the search box says what is picked
+    get showActiveFilters() {
+        return !this.filtersOpen && this.filterCount > 0;
+    }
+    get filterSummary() {
+        return eventViews.filterSummary(this);
+    }
+
+    // Clear next to that line: resets the date, status and time buttons (the search text stays)
+    handleClearChipFilters() {
+        this.selectedDate = null;
+        this.statusFilter = 'all';
+        this.timeFilter = 'all';
     }
 
     // status line under the filters (PC): how many events are showing, and a way to reset
-    get listCount() { return this.cards.length; }
-    get totalCount() { return this.events.length; }
-    get eventWord() { return this.events.length === 1 ? 'event' : 'events'; }
-    get showStatusLine() { return !this.loadingEvents && this.events.length > 0; }
+    get listCount() {
+        return this.cards.length;
+    }
+    get totalCount() {
+        return this.events.length;
+    }
+    get eventWord() {
+        return this.events.length === 1 ? 'event' : 'events';
+    }
+    get showStatusLine() {
+        return !this.loadingEvents && this.events.length > 0;
+    }
     get hasFilters() {
         return this.selectedDate !== null || this.statusFilter !== 'all' || this.timeFilter !== 'all' || !!this.query;
     }
@@ -1974,21 +1260,36 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     // ---------- interest-list popup ----------
-    get showInterest() { return !!this.interestEventId; }
-    get modalIsForm() { return this.modalState === 'form'; }
-    get modalIsBusy() { return this.modalState === 'busy'; }
-    get modalIsDone() { return this.modalState === 'done'; }
+    get showInterest() {
+        return !!this.interestEventId;
+    }
+    get modalIsForm() {
+        return this.modalState === 'form';
+    }
+    get modalIsBusy() {
+        return this.modalState === 'busy';
+    }
+    get modalIsDone() {
+        return this.modalState === 'done';
+    }
     get interestEvent() {
         const e = this.events.find((x) => x.id === this.interestEventId);
         if (!e) return { name: '', when: '' };
         const d = e.startDate ? new Date(e.startDate) : null;
         return {
             name: e.name,
-            when: d ? d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
+            when: d
+                ? d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) +
+                  ', ' +
+                  d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                : ''
         };
     }
     get modalTitle() {
-        if (this.modalIsDone) return this.interestResult.outcome === 'ALREADY' ? "You're already on the list" : "You're on the interest list";
+        if (this.modalIsDone)
+            return this.interestResult.outcome === 'ALREADY'
+                ? "You're already on the list"
+                : "You're on the interest list";
         return 'Join the interest list';
     }
     get modalMessage() {
@@ -1996,32 +1297,9 @@ export default class RegistrationWizard extends LightningElement {
         return "This event is full. We'll email you if a seat opens up.";
     }
 
-    // the same rules as the two form steps, checked together
     validateProfile() {
-        const f = this.form;
-        const errors = {};
-        if (!f.firstName || !f.firstName.trim()) errors.firstName = 'Enter your first name.';
-        if (!f.lastName || !f.lastName.trim()) errors.lastName = 'Enter your last name.';
-        if (!f.email || !f.email.trim()) {
-            errors.email = 'Enter your email.';
-        } else if (!EMAIL_PATTERN.test(f.email.trim())) {
-            errors.email = 'Enter a valid email address.';
-        }
-        if (!f.jobTitle) errors.jobTitle = 'Select your job title.';
-        if (!f.qualification) errors.qualification = 'Select your qualification.';
-        if (f.accountType !== 'Individual' && f.accountType !== 'Company') {
-            errors.accountType = 'Choose Individual or Company.';
-        } else if (f.accountType === 'Company' && (!f.company || !f.company.trim())) {
-            errors.company = 'Enter your company.';
-        }
-        const y = f.yearsOfExperience;
-        if (y === null || y === undefined || Number.isNaN(y)) {
-            errors.yearsOfExperience = 'Enter your years of experience.';
-        } else if (y < 0 || y > 60) {
-            errors.yearsOfExperience = 'Enter a number from 0 to 60.';
-        }
-        this.errors = errors;
-        return Object.keys(errors).length === 0;
+        this.errors = formRules.profileErrors(this);
+        return Object.keys(this.errors).length === 0;
     }
 
     handleInterestSubmit() {
@@ -2034,7 +1312,9 @@ export default class RegistrationWizard extends LightningElement {
         this.modalState = 'busy';
         this.modalError = '';
         try {
-            const res = await registerCandidate({ input: { ...this.form, eventId: this.interestEventId, visitPass: this.visitPass } });
+            const res = await registerCandidate({
+                input: { ...this.form, eventId: this.interestEventId, visitPass: this.visitPass }
+            });
             await refreshApex(this.wiredEventsResult);
             this.interestResult = res;
             if ((res.outcome === 'FULL' && res.interestRecorded) || res.outcome === 'ALREADY') {
@@ -2066,34 +1346,8 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     validate() {
-        const f = this.form;
-        const errors = {};
-        if (this.step === 1) {
-            if (!this.authOk && !this.petNameValid(this.petName)) errors.petName = 'Enter your pet\u2019s name (at least 2 letters or numbers).';
-            if (!f.firstName || !f.firstName.trim()) errors.firstName = 'Enter your first name.';
-            if (!f.lastName || !f.lastName.trim()) errors.lastName = 'Enter your last name.';
-            if (!f.email || !f.email.trim()) {
-                errors.email = 'Enter your email.';
-            } else if (!EMAIL_PATTERN.test(f.email.trim())) {
-                errors.email = 'Enter a valid email address.';
-            }
-        } else if (this.step === 2) {
-            if (!f.jobTitle) errors.jobTitle = 'Select your job title.';
-            if (!f.qualification) errors.qualification = 'Select your qualification.';
-            if (f.accountType !== 'Individual' && f.accountType !== 'Company') {
-                errors.accountType = 'Choose Individual or Company.';
-            } else if (f.accountType === 'Company' && (!f.company || !f.company.trim())) {
-                errors.company = 'Enter your company.';
-            }
-            const y = f.yearsOfExperience;
-            if (y === null || y === undefined || Number.isNaN(y)) {
-                errors.yearsOfExperience = 'Enter your years of experience.';
-            } else if (y < 0 || y > 60) {
-                errors.yearsOfExperience = 'Enter a number from 0 to 60.';
-            }
-        }
-        this.errors = errors;
-        return Object.keys(errors).length === 0;
+        this.errors = formRules.stepErrors(this);
+        return Object.keys(this.errors).length === 0;
     }
 
     async handleNext() {
@@ -2123,7 +1377,7 @@ export default class RegistrationWizard extends LightningElement {
                     this.handleToSeats();
                 }
             } else {
-                this.step = 3;   // no event picked yet (they came here from "Edit details")
+                this.step = 3; // no event picked yet (they came here from "Edit details")
                 this.saveProgress();
             }
         }
@@ -2155,7 +1409,9 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     // Seat chairs: tapping the third chair means three seats. A new seat adds a blank attendee at the end; a removed seat drops the last.
-    handleSeatPick(event) { this.setSeats(Number(event.currentTarget.dataset.k)); }
+    handleSeatPick(event) {
+        this.setSeats(event.detail.seats);
+    }
     setSeats(n) {
         const q = Math.max(1, Math.min(n, this.seatCap));
         if (q === this.seatQty) return;
@@ -2165,15 +1421,9 @@ export default class RegistrationWizard extends LightningElement {
     }
 
     // Guest email boxes: wrong characters are dropped as the person types or pastes, like the booker's own box.
-    handleGuestInput(event) {
-        const clean = cleanEmailText(event.target.value);
-        if (clean !== event.target.value) event.target.value = clean;
-        this.setGuest(Number(event.target.dataset.i), 'email', clean, false);
-    }
-    handleGuestChange(event) {
-        const { i, f } = event.target.dataset;
-        const v = f === 'email' ? cleanEmailText(event.target.value) : event.target.value || '';
-        this.setGuest(Number(i), f, v, true);
+    handleGuestValue(event) {
+        const { index, field, value, touched } = event.detail;
+        this.setGuest(index, field, value, touched);
     }
     setGuest(i, field, value, touch) {
         const list = this.guests.slice();
@@ -2185,18 +1435,21 @@ export default class RegistrationWizard extends LightningElement {
     }
     // Enter in an attendee box does what the button does. The box's value is saved first: Enter can arrive before
     // the field's own change event.
-    handleGuestKey(event) {
-        if (event.key !== 'Enter' || !event.target.dataset || event.target.dataset.i === undefined) return;
-        event.preventDefault();
-        const { i, f } = event.target.dataset;
-        this.setGuest(Number(i), f, f === 'email' ? cleanEmailText(event.target.value) : event.target.value || '', true);
+    // Enter in an attendee box: keep what was typed and move to the next person
+    handleGuestEnter(event) {
+        const { index, field, value } = event.detail;
+        this.setGuest(index, field, value, true);
         this.handleAttendeeNext();
     }
     // The arrows and dots move between attendees; nothing typed is lost.
-    handleGuestPrev() { this.openGuest = Math.max(0, this.openGuest - 1); }
-    handleGuestNext() { this.openGuest = Math.min(this.guestsNeeded - 1, this.openGuest + 1); }
-    handleGuestDot(event) {
-        const i = Number(event.currentTarget.dataset.i);
+    handleGuestPrev() {
+        this.openGuest = Math.max(0, this.openGuest - 1);
+    }
+    handleGuestNext() {
+        this.openGuest = Math.min(this.guestsNeeded - 1, this.openGuest + 1);
+    }
+    handleGuestOpen(event) {
+        const i = event.detail.index;
         if (i >= 0 && i < this.guestsNeeded) this.openGuest = i;
     }
     // The main button while an attendee still needs details: check the open attendee (the messages show under the
@@ -2224,8 +1477,8 @@ export default class RegistrationWizard extends LightningElement {
         // after the page has drawn the new attendee
         // eslint-disable-next-line @lwc/lwc/no-async-operation
         setTimeout(() => {
-            const el = this.template.querySelector('.s3form input');
-            if (el) el.focus();
+            const picker = this.template.querySelector('c-seat-picker');
+            if (picker) picker.focusAttendee();
         }, 0);
     }
 
@@ -2265,8 +1518,8 @@ export default class RegistrationWizard extends LightningElement {
                 if (!start || !start.orderId || !start.keyId || !checkout) {
                     throw new Error('We could not start the payment. Please try again.');
                 }
-                this.store('session', PAY_KEY, { event: chosen || null, at: Date.now() });
-                this.payLinkId = start.orderId;   // what the server checks with Razorpay once the window says "paid"
+                store('session', PAY_KEY, { event: chosen || null, at: Date.now() });
+                this.payLinkId = start.orderId; // what the server checks with Razorpay once the window says "paid"
                 checkout.open({
                     key: start.keyId,
                     orderId: start.orderId,
@@ -2275,7 +1528,7 @@ export default class RegistrationWizard extends LightningElement {
                     name: start.payerName,
                     email: start.payerEmail
                 });
-                return;   // the payment window is now open on this page
+                return; // the payment window is now open on this page
             }
             const res = await registerCandidate({ input });
             if (res.outcome === 'ALREADY' && this.step === 4 && !this.addSeatsInfo) {
@@ -2310,10 +1563,14 @@ export default class RegistrationWizard extends LightningElement {
         this.addSeatsAsk = { existing: Number(existing) || 1, ref: ref || '' };
         this.errorText = '';
     }
-    get hasAddAsk() { return !!this.addSeatsAsk; }
+    get hasAddAsk() {
+        return !!this.addSeatsAsk;
+    }
     // The booker's own seat is already on the booking, so the attendees typed so far are the new seats. With no
     // attendee typed (one seat) it is one more seat, whose person is filled in next.
-    get askNewSeats() { return Math.max(1, (Number(this.seatQty) || 1) - 1); }
+    get askNewSeats() {
+        return Math.max(1, (Number(this.seatQty) || 1) - 1);
+    }
     get askTitle() {
         const a = this.addSeatsAsk;
         return a ? 'You already have ' + a.existing + (a.existing === 1 ? ' seat' : ' seats') : '';
@@ -2327,12 +1584,19 @@ export default class RegistrationWizard extends LightningElement {
     get askBody() {
         const k = this.askNewSeats;
         const seats = k + (k === 1 ? ' more seat' : ' more seats');
-        const lead = this.seatQty > 1
-            ? 'Add ' + (k === 1 ? 'the attendee' : 'the ' + k + ' attendees') + ' you filled in to this booking as ' + seats + '.'
-            : 'Add ' + seats + ' to this booking? You will enter that person\'s details next.';
+        const lead =
+            this.seatQty > 1
+                ? 'Add ' +
+                  (k === 1 ? 'the attendee' : 'the ' + k + ' attendees') +
+                  ' you filled in to this booking as ' +
+                  seats +
+                  '.'
+                : 'Add ' + seats + " to this booking? You will enter that person's details next.";
         const tail = this.payNow
             ? ' You only pay for the extra seats.'
-            : this.isRequest ? ' A person will decide on the extra seats.' : '';
+            : this.isRequest
+              ? ' A person will decide on the extra seats.'
+              : '';
         return lead + tail;
     }
     get askPrice() {
@@ -2341,8 +1605,16 @@ export default class RegistrationWizard extends LightningElement {
         const e = this.selectedEvent;
         return formatPrice(Number(e.ticketPrice) * this.askNewSeats);
     }
-    get askButton() { return (this.isRequest ? 'Ask for ' : 'Add ') + this.askNewSeats + (this.askNewSeats === 1 ? ' more seat' : ' more seats'); }
-    handleAskCancel() { this.addSeatsAsk = null; }
+    get askButton() {
+        return (
+            (this.isRequest ? 'Ask for ' : 'Add ') +
+            this.askNewSeats +
+            (this.askNewSeats === 1 ? ' more seat' : ' more seats')
+        );
+    }
+    handleAskCancel() {
+        this.addSeatsAsk = null;
+    }
     handleAskConfirm() {
         const a = this.addSeatsAsk;
         if (!a) return;
@@ -2384,8 +1656,8 @@ export default class RegistrationWizard extends LightningElement {
         this.petName = '';
         this.loginEmail = '';
         this.loginPet = '';
-        this.store('session', AUTH_KEY, null);
-        this.store('session', PET_KEY, null);
+        store('session', AUTH_KEY, null);
+        store('session', PET_KEY, null);
         this.upcomingCount = 0;
         this.countKey = '';
         this.restored = false;
@@ -2409,7 +1681,7 @@ export default class RegistrationWizard extends LightningElement {
 
     handlePetInput(event) {
         this.petName = event.target.value || '';
-        this.store('session', PET_KEY, this.petName);
+        store('session', PET_KEY, this.petName);
         if (this.errors.petName) this.errors = { ...this.errors, petName: '' };
     }
 
@@ -2421,7 +1693,12 @@ export default class RegistrationWizard extends LightningElement {
         this.errorText = '';
         try {
             const email = (this.form.email || '').trim();
-            const res = await signUpProfile({ email, petName: this.petName, details: JSON.stringify(this.form), visitPass: this.visitPass });
+            const res = await signUpProfile({
+                email,
+                petName: this.petName,
+                details: JSON.stringify(this.form),
+                visitPass: this.visitPass
+            });
             if (!res || !res.ok) {
                 this.errorText = (res && res.message) || 'Your profile could not be created. Please try again.';
                 if (/log in/i.test(this.errorText)) {
@@ -2447,8 +1724,8 @@ export default class RegistrationWizard extends LightningElement {
         this.petName = '';
         this.loginPet = '';
         this.errorText = '';
-        this.store('session', AUTH_KEY, { email, token });
-        this.store('session', PET_KEY, null);
+        store('session', AUTH_KEY, { email, token });
+        store('session', PET_KEY, null);
         this.saveForm();
     }
 
@@ -2456,8 +1733,12 @@ export default class RegistrationWizard extends LightningElement {
     // the details are kept on this device, and the next log in simply brings back the last version the server has.
     syncProfile() {
         if (!this.authOk || !this.authToken) return;
-        saveProfileDetails({ email: (this.form.email || '').trim(), token: this.authToken, details: JSON.stringify(this.form), visitPass: this.visitPass })
-            .catch(() => {});
+        saveProfileDetails({
+            email: (this.form.email || '').trim(),
+            token: this.authToken,
+            details: JSON.stringify(this.form),
+            visitPass: this.visitPass
+        }).catch(() => {});
     }
 
     handleLoginEmail(event) {
@@ -2498,7 +1779,11 @@ export default class RegistrationWizard extends LightningElement {
                 return;
             }
             let details = {};
-            try { details = JSON.parse(res.details || '{}'); } catch (e) { details = {}; }
+            try {
+                details = JSON.parse(res.details || '{}');
+            } catch (e) {
+                details = {};
+            }
             this.form = { ...EMPTY_FORM, ...details, email };
             this.restored = false;
             this.errors = {};

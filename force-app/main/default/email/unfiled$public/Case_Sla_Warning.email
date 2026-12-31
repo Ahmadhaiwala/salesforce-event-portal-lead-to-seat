@@ -1,0 +1,9 @@
+A support deadline on case {!Case.CaseNumber} ({!Case.Priority} priority) is about to run out.
+
+Topic: {!Case.Topic__c}
+Subject: {!Case.Subject}
+Status: {!Case.Status}
+
+Open the case and look at the Response timers panel: reply to the customer, or close the case if it is done.
+
+{!Case.Link}

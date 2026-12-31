@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Sent to the case owner and the Support Manager when a first-response or resolution deadline is missed.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Case SLA missed</name>
+    <style>none</style>
+    <subject>Case {!Case.CaseNumber}: deadline missed</subject>
+    <type>text</type>
+    <uiType>Aloha</uiType>
+</EmailTemplate>

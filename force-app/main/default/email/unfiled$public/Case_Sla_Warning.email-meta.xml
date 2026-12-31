@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Sent to the case owner shortly before a first-response or resolution deadline.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Case SLA warning</name>
+    <style>none</style>
+    <subject>Case {!Case.CaseNumber}: a deadline is close</subject>
+    <type>text</type>
+    <uiType>Aloha</uiType>
+</EmailTemplate>

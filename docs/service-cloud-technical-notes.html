@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Service Cloud on the Event Portal: technical notes</title>
+<style>
+:root{--bg:#f5f7f9;--card:#fff;--ink:#14212b;--mut:#5a6b78;--line:#d8e0e6;--acc:#0b6e75;--accbg:#e0f1f2;--warn:#a85a00;--warnbg:#fbebd3;--bad:#b3261e;--ok:#2d7a3e;--code:#eef2f5}
+@media(prefers-color-scheme:dark){:root{--bg:#0e151b;--card:#16202a;--ink:#e7eef3;--mut:#9bacb9;--line:#2a3a47;--acc:#55c3ca;--accbg:#11353a;--warn:#f2ae5c;--warnbg:#3b2a11;--bad:#ff8a80;--ok:#6cc57d;--code:#1f2c37}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px 80px}
+header{padding:40px 0 20px;border-bottom:3px solid var(--ink)}
+header small{font:600 12px ui-monospace,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+h1{margin:6px 0 10px;font-size:clamp(28px,5vw,40px);line-height:1.15}
+h2{margin:44px 0 8px;font-size:24px;padding-top:8px}
+h3{margin:22px 0 6px;font-size:17px}
+p{margin:0 0 12px;max-width:75ch}
+.lede{font-size:18px;color:var(--mut)}
+nav{position:sticky;top:0;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);z-index:5;display:flex;flex-wrap:wrap;gap:6px}
+nav a{font-size:13px;text-decoration:none;color:var(--mut);padding:4px 11px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+nav a:hover{color:var(--ink);border-color:var(--acc)}
+code{font:.88em ui-monospace,Consolas,monospace;background:var(--code);padding:1px 6px;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace;margin:10px 0 16px}
+.tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0 18px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;min-width:560px}
+th,td{text-align:left;padding:9px 13px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--ink);color:var(--bg);font:600 12px ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.05em}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--acc);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:16px}
+.card p{margin:0;font-size:14.5px;color:var(--mut)}
+.note{border-left:5px solid var(--acc);background:var(--accbg);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0;max-width:80ch}
+.note.warn{border-left-color:var(--warn);background:var(--warnbg)}
+.note b{display:block}
+.tag{display:inline-block;font:600 11.5px ui-monospace,Consolas,monospace;padding:1px 8px;border-radius:99px;background:var(--accbg);color:var(--acc);margin-right:4px}
+.tag.new{background:var(--warnbg);color:var(--warn)}
+ol.flow{list-style:none;padding:0;margin:12px 0 18px;counter-reset:s;display:grid;gap:8px;max-width:820px}
+ol.flow li{counter-increment:s;position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px 10px 52px}
+ol.flow li::before{content:counter(s);position:absolute;left:12px;top:10px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+svg{max-width:100%;height:auto}
+svg text{font:12px system-ui,sans-serif;fill:var(--ink)}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg .hi{fill:var(--accbg);stroke:var(--acc);stroke-width:1.5}
+svg .nw{fill:var(--warnbg);stroke:var(--warn);stroke-width:1.5}
+svg .ln{stroke:var(--mut);stroke-width:1.5;fill:none}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+details p{margin:8px 0 0}
+footer{margin-top:50px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <small>Event Portal &middot; branch version-3 &middot; 10 to 16 Dec 2026</small>
+  <h1>Service Cloud on the Event Portal: technical notes</h1>
+  <p class="lede">What was built, how the pieces connect, why it was done that way, and what to know before you explain it. Written for the person who built it, so it is about mechanics and decisions, not marketing.</p>
+</header>
+
+<nav>
+  <a href="#arch">Architecture</a><a href="#inv">Inventory</a><a href="#intake">Intake</a><a href="#routing">Routing</a>
+  <a href="#agent">Agent side</a><a href="#refund">Refund</a><a href="#esc">Escalation</a><a href="#sla">SLA</a>
+  <a href="#email">Email-to-Case</a><a href="#sec">Security</a><a href="#gotchas">Gotchas</a><a href="#qa">Q&amp;A</a><a href="#status">Status</a>
+</nav>
+
+<h2 id="arch">1. Architecture at a glance</h2>
+<p>Sales-side objects already existed: a booking is an <code>Opportunity</code>, a payment is <code>Payment__c</code>, a person is a <code>Contact</code>. The Service Cloud layer adds <code>Case</code> and links it to those, rather than creating new objects.</p>
+
+<svg viewBox="0 0 900 330" role="img" aria-label="Architecture">
+  <rect class="box" x="10" y="20" width="170" height="80" rx="8"/><text x="95" y="48" text-anchor="middle" font-weight="700">Portal (Experience site)</text><text x="95" y="66" text-anchor="middle">helpCenter LWC</text><text x="95" y="82" text-anchor="middle">Guest user</text>
+  <rect class="hi" x="240" y="20" width="190" height="80" rx="8"/><text x="335" y="48" text-anchor="middle" font-weight="700">SupportCaseService</text><text x="335" y="66" text-anchor="middle">Turnstile + validation</text><text x="335" y="82" text-anchor="middle">priority, link booking</text>
+  <rect class="hi" x="490" y="20" width="170" height="80" rx="8"/><text x="575" y="48" text-anchor="middle" font-weight="700">Case</text><text x="575" y="66" text-anchor="middle">Topic__c, Booking__c</text><text x="575" y="82" text-anchor="middle">Registration_Ref__c</text>
+  <rect class="box" x="720" y="20" width="170" height="80" rx="8"/><text x="805" y="48" text-anchor="middle" font-weight="700">Assignment rule</text><text x="805" y="66" text-anchor="middle">Topic to queue</text><text x="805" y="82" text-anchor="middle">+ Omni routing</text>
+  <path class="ln" d="M180 60H240M430 60H490M660 60H720"/>
+  <rect class="box" x="720" y="150" width="170" height="70" rx="8"/><text x="805" y="178" text-anchor="middle" font-weight="700">5 queues</text><text x="805" y="196" text-anchor="middle">Pay / Book / Tech / Gen / Esc</text>
+  <path class="ln" d="M805 100V150"/>
+  <rect class="box" x="490" y="150" width="190" height="70" rx="8"/><text x="585" y="178" text-anchor="middle" font-weight="700">Agent: Support Console</text><text x="585" y="196" text-anchor="middle">Case page + 3 custom LWCs</text>
+  <path class="ln" d="M720 185H680"/>
+  <rect class="box" x="240" y="150" width="190" height="70" rx="8"/><text x="335" y="172" text-anchor="middle" font-weight="700">Apex controllers</text><text x="335" y="190" text-anchor="middle">Reply / Booking / Milestone</text><text x="335" y="206" text-anchor="middle">Gmail relay + Razorpay</text>
+  <path class="ln" d="M490 185H430"/>
+  <rect class="nw" x="240" y="260" width="190" height="55" rx="8"/><text x="335" y="283" text-anchor="middle" font-weight="700">CaseSla + 2 triggers</text><text x="335" y="301" text-anchor="middle">pause, complete timers</text>
+  <rect class="nw" x="490" y="260" width="190" height="55" rx="8"/><text x="585" y="283" text-anchor="middle" font-weight="700">Entitlement process</text><text x="585" y="301" text-anchor="middle">2 milestones + alerts</text>
+  <path class="ln" d="M575 100V150M585 220V260M430 288H490"/>
+  <rect class="box" x="10" y="150" width="170" height="70" rx="8"/><text x="95" y="178" text-anchor="middle" font-weight="700">Knowledge</text><text x="95" y="196" text-anchor="middle">14 articles, FaqService</text>
+  <path class="ln" d="M95 100V150"/>
+  <text x="10" y="300" font-size="11" style="fill:var(--warn)">orange = new, uncommitted (SLA)</text>
+</svg>
+
+<h2 id="inv">2. Inventory by metadata type</h2>
+<div class="tbl"><table>
+<thead><tr><th>Type</th><th>Items</th></tr></thead><tbody>
+<tr><td>Apex classes</td><td><code>SupportCaseService</code>, <code>SupportEmails</code>, <code>SupportReplyController</code>, <code>SupportBookingController</code>, <code>FaqService</code>, <code>CaseEscalationHandler</code>, <span class="tag new">new</span><code>CaseSla</code>, <code>CaseSlaSetup</code>, <code>SupportMilestoneController</code></td></tr>
+<tr><td>Triggers</td><td><code>CaseEscalationStatus</code> (before update), <span class="tag new">new</span><code>CaseSlaTrigger</code> (before insert/update, after update on Case), <span class="tag new">new</span><code>EmailMessageSla</code> (after insert on EmailMessage)</td></tr>
+<tr><td>LWC</td><td><code>helpCenter</code>, <code>supportReply</code>, <code>supportBooking</code>, <span class="tag new">new</span><code>supportMilestones</code></td></tr>
+<tr><td>Case fields</td><td><code>Topic__c</code> (picklist, 7 values), <code>Booking__c</code> (lookup to Opportunity), <code>Registration_Ref__c</code>, <code>Event_Date__c</code></td></tr>
+<tr><td>Routing</td><td>Assignment rule <code>Standard</code>, 5 queues, <code>Support_Manager</code> role, Omni: service channel <code>Support_Cases</code>, <code>Support_Routing</code> (LEAST_ACTIVE), 3 presence statuses, <code>Support_Presence</code> config (capacity 3)</td></tr>
+<tr><td>Rules</td><td>Escalation rule <code>Support_Escalation</code>, business hours <code>Support Hours</code> (Mon to Sat 9 to 6, Asia/Kolkata)</td></tr>
+<tr><td>UI metadata</td><td>Apps <code>Customer_Support</code>, <code>Support_Console</code>; flexipages <code>Support_Case_Page</code>, <code>Customer_Support_UtilityBar</code>; 2 Case layouts, compact layout, 5 list views, 3 quick actions</td></tr>
+<tr><td>Security</td><td>Permission sets <code>Support_Agent_Access</code>, <code>Support_Console_Access</code>, <code>Support_Refund_Access</code>; custom permission <code>Support_Process_Refunds</code>; Case OWD = Private</td></tr>
+<tr><td>Knowledge</td><td>Lightning Knowledge on, <code>Knowledge__kav.Answer__c</code>, data category group <code>Support_Topics</code>, layout</td></tr>
+<tr><td>Email</td><td>Templates <code>Case_Slow_Alert</code>, <code>Case_Escalated_Alert</code>, <span class="tag new">new</span><code>Case_Sla_Warning</code>, <code>Case_Sla_Missed</code>; reply templates; HTML mail from <code>SupportEmails</code></td></tr>
+<tr><td>SLA metadata</td><td><span class="tag new">new</span> <code>Entitlement.settings</code>, <code>Event_Support_SLA</code> entitlement process, 2 milestone types, <code>Case.workflow</code> (2 email alerts), flow <code>Route_Support_Cases</code> (Draft)</td></tr>
+<tr><td>Scripts</td><td><code>seed-knowledge</code>, <code>publish-knowledge</code>, <code>omni-*</code> (members, access, test case), <span class="tag new">new</span><code>seed-entitlement.apex</code></td></tr>
+</tbody></table></div>
+
+<h2 id="intake">3. Case intake: <code>SupportCaseService.createCase</code></h2>
+<ol class="flow">
+<li><b>Gate.</b> <code>TurnstileVerifier.checkVisit(visitPass)</code>. Same visit pass as booking, so a script cannot flood the queue.</li>
+<li><b>Validate server-side.</b> Email regex, topic in the <code>TOPICS</code> set (must match the picklist), message 5 to 3000 chars. The page checks are for comfort only.</li>
+<li><b>Rate limit.</b> <code>COUNT()</code> of cases with this <code>SuppliedEmail</code> created today, max 5.</li>
+<li><b>Link booking.</b> Query <code>Opportunity</code> by <code>Registration_Ref__c</code> <i>and</i> <code>Attendee__r.Email = :email</code>. A guessed reference therefore matches nothing and leaks nothing. If unmatched, the typed text is still kept in <code>Registration_Ref__c</code> for the agent.</li>
+<li><b>Find person.</b> The booking's attendee, else the newest Contact with that email.</li>
+<li><b>Priority</b> (<code>priorityFor</code>):</li>
+</ol>
+<pre>Payment                                -> High
+event starts in -24h .. +48h           -> High
+event starts in 48h .. 168h            -> Medium
+Booking change / Seat / Login / Website-> Medium
+otherwise                              -> Low</pre>
+<ol class="flow" start="7" style="counter-reset:s 6">
+<li><b>Insert with DML options.</b> <code>assignmentRuleHeader.useDefaultRule = true</code> (this is what triggers the routing) and <code>triggerAutoResponseEmail = true</code>.</li>
+<li><b>Confirm.</b> Re-query <code>CaseNumber, Owner.Name</code>; send "We got your request" through <code>BookingEmails.deliver</code> to <code>EmailRelay</code>. Wrapped in try/catch so an email failure never loses the case.</li>
+</ol>
+<div class="note"><b>Why <code>without sharing</code> + API 62.0</b>The caller is the Experience site guest user, who cannot see Contacts or Opportunities. The class does the lookups as the system and exposes only the case number and a boolean (<code>linkedToBooking</code>).</div>
+
+<h2 id="routing">4. Routing and queues</h2>
+<div class="tbl"><table>
+<thead><tr><th>Topic__c</th><th>Queue</th></tr></thead><tbody>
+<tr><td>Payment</td><td>Payments Support</td></tr>
+<tr><td>Booking change, Seat</td><td>Bookings Support</td></tr>
+<tr><td>Login, Website problem</td><td>Technical Support</td></tr>
+<tr><td>Event question, Other, and the catch-all entry</td><td>General Support</td></tr>
+</tbody></table></div>
+<p>Entries are evaluated in order, the last one has no criteria so nothing is ever unassigned. Omni then picks a person: <code>queueRoutingConfig</code> with model <code>LEAST_ACTIVE</code> pushes to the agent with the fewest open items, up to the presence config capacity of 3. A fourth item waits in the queue.</p>
+
+<h2 id="agent">5. Agent side</h2>
+<div class="grid">
+<div class="card"><h3>supportReply</h3><p><code>getTemplates()</code> is cacheable. <code>getDraft(caseId, template)</code> renders the template with the case contact merged in (whitelist check on template name). <code>sendReply</code> sends through <code>EmailRelay</code>, then logs an <code>EmailMessage</code> on the case.</p></div>
+<div class="card"><h3>supportBooking</h3><p><code>getSummary</code>, <code>linkBooking</code>, <code>resendTicket</code>, <code>refund</code>. Returns a <code>Summary</code> wrapper with flags like <code>mayRefund</code> and <code>canCancelBooking</code>, so the LWC never decides permissions itself.</p></div>
+<div class="card"><h3>supportMilestones</h3><p>Reads <code>CaseMilestone</code> rows for the case and shows target, time left or elapsed, violated or not, and a paused note. See the SLA section.</p></div>
+</div>
+<p>Status flow: New, Working, Waiting on customer, Escalated, Closed. Three quick actions on the Case: Waiting on customer, Back to working, Close case. Sending a reply uses the template picker; every reply is logged on the case, so the history is on the record.</p>
+
+<h2 id="refund">6. Refund path: <code>SupportBookingController.refund</code></h2>
+<pre>FeatureManagement.checkPermission('Support_Process_Refunds')   -> else error
+reason must be non-blank
+case must have a booking; payment must belong to THAT booking
+SELECT ... FOR UPDATE on the payment  (two agents cannot refund together)
+refund already done?                  -> refuse (once only, full amount only)
+callout to Razorpay refund
+   fails  -> nothing changed, error shown
+   ok     -> save Refund_Id on Payment__c and booking status;
+             optionally cancel booking + return seats (only if this payment is all the booking holds);
+             private CaseComment with who, why, amount</pre>
+<p>The controller needs <code>Support_Refund_Access</code> in addition to <code>Support_Agent_Access</code>; the custom permission is the real gate, checked in Apex, not just by hiding a button.</p>
+
+<h2 id="esc">7. Escalation rule (committed)</h2>
+<p>Runs on <code>Support Hours</code>, starts at case creation, skips cases with status Waiting on customer. Two actions per priority: notify the owner (template <code>Case_Slow_Alert</code>), then reassign to <code>Escalated_Cases</code> (template <code>Case_Escalated_Alert</code>).</p>
+<div class="tbl"><table>
+<thead><tr><th>Priority</th><th>Alert owner</th><th>Move to Escalated queue</th></tr></thead><tbody>
+<tr><td>High</td><td>120 min</td><td>540 min</td></tr>
+<tr><td>Medium</td><td>540 min</td><td>1620 min</td></tr>
+<tr><td>Low</td><td>1620 min</td><td>2700 min</td></tr>
+</tbody></table></div>
+<p>Minutes are business minutes. <code>CaseEscalationHandler.markEscalated</code> (before update) sets <code>Status = 'Escalated'</code> only when <code>IsEscalated</code> just turned true <i>and</i> the new owner is the Escalated queue, so the first-level alert does not change the status. Closed cases are never touched.</p>
+
+<h2 id="sla">8. SLA timers (Entitlement Management) <span class="tag new">uncommitted</span></h2>
+<p>Escalation is a coarse safety net. The SLA layer adds two visible per-case timers.</p>
+<div class="tbl"><table>
+<thead><tr><th>Piece</th><th>How it works</th></tr></thead><tbody>
+<tr><td>Entitlement "Event Support"</td><td>A <b>data record</b> (Account <code>Event Support Customers</code>, process <code>Event_Support_SLA</code>, business hours Support Hours). Created by <code>CaseSlaSetup.run()</code> via <code>seed-entitlement.apex</code>. It is a class because the Case entitlement fields are only visible to Service Cloud users while Apex runs in system mode.</td></tr>
+<tr><td>Process <code>Event_Support_SLA</code></td><td>Entry on <code>Case.CreatedDate</code>, exit when <code>IsClosed = true</code>. Milestone <b>First Response to Customer</b> 60 min (warning at -15, missed at 0). Milestone <b>Resolve Case</b> 480 min (warning at -60, missed at 0).</td></tr>
+<tr><td>Alerts</td><td><code>Case.workflow</code>: warning goes to the owner; missed goes to the owner <i>and</i> the Support Manager role.</td></tr>
+<tr><td><code>CaseSla.prepare</code> (before insert/update)</td><td>If the case has no entitlement and is not closed, set the default one (cached in a static, one SOQL per transaction). Sets <code>IsStopped = (Status == 'Waiting on customer')</code>, which pauses the milestone clock (needs <code>enableMilestoneStoppedTime</code> in settings).</td></tr>
+<tr><td><code>CaseSla.afterCasesUpdated</code></td><td>When <code>IsClosed</code> flips false to true, completes the Resolve Case milestone.</td></tr>
+<tr><td><code>EmailMessageSla</code> trigger</td><td>An <i>outgoing</i> email (<code>Incoming != true</code>) whose <code>ParentId</code> starts with <code>500</code> (a Case) completes First Response. A customer's incoming email does not.</td></tr>
+<tr><td><code>completeTimers</code></td><td>Queries open <code>CaseMilestone</code> by case and milestone type name, sets <code>CompletionDate = now</code>, one DML. Catches every exception and logs, so an SLA problem never blocks saving a case or logging an email.</td></tr>
+<tr><td><code>SupportMilestoneController.getTimers</code></td><td>The outer class is <code>without sharing</code> (agents may lack <code>CaseMilestone</code> access) but an inner <code>with sharing</code> class loads the Case first, so a user only sees timers of a case they can already open.</td></tr>
+</tbody></table></div>
+<p>Why a trigger for completion instead of "complete on criteria" in the process: first response means "an agent emailed the customer", which is an <code>EmailMessage</code> fact, not a Case field, so the process cannot see it. The trigger is the glue.</p>
+<p><b>Tests:</b> <code>CaseSlaTest</code> covers: new case gets entitlement and both timers, outgoing email completes First Response only, customer email does not, Waiting on customer stops the clock and Working restarts it, closing completes Resolve, the panel controller output, and no entitlement means no timers.</p>
+
+<h2 id="email">8b. Email to Case <span class="tag new">new</span></h2>
+<p>A second way in besides the Help form. It is a custom <b>Email Service</b> (<code>SupportInbound</code>, metadata <code>emailservices/SupportInbound.xml</code>) whose handler is <code>SupportInboundEmail implements Messaging.InboundEmailHandler</code>. It reuses <code>SupportCaseService.make</code>, so email cases get the same routing, priority, booking link, daily limit, timers and confirmation email as web cases (only <code>Origin = Email</code> differs).</p>
+<ol class="flow">
+<li><b>Ignore robots.</b> Senders like no-reply / mailer-daemon, our own sender address, and headers <code>Auto-Submitted</code> (not "no"), <code>Precedence: bulk/junk/list</code>, <code>X-Autoreply</code>, <code>List-Id</code>. Stops two auto-responders writing to each other.</li>
+<li><b>Is it a reply?</b> Look for the case number in the <i>subject</i>: <code>[00001234]</code> (agent replies) or <code>case 00001234</code> (confirmation email).</li>
+<li><b>Same customer?</b> Only if the sender is the case's <code>SuppliedEmail</code> or Contact email. A stranger quoting a number just opens their own case.</li>
+<li><b>Open case:</b> log an incoming <code>EmailMessage</code> on it (plus attachments as files) and move "Waiting on customer" back to "Working". It is not a first response, so the timer is untouched. <b>Closed case:</b> open a new case with <code>ParentId</code> = the old one.</li>
+<li><b>New request:</b> topic guessed from keywords (<code>topicFor</code>: money words = Payment, sign in = Login, seat, booking/cancel/ticket = Booking change, error/website = Website problem, venue/parking = Event question, else Other), <code>REG-1234</code> in the text becomes the registration reference, then <code>SupportCaseService.make</code> (assignment rule puts it in a queue, Omni can push it).</li>
+<li><b>Over the daily limit (5)?</b> Add to that sender's latest open case, otherwise drop.</li>
+</ol>
+<p><b>Setup (once per org):</b> deploy the class and <code>emailservices/SupportInbound.xml</code>, then create the address: Setup &gt; Email Services &gt; SupportInbound &gt; New Email Address (or deploy an <code>emailServicesAddresses</code> block with a run-as username; Apex cannot insert it). Incoming emails create cases as that context user. <code>scripts/apex/seed-email-to-case.apex</code> prints the generated address as "EMAIL TO CASE ADDRESS". Give customers that address or forward your support Gmail to it. Gmail's forwarding-confirmation mail will arrive as a case, and the confirmation code is in it.</p>
+<div class="note warn"><b>Limits</b>Salesforce SPF/DKIM checks on the service are off (<code>isAuthenticationRequired=false</code>) so forwarded Gmail is not dropped; a spoofed sender could therefore add a comment to that customer's open case. Customer replies to the "We got your request" email thread by the case number in its subject, not by Salesforce's own <code>ref:</code> thread id. The address is a long Salesforce domain, not a friendly one, unless you forward to it.</div>
+<p><b>Tests:</b> <code>SupportInboundEmailTest</code> (15 methods): new email routed and linked, someone else's booking not linked, reply joins case and resumes it, both subject formats, stranger starts own case, closed case follow-up, robots ignored, daily limit, HTML-only body, short body, attachments, invalid sender dropped, topic guessing, cleaning.</p>
+
+<h2 id="sec">9. Security model</h2>
+<div class="tbl"><table>
+<thead><tr><th>Layer</th><th>Setting</th></tr></thead><tbody>
+<tr><td>Org-wide default</td><td>Case = <b>Private</b>. Teams see only cases they own or their queue holds; Support Manager role sits above and has edit access.</td></tr>
+<tr><td>Guest user</td><td>Class access only to FAQ and case-creation classes, read on public articles. No object access to Case; the Apex does the insert.</td></tr>
+<tr><td>Agent</td><td><code>Support_Agent_Access</code>: apps, Case/Contact/Account tabs, task and email permissions, class access to the three controllers.</td></tr>
+<tr><td>Refund</td><td>Separate <code>Support_Refund_Access</code> + custom permission, checked in Apex.</td></tr>
+<tr><td>Abuse</td><td>Turnstile visit pass, 5 cases per email per day, 3000 char cap, server-side validation.</td></tr>
+<tr><td>Data leakage</td><td>Booking is linked only if it belongs to the submitter's email.</td></tr>
+</tbody></table></div>
+
+<h2 id="gotchas">10. Problems hit and how they were solved</h2>
+<div class="tbl"><table>
+<thead><tr><th>Problem</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
+<tr><td>Support replies never arrived</td><td>Sent from Salesforce with a gmail.com From address; Gmail rejects it (DMARC)</td><td>Send through <code>EmailRelay</code> (Gmail relay), same as booking emails. First tried an org-wide address.</td></tr>
+<tr><td>Agents could not read the sender</td><td>Agents cannot query <code>OrgWideEmailAddress</code></td><td>Sender stored in custom labels</td></tr>
+<tr><td>Omni status list only showed Away/Offline</td><td>Presence statuses are tied to the app</td><td>Separate <b>Support Console</b> app</td></tr>
+<tr><td>Agents could not see contact email/phone</td><td>Missing field access</td><td>Read access added to the permission set</td></tr>
+<tr><td>Entitlement cannot be deployed</td><td>It is a record, not metadata</td><td>Seed class + script</td></tr>
+<tr><td>Knowledge cannot be fully set up from the repo</td><td>Org checkbox and user flag are not deployable</td><td>Settings metadata plus manual user flag</td></tr>
+</tbody></table></div>
+<div class="note warn"><b>Known technical caveats</b>
+<code>CaseEscalationStatus</code> and <code>CaseSlaTrigger</code> are both before-update triggers on Case, and Salesforce does not guarantee the order of triggers on the same object. They write different fields (<code>Status</code> vs <code>EntitlementId</code> and <code>IsStopped</code>), so today the order does not matter. If more Case triggers are added, consolidate them into one handler.
+The flow <code>Route_Support_Cases</code> hard-codes the service channel and routing config Ids (org specific) and is Draft. Queue routing is already covered by the routing config, so it is optional.</div>
+
+<h2 id="qa">11. Questions you may get</h2>
+<details><summary>Why queues and assignment rules instead of only Omni-Channel?</summary><p>Rules are declarative and decide <i>which team</i> by topic. Omni decides <i>which person</i> in that team by workload. They solve different parts.</p></details>
+<details><summary>Why custom Apex controllers rather than standard actions for refund and reply?</summary><p>Refund calls Razorpay and must update Payment, Opportunity and seats consistently, with a lock and a permission check. Standard actions cannot do that. Reply needs the Gmail relay for delivery.</p></details>
+<details><summary>What happens if the SLA setup is missing?</summary><p><code>CaseSla</code> finds no entitlement and does nothing; cases are created normally, they just have no timers. Failure is silent by design.</p></details>
+<details><summary>Why does the clock stop on "Waiting on customer"?</summary><p>That delay is the customer's, not the team's. <code>IsStopped</code> is set in a before trigger so it is saved in the same update as the status change.</p></details>
+<details><summary>How is this bulk-safe?</summary><p>No SOQL or DML inside loops: <code>prepare</code> uses one cached entitlement lookup, <code>completeTimers</code> takes a set of case ids and does one query and one update.</p></details>
+<details><summary>How would you extend it?</summary><p>Priority-based milestone times (different entitlement processes per priority), skills-based Omni routing, a refund approval step above an amount, reports and a dashboard (the original plan's phase 5).</p></details>
+
+<h2 id="status">12. Status and how to verify</h2>
+<div class="note warn"><b>Before you present</b>
+The SLA work (section 8) exists only on disk, uncommitted. I could not check from the repo whether it is deployed to the org or whether the seed script has run. The earlier work is committed on <code>version-3</code> and pushed to <code>origin/version-3</code>.</div>
+<pre># deploy the SLA metadata (adjust source dirs as needed)
+sf project deploy start --source-dir force-app
+
+# create the entitlement and give open cases timers
+sf apex run --file scripts/apex/seed-entitlement.apex
+
+# run the new tests
+sf apex run test --tests CaseSlaTest --result-format human --wait 10</pre>
+<p>Quick org check: create a Payment case from the portal, open it, confirm the <b>Response timers</b> panel shows two timers; set it to Waiting on customer and confirm the panel says the clock is stopped; send a reply and confirm First Response completes.</p>
+
+<footer>Generated from the repository on 2026-12-16: git history of <code>version-3</code>, plus the metadata and Apex files in <code>force-app</code>.</footer>
+</div>
+</body>
+</html>
