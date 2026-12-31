@@ -109,14 +109,25 @@ public without sharing class ApprovalDeskController {
 
     private static void loadDecided(Desk desk) {
         Datetime since = Datetime.now().addDays(-HISTORY_DAYS);
+        // an approver sees the history of their own event's requests, not everybody's; administrators see all
+        Id me = UserInfo.getUserId();
+        Boolean all = [SELECT PermissionsModifyAllData FROM Profile WHERE Id = :UserInfo.getProfileId()].PermissionsModifyAllData;
+        Set<Id> mine = new Map<Id, Opportunity>([SELECT Id FROM Opportunity WHERE Approver__c = :me]).keySet();
         List<ProcessInstance> instances = [
-            SELECT Id, Status, TargetObjectId, CompletedDate, LastActor.Name,
+            SELECT Id, Status, TargetObjectId, CompletedDate, LastActorId, LastActor.Name,
                    (SELECT Comments FROM Steps ORDER BY CreatedDate DESC LIMIT 1)
             FROM ProcessInstance
             WHERE Status IN ('Approved', 'Rejected') AND TargetObject.Type = 'Opportunity' AND CompletedDate >= :since
             ORDER BY CompletedDate DESC
-            LIMIT :HISTORY_LIMIT
+            LIMIT 500
         ];
+        List<ProcessInstance> visible = new List<ProcessInstance>();
+        for (ProcessInstance p : instances) {
+            if (visible.size() < HISTORY_LIMIT && (all || mine.contains(p.TargetObjectId) || p.LastActorId == me)) {
+                visible.add(p);
+            }
+        }
+        instances = visible;
         Set<Id> ids = new Set<Id>();
         for (ProcessInstance p : instances) {
             ids.add(p.TargetObjectId);

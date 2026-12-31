@@ -35,6 +35,12 @@
                 <elementReference>$Record.Event__r.Event_Owner__c</elementReference>
             </value>
         </inputAssignments>
+        <inputAssignments>
+            <field>Approver__c</field>
+            <value>
+                <elementReference>$Record.Event__r.Approver__c</elementReference>
+            </value>
+        </inputAssignments>
         <inputReference>$Record</inputReference>
     </recordUpdates>
     <start>

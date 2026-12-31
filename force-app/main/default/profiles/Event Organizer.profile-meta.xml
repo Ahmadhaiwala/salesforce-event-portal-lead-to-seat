@@ -161,6 +161,11 @@
     <custom>true</custom>
     <description>Event owner and organizer: creates and edits Events (including seat counts), manages Leads, has full control of Registrations, and approves or declines VIP requests for the events they own. Cannot delete Events.</description>
     <fieldPermissions>
+        <editable>false</editable>
+        <field>Opportunity.Approver__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
         <editable>true</editable>
         <field>Event__c.Allow_Special_Requests__c</field>
         <readable>true</readable>

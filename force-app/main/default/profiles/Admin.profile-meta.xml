@@ -47,6 +47,11 @@
     </objectPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Opportunity.Approver__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Event__c.Allow_Special_Requests__c</field>
         <readable>true</readable>
     </fieldPermissions>

@@ -17,8 +17,8 @@
         <allowDelegate>false</allowDelegate>
         <assignedApprover>
             <approver>
-                <name>demo.approver.c2b5685374@example.com</name>
-                <type>user</type>
+                <name>Approver__c</name>
+                <type>relatedUserField</type>
             </approver>
             <approver>
                 <name>ahmadhaiwala3.444b68bcd0e5@agentforce.com</name>
@@ -29,7 +29,7 @@
         <label>Event Request Approval</label>
         <name>Event_Request_Approval</name>
     </approvalStep>
-    <description>A booking asks for seats on a full event (Registration Status = Pending Approval). The demo approver or the admin approves or rejects (first response wins); the final actions set Registration Status and Stage.</description>
+    <description>A booking asks for seats on a full event (Registration Status = Pending Approval). The event's approver (Opportunity Approver), or the admin as backup, approves or rejects (first response wins); the final actions set Registration Status and Stage.</description>
     <enableMobileDeviceAccess>true</enableMobileDeviceAccess>
     <entryCriteria>
         <criteriaItems>
