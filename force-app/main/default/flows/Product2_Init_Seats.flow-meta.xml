@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>62.0</apiVersion>
-    <description>Before-save: when an event Product2 (Start Date is set) is created, Max Seats comes from its Venue and Remaining Seats starts equal to Max Seats. Without a venue, the typed Max Seats is kept.</description>
+    <description>Before-save: when an event Product2 (Start Date is set) is created, Max Seats comes from its Venue and Remaining Seats starts equal to Max Seats. Without a venue, the typed Max Seats is kept.updated with auto updating the field for the event owner</description>
     <environments>Default</environments>
     <formulas>
         <name>fxMaxSeats</name>
@@ -25,10 +25,27 @@
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
     <recordUpdates>
+        <description>to set event owner to current organizer</description>
+        <name>set_owner</name>
+        <label>set owner</label>
+        <locationX>176</locationX>
+        <locationY>395</locationY>
+        <inputAssignments>
+            <field>Event_Owner__c</field>
+            <value>
+                <elementReference>$User.Id</elementReference>
+            </value>
+        </inputAssignments>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+    <recordUpdates>
         <name>Set_Seats</name>
         <label>Set Seats</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
+        <locationX>176</locationX>
+        <locationY>287</locationY>
+        <connector>
+            <targetReference>set_owner</targetReference>
+        </connector>
         <inputAssignments>
             <field>Max_Seats__c</field>
             <value>
@@ -44,7 +61,7 @@
         <inputReference>$Record</inputReference>
     </recordUpdates>
     <start>
-        <locationX>0</locationX>
+        <locationX>50</locationX>
         <locationY>0</locationY>
         <connector>
             <targetReference>Set_Seats</targetReference>

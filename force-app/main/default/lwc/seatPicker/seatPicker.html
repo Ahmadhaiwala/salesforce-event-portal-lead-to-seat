@@ -1,0 +1,277 @@
+<template>
+    <section class="seat3">
+        <div class="s3grid">
+            <template lwc:if={eventBar}>
+                <div class="s3hero">
+                    <template lwc:if={eventBar.isMorning}><img class="s3art" src={art.seatsMorning} alt="" /></template>
+                    <template lwc:if={eventBar.isAfternoon}
+                        ><img class="s3art" src={art.seatsAfternoon} alt=""
+                    /></template>
+                    <template lwc:if={eventBar.isEvening}><img class="s3art" src={art.seatsEvening} alt="" /></template>
+                    <template lwc:if={eventBar.isNight}><img class="s3art" src={art.seatsNight} alt="" /></template>
+                    <div class="s3hrow">
+                        <div class="s3pill">
+                            <small>{eventBar.weekday}</small><b>{eventBar.day}</b><i>{eventBar.mon}</i>
+                        </div>
+                        <div class="s3ht">
+                            <b>{eventBar.name}</b><span>{eventBar.timeText} &middot; {eventBar.seats}</span>
+                        </div>
+                    </div>
+                    <div class="s3quote">
+                        <div class="s3qg">{eventBar.greeting}</div>
+                        <div class="s3ql"></div>
+                        <p>{eventBar.quote}</p>
+                    </div>
+                    <button type="button" class="s3chg" onclick={handleChangeEvent}>Change event</button>
+                </div>
+            </template>
+
+            <div class="s3main">
+                <div class="s3seats">
+                    <div class="s3t">
+                        <h1>{seatStepTitle}</h1>
+                        <p>{seatsSubline}</p>
+                    </div>
+                    <div class="s3pickrow" role="group" aria-label="Number of seats">
+                        <template for:each={seatPicks} for:item="p">
+                            <button
+                                key={p.key}
+                                type="button"
+                                class={p.cls}
+                                data-k={p.k}
+                                disabled={p.disabled}
+                                onclick={handleSeatPick}
+                                aria-label={p.label}
+                            >
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M7 4h10v8H7z"></path>
+                                    <path d="M5 12h14v3H5z"></path>
+                                    <path d="M7 15v5M17 15v5"></path></svg
+                                ><em>{p.k}</em><small>{p.word}</small>
+                            </button>
+                        </template>
+                    </div>
+                    <span class="s3cnt" aria-live="polite">{seatsText}</span>
+                </div>
+                <div class="s3rule"></div>
+                <div class="s3mid">
+                    <div class="s3tbl">
+                        <div class="s3disc"><b>{seatQty}</b><span>{seatWord}</span></div>
+                        <template for:each={guestChairs} for:item="c">
+                            <button
+                                key={c.key}
+                                type="button"
+                                class={c.cls}
+                                style={c.style}
+                                data-i={c.i}
+                                disabled={c.isYou}
+                                onclick={handleGuestDot}
+                                aria-label={c.label}
+                            >
+                                <span style={c.innerStyle}>
+                                    <template lwc:if={c.isYou}>You</template>
+                                    <template lwc:elseif={c.done}
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="3"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M5 12.5l4.5 4.5L19 7.5"></path></svg
+                                    ></template>
+                                    <template lwc:else>{c.num}</template>
+                                </span>
+                            </button>
+                        </template>
+                    </div>
+                    <div class="s3work">
+                        <template lwc:if={hasGuests}>
+                            <div class="s3pager">
+                                <button
+                                    type="button"
+                                    class="s3nav prev"
+                                    onclick={handleGuestPrev}
+                                    disabled={prevDisabled}
+                                    aria-label="Previous attendee"
+                                >
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2.4"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M15 6l-6 6 6 6"></path>
+                                    </svg>
+                                </button>
+                                <div class="s3pc"><b>{pagerTitle}</b><span>{pagerSub}</span></div>
+                                <div class="s3dots">
+                                    <template for:each={guestDots} for:item="d">
+                                        <button
+                                            key={d.key}
+                                            type="button"
+                                            class={d.cls}
+                                            data-i={d.i}
+                                            disabled={d.isYou}
+                                            onclick={handleGuestDot}
+                                            aria-label={d.label}
+                                        >
+                                            <template lwc:if={d.done}
+                                                ><svg
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    stroke-width="3"
+                                                    stroke-linecap="round"
+                                                    stroke-linejoin="round"
+                                                    aria-hidden="true"
+                                                >
+                                                    <path d="M5 12.5l4.5 4.5L19 7.5"></path></svg
+                                            ></template>
+                                            <template lwc:else>{d.num}</template>
+                                        </button>
+                                    </template>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="s3nav next"
+                                    onclick={handleGuestNext}
+                                    disabled={nextDisabled}
+                                    aria-label="Next attendee"
+                                >
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2.4"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M9 6l6 6-6 6"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                            <template lwc:if={currentGuest}>
+                                <div class="s3form" onkeydown={handleGuestKey}>
+                                    <div class="gf">
+                                        <input
+                                            class={currentGuest.firstCls}
+                                            type="text"
+                                            placeholder="First name *"
+                                            aria-label={currentGuest.firstLabel}
+                                            data-i={currentGuest.i}
+                                            data-f="firstName"
+                                            value={currentGuest.firstName}
+                                            onchange={handleGuestChange}
+                                            autocomplete="off"
+                                        />
+                                        <span class="gerr">{currentGuest.firstErr}</span>
+                                    </div>
+                                    <div class="gf">
+                                        <input
+                                            class={currentGuest.lastCls}
+                                            type="text"
+                                            placeholder="Last name *"
+                                            aria-label={currentGuest.lastLabel}
+                                            data-i={currentGuest.i}
+                                            data-f="lastName"
+                                            value={currentGuest.lastName}
+                                            onchange={handleGuestChange}
+                                            autocomplete="off"
+                                        />
+                                        <span class="gerr">{currentGuest.lastErr}</span>
+                                    </div>
+                                    <div class="gf wide">
+                                        <input
+                                            class={currentGuest.emailCls}
+                                            type="email"
+                                            placeholder="Email *"
+                                            aria-label={currentGuest.emailLabel}
+                                            data-i={currentGuest.i}
+                                            data-f="email"
+                                            value={currentGuest.email}
+                                            oninput={handleGuestInput}
+                                            onchange={handleGuestChange}
+                                            autocomplete="off"
+                                        />
+                                        <span class="gerr">{currentGuest.emailErr}</span>
+                                    </div>
+                                    <div class="gf wide">
+                                        <input
+                                            class="input"
+                                            type="tel"
+                                            placeholder="Phone (optional)"
+                                            aria-label={currentGuest.phoneLabel}
+                                            data-i={currentGuest.i}
+                                            data-f="phone"
+                                            value={currentGuest.phone}
+                                            onchange={handleGuestChange}
+                                            autocomplete="off"
+                                        />
+                                    </div>
+                                </div>
+                            </template>
+                        </template>
+                        <template lwc:else>
+                            <p class="s3solo">{soloNote}</p>
+                            <template lwc:if={eventBar}>
+                                <div class="s3solocard">
+                                    <div class="s3qg">{eventBar.greeting}</div>
+                                    <div class="s3ql"></div>
+                                    <p class="s3sq">{eventBar.quote}</p>
+                                    <span class="s3sn">{soloNote}</span>
+                                </div>
+                            </template>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <aside class="s3side">
+                <div class="s3sum">
+                    <template lwc:if={hasPriceLine}>
+                        <div class="s3line"><span>{priceLineText}</span><b>{priceSummary.total}</b></div>
+                        <div class="s3tot"><span>{priceSummary.totalLabel}</span><b>{priceSummary.total}</b></div>
+                    </template>
+                    <template lwc:else>
+                        <div class="s3line"><span>{freeLineText}</span></div>
+                    </template>
+                </div>
+                <div class="s3act">
+                    <button type="button" class="link s3back" onclick={handleBack} aria-label="Back">
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.4"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M15 6l-6 6 6 6"></path>
+                        </svg>
+                        <span>Back</span>
+                    </button>
+                    <button type="button" class="s3go" onclick={handleSubmit} disabled={submitDisabled}>
+                        {seatActionLabel}<i>&rarr;</i>
+                    </button>
+                </div>
+                <p class="s3hint">{qtyHint}</p>
+            </aside>
+        </div>
+    </section>
+</template>
